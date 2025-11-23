@@ -1,7 +1,6 @@
 ---
 export const prerender = false;
 
-import { Image } from 'astro:assets';
 import Layout from '../../layouts/Layout.astro';
 import { supabase } from '../../db/supabase';
 import { parse } from 'node-html-parser';
@@ -248,9 +247,16 @@ function optimizeArticleImages(content: string): string {
   try {
     const root = parse(content);
     const images = root.querySelectorAll('img');
+    let base64Count = 0;
+    
     images.forEach((img) => {
       const originalSrc = img.getAttribute('src');
       if (!originalSrc) return;
+
+      // Skip base64 images - they're too large and cause 431 errors
+      if (originalSrc.startsWith('data:image')) {
+        return; // Don't optimize base64 images
+      }
 
       const alreadyOptimized = originalSrc.startsWith('/_image?');
       const widthAttr = parseInt(img.getAttribute('width') || '', 10);
@@ -260,8 +266,21 @@ function optimizeArticleImages(content: string): string {
       const targetHeight = Number.isFinite(heightAttr) ? Math.min(heightAttr, 1024) : undefined;
 
       if (!alreadyOptimized) {
+        // Only optimize Supabase images
+        try {
+          const url = new URL(originalSrc);
+          const isSupabase = url.hostname.includes('supabase.co') || url.hostname.includes('supabase.storage');
+          if (!isSupabase) {
+            // Don't optimize non-Supabase images
+            return;
+          }
+        } catch {
+          // Invalid URL, skip optimization
+          return;
+        }
+        
         const params = new URLSearchParams();
-        params.set('href', originalSrc);
+        params.set('href', encodeURI(originalSrc));
         params.set('w', String(targetWidth));
         if (targetHeight) {
           params.set('h', String(targetHeight));
@@ -564,20 +583,16 @@ const tags = allKeywords.join(', ') || '';
 
             {/* Featured Image */}
             {article.thumbnail_url && (
-              <div class="mb-8 rounded-xl overflow-hidden">
-                <Image 
+              <div class="mb-8 rounded-xl overflow-hidden bg-gray-100">
+                <img 
                   src={article.thumbnail_url} 
                   alt={thumbnailAltText || article.title}
-                  width={1200}
-                  height={675}
-                  widths={[640, 800, 1024, 1200]}
-                  sizes="(max-width: 1024px) 100vw, 800px"
-                  fetchpriority="high"
                   class="w-full h-auto object-cover"
                   loading="eager"
                   decoding="async"
-                  format="webp"
-                  style="aspect-ratio: 1200 / 675;"
+                  fetchpriority="high"
+                  style="aspect-ratio: 1200 / 675; display: block;"
+                  onerror="this.style.display='none'; this.parentElement.innerHTML='<div class=\\'w-full aspect-[1200/675] flex items-center justify-center bg-gray-200 text-gray-500\\'><p>Gambar tidak dapat dimuat</p></div>';"
                 />
               </div>
             )}
@@ -804,30 +819,25 @@ const tags = allKeywords.join(', ') || '';
     (async () => {
       try {
         const response = await fetch(`/api/articles/${parsedArticleId}/view`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
           credentials: 'same-origin',
-      });
+        });
 
-      if (response.ok) {
-        const data = await response.json();
- 
+        if (response.ok) {
+          const data = await response.json();
           
-        // Update view count display if element exists
-        const viewsElement = document.getElementById('article-views');
-        if (viewsElement && data.views_count !== undefined) {
-          viewsElement.textContent = data.views_count + ' dilihat';
+          // Update view count display if element exists
+          const viewsElement = document.getElementById('article-views');
+          if (viewsElement && data.views_count !== undefined) {
+            viewsElement.textContent = data.views_count + ' dilihat';
+          }
         }
-        } else {
-          const errorData = await response.json().catch(() => ({}));
-          console.error('Failed to track view:', response.status, errorData);
+      } catch (error) {
+        // Silently fail - view tracking is not critical
       }
-    } catch (error) {
-        // Log error for debugging
-      console.error('Failed to track article view:', error);
-    }
     })();
   })();
 </script>

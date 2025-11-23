@@ -43,7 +43,38 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
    const [metaTitle, setMetaTitle] = useState(initialArticle?.meta_title || '');
    const [metaDescription, setMetaDescription] = useState(initialArticle?.meta_description || '');
    const [metaKeywords, setMetaKeywords] = useState(initialArticle?.meta_keywords || '');
-   const [content, setContent] = useState(initialArticle?.content || '');
+   // Ensure content is always a string, not an object
+   const getInitialContent = () => {
+      let initialContent = initialArticle?.content;
+      
+      if (!initialContent) {
+         return '';
+      }
+      
+      // Convert to string if needed
+      if (typeof initialContent !== 'string') {
+         if (typeof initialContent === 'object') {
+            return '';
+         }
+         initialContent = String(initialContent);
+      }
+      
+      // If content is HTML-escaped (contains &lt; instead of <), unescape it
+      // This happens when content was saved with escaped HTML
+      if (initialContent.includes('&lt;') || initialContent.includes('&gt;')) {
+         initialContent = initialContent
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .replace(/&amp;/g, '&')
+            .replace(/&quot;/g, '"')
+            .replace(/&#x27;/g, "'")
+            .replace(/&#x2F;/g, '/');
+      }
+      
+      return initialContent;
+   };
+   
+   const [content, setContent] = useState(getInitialContent());
    const [thumbnailUrl, setThumbnailUrl] = useState(initialArticle?.thumbnail_url || '');
    const [thumbnailPreview, setThumbnailPreview] = useState(initialArticle?.thumbnail_url || '');
    const [thumbnailAlt, setThumbnailAlt] = useState(initialArticle?.thumbnail_alt || '');
@@ -101,17 +132,22 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
 
          if (uploadResponse.ok) {
             const uploadResult = await uploadResponse.json();
+            // IMPORTANT: Only save Supabase URL, NOT base64
             setThumbnailUrl(uploadResult.url);
             setThumbnailPreview(uploadResult.url);
          } else {
             const error = await uploadResponse.json();
-            alert('Error uploading image: ' + (error.error || 'Upload failed'));
+            toast.error('Error uploading image: ' + (error.error || 'Upload failed'));
             e.target.value = '';
+            // Reset to original thumbnail or empty (don't keep base64)
+            setThumbnailUrl(initialArticle?.thumbnail_url || '');
             setThumbnailPreview(initialArticle?.thumbnail_url || '');
          }
       } catch (error) {
-         alert('Error: Gagal mengupload gambar');
+         toast.error('Error: Gagal mengupload gambar');
          e.target.value = '';
+         // Reset to original thumbnail or empty (don't keep base64)
+         setThumbnailUrl(initialArticle?.thumbnail_url || '');
          setThumbnailPreview(initialArticle?.thumbnail_url || '');
       }
    };
@@ -150,6 +186,18 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
       e.preventDefault();
       setIsSubmitting(true);
 
+      // Ensure content is a string (not object or Promise)
+      const contentString = typeof content === 'string' ? content : (content ? String(content) : '');
+
+      // Validate thumbnail_url - reject base64 data URIs
+      // Base64 images are too large and cause 431 errors
+      let finalThumbnailUrl = thumbnailUrl || null;
+      if (finalThumbnailUrl && finalThumbnailUrl.startsWith('data:image')) {
+         toast.error('Gambar thumbnail harus di-upload ke server. Silakan upload ulang gambar.');
+         setIsSubmitting(false);
+         return;
+      }
+
       const data = {
          title,
          slug,
@@ -157,8 +205,8 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
          meta_title: metaTitle || null,
          meta_description: metaDescription || null,
          meta_keywords: metaKeywords || null,
-         content,
-         thumbnail_url: thumbnailUrl || null,
+         content: contentString,
+         thumbnail_url: finalThumbnailUrl,
          thumbnail_alt: thumbnailAlt.trim() || null,
          category_id: categoryId,
          source_id: sourceId || null,

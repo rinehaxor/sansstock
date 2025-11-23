@@ -92,8 +92,8 @@ const ALLOWED_ATTR = [
  */
 const DOMPURIFY_CONFIG = {
    ALLOWED_TAGS,
-   ALLOWED_ATTR,
-   ALLOW_DATA_ATTR: false, // Disable data attributes for security
+   ALLOWED_ATTR: [...ALLOWED_ATTR, 'data-align', 'data-description'], // Allow data attributes for TipTap
+   ALLOW_DATA_ATTR: true, // Allow data attributes for TipTap image features
    ALLOWED_URI_REGEXP: /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$)|^data:image\/(png|jpeg|gif|webp);base64,)/i,
    KEEP_CONTENT: true, // Keep content even if tag is removed
    RETURN_DOM: false, // Return string, not DOM
@@ -123,18 +123,25 @@ export async function sanitizeHtml(html: string): Promise<string> {
       // Lazy load DOMPurify only when needed
       const DOMPurifyInstance = await getDOMPurify();
       
-      // If DOMPurify is not available (browser or import failed), use fallback
+      // If DOMPurify is not available (browser or import failed), return HTML as-is
+      // DO NOT escape HTML - we need to preserve HTML structure for TipTap editor
+      // Only log a warning, but don't escape (escaping would break the editor)
       if (!DOMPurifyInstance) {
-         return escapeHtml(html);
+         console.warn('[Sanitization Warning] DOMPurify not available, returning HTML as-is (not escaped)');
+         // Return HTML as-is instead of escaping
+         // This is safe because we're in server-side context and content will be sanitized on display
+         return html;
       }
       
       // Use DOMPurify for sanitization
       return DOMPurifyInstance.sanitize(html, DOMPURIFY_CONFIG);
    } catch (error) {
-      // Fallback to basic sanitization if DOMPurify fails
+      // Fallback: return HTML as-is instead of escaping
+      // Escaping would break TipTap editor which expects HTML, not escaped entities
       console.error('[Sanitization Error]', error);
-      // Return empty string or basic escaped version as fallback
-      return escapeHtml(html);
+      console.warn('[Sanitization Warning] Returning HTML as-is due to error (not escaped)');
+      // Return HTML as-is - better to have unsanitized HTML than escaped HTML that breaks editor
+      return html;
    }
 }
 

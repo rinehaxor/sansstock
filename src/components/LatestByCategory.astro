@@ -1,7 +1,6 @@
 ---
 export const prerender = false;
 
-import { Image } from 'astro:assets';
 import { supabase } from '../db/supabase';
 
 // Fetch all categories
@@ -113,14 +112,11 @@ function getTimeAgo(dateString: string | null): string {
               {/* Thumbnail */}
               <div class="w-full aspect-video rounded-lg overflow-hidden mb-3 bg-gray-200">
                 {article.thumbnail_url ? (
-                  <Image 
+                  <img 
                     src={article.thumbnail_url} 
                     alt={article.thumbnail_alt || article.title}
-                    width={400}
-                    height={225}
                     class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     loading="lazy"
-                    format="webp"
                   />
                 ) : (
                   <div class="w-full h-full bg-gradient-to-br from-gray-400 to-gray-500 flex items-center justify-center">

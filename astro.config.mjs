@@ -47,6 +47,11 @@ export default defineConfig({
       ssr: {
          noExternal: ['@radix-ui/react-slot', '@radix-ui/react-tabs'],
       },
+      server: {
+         // Increase max header size to prevent 431 errors
+         // Default is usually 8KB, increase to 32KB
+         maxRequestHeaderSize: 32 * 1024, // 32KB
+      },
       build: {
          // Minify JavaScript dan CSS menggunakan esbuild (default, faster)
          minify: 'esbuild',

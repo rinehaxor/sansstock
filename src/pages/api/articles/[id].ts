@@ -144,8 +144,11 @@ export const PUT: APIRoute = async (context) => {
 			featured,
 		} = validationResult.data;
 
+		// Ensure content is a string (not object or Promise)
+		const contentString = content && typeof content === 'string' ? content : (content ? String(content) : '');
+
 		// Sanitize article content to prevent XSS
-		const sanitizedContent = content ? sanitizeArticleContent(content) : undefined;
+		const sanitizedContent = contentString ? await sanitizeArticleContent(contentString) : undefined;
 
 		// Build update object
 		const updateData: any = {
@@ -160,7 +163,18 @@ export const PUT: APIRoute = async (context) => {
 		if (meta_description !== undefined) updateData.meta_description = meta_description;
 		if (meta_keywords !== undefined) updateData.meta_keywords = meta_keywords;
 		if (sanitizedContent) updateData.content = sanitizedContent; // Use sanitized content
-		if (thumbnail_url !== undefined) updateData.thumbnail_url = thumbnail_url;
+		
+		// Validate thumbnail_url - reject base64 data URIs (they're too large and cause 431 errors)
+		if (thumbnail_url !== undefined) {
+			if (thumbnail_url && thumbnail_url.startsWith('data:image')) {
+				return createErrorResponse(
+					new Error('Base64 images are not allowed. Please upload the image to the server first.'),
+					400,
+					'PUT /api/articles/[id] - invalid thumbnail_url'
+				);
+			}
+			updateData.thumbnail_url = thumbnail_url;
+		}
 		if (thumbnail_alt !== undefined) updateData.thumbnail_alt = thumbnail_alt || null;
 		if (category_id) updateData.category_id = category_id;
 		if (source_id !== undefined) updateData.source_id = source_id;

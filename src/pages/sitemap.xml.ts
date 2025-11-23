@@ -2,6 +2,7 @@ export const prerender = false;
 
 import type { APIRoute } from 'astro';
 import { supabase } from '../db/supabase';
+import { sanitizeSlug } from '../lib/sanitize';
 
 export const GET: APIRoute = async ({ site, url }) => {
    // Use site URL from Astro config, fallback to current origin
@@ -122,6 +123,49 @@ export const GET: APIRoute = async ({ site, url }) => {
     <lastmod>${lastmod}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
+  </url>`);
+         });
+      }
+
+      // Underwriters index page
+      urls.push(`  <url>
+    <loc>${escapeXml(siteUrl)}/underwriters</loc>
+    <lastmod>${currentDate}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>`);
+
+      // Underwriters analysis page
+      urls.push(`  <url>
+    <loc>${escapeXml(siteUrl)}/underwriters/analisis</loc>
+    <lastmod>${currentDate}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>`);
+
+      // Search page
+      urls.push(`  <url>
+    <loc>${escapeXml(siteUrl)}/search</loc>
+    <lastmod>${currentDate}</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.6</priority>
+  </url>`);
+
+      // Underwriter detail pages
+      const { data: underwriters, error: underwritersError } = await supabase
+         .from('underwriters')
+         .select('name, created_at, updated_at')
+         .order('name');
+
+      if (!underwritersError && underwriters && underwriters.length > 0) {
+         underwriters.forEach((underwriter: any) => {
+            const lastmod = underwriter.updated_at || underwriter.created_at || currentDate;
+            const slug = sanitizeSlug(underwriter.name);
+            urls.push(`  <url>
+    <loc>${escapeXml(siteUrl)}/underwriters/${escapeXml(slug)}</loc>
+    <lastmod>${lastmod}</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
   </url>`);
          });
       }

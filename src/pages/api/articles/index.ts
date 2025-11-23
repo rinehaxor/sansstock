@@ -232,8 +232,20 @@ export const POST: APIRoute = async (context) => {
          featured = false,
       } = validationResult.data;
 
+      // Ensure content is a string (not object or Promise)
+      const contentString = typeof content === 'string' ? content : (content ? String(content) : '');
+
+      // Validate thumbnail_url - reject base64 data URIs (they're too large and cause 431 errors)
+      if (thumbnail_url && thumbnail_url.startsWith('data:image')) {
+         return createErrorResponse(
+            new Error('Base64 images are not allowed. Please upload the image to the server first.'),
+            400,
+            'POST /api/articles - invalid thumbnail_url'
+         );
+      }
+
       // Sanitize article content to prevent XSS
-      const sanitizedContent = sanitizeArticleContent(content);
+      const sanitizedContent = await sanitizeArticleContent(contentString);
 
       // Create article using authenticated client (RLS will enforce policies)
       const { data: article, error: articleError } = await authenticatedClient

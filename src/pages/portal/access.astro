@@ -1,6 +1,7 @@
 ---
 export const prerender = false;
 
+import { Fragment } from 'astro/jsx-runtime';
 import Layout from '../../layouts/Layout.astro';
 import { Image } from 'astro:assets';
 import logo from '../../assets/logo.png';
@@ -16,6 +17,11 @@ if (accessToken && refreshToken) {
 ---
 
 <Layout>
+	<Fragment slot="head">
+		{/* Prevent indexing of admin portal */}
+		<meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
+		<meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />
+	</Fragment>
 	<div class="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 to-slate-100 py-12 px-4 sm:px-6 lg:px-8">
 		<div class="max-w-md w-full space-y-8">
 			<!-- Header -->

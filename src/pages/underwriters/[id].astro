@@ -1,14 +1,59 @@
 ---
 export const prerender = false;
 
+import { Fragment } from 'astro/jsx-runtime';
 import Layout from '../../layouts/Layout.astro';
 import { supabase } from '../../db/supabase';
 import IPOTableWithModal from '../../components/IPOTableWithModal.tsx';
+import { sanitizeSlug } from '../../lib/sanitize';
 
-const underwriterId = Astro.params.id ? parseInt(Astro.params.id, 10) : null;
-if (!underwriterId || Number.isNaN(underwriterId)) {
+const param = Astro.params.id;
+if (!param) {
   return Astro.redirect('/underwriters');
 }
+
+// Check if param is a number (old ID-based URL) - redirect to slug-based URL
+const paramAsNumber = parseInt(param, 10);
+if (!Number.isNaN(paramAsNumber)) {
+  // Old ID-based URL - fetch by ID and redirect to slug
+  const { data: oldUnderwriter } = await supabase
+    .from('underwriters')
+    .select('name')
+    .eq('id', paramAsNumber)
+    .maybeSingle();
+  
+  if (oldUnderwriter) {
+    const slug = sanitizeSlug(oldUnderwriter.name);
+    return Astro.redirect(`/underwriters/${slug}`, 301); // Permanent redirect
+  } else {
+    return Astro.redirect('/underwriters');
+  }
+}
+
+// New slug-based URL
+const slug = param;
+
+// Fetch all underwriters to find the one matching the slug
+// We need to match by converting name to slug since we don't have a slug field
+const { data: allUnderwriters, error: fetchError } = await supabase
+  .from('underwriters')
+  .select('id, name');
+
+if (fetchError || !allUnderwriters) {
+  return Astro.redirect('/underwriters');
+}
+
+// Find underwriter by matching slug
+const matchingUnderwriter = allUnderwriters.find((uw: any) => {
+  const uwSlug = sanitizeSlug(uw.name);
+  return uwSlug === slug;
+});
+
+if (!matchingUnderwriter) {
+  return Astro.redirect('/underwriters');
+}
+
+const underwriterId = matchingUnderwriter.id;
 
 // Fetch underwriter with detailed IPO listings
 const { data: underwriter, error } = await supabase
@@ -102,13 +147,89 @@ const sortedIpoListings = [...ipoListings].sort((a: any, b: any) => {
 });
 
 const availablePeriods = Object.keys(performanceByPeriod).map(p => parseInt(p)).sort((a, b) => a - b);
+
+// SEO metadata
+const siteUrl = import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321');
+const pageUrl = `${siteUrl}/underwriters/${slug}`;
+const pageTitle = `${underwriter.name} - History IPO Underwriter`;
+const pageDescription = `History lengkap IPO yang ditangani oleh ${underwriter.name}. Lihat daftar IPO, performa, dan statistik lengkap di Bursa Efek Indonesia (BEI/IHSG).`;
+const pageImage = `${siteUrl}/logo.png`;
 ---
 
 <Layout 
-	title={`${underwriter.name} - History IPO Underwriter`}
-	description={`History lengkap IPO yang ditangani oleh ${underwriter.name}. Lihat daftar IPO, performa, dan statistik lengkap.`}
-	keywords={`${underwriter.name}, underwriter IPO, history IPO, performa IPO, BEI, IHSG`}
+	title={pageTitle}
+	description={pageDescription}
+	keywords={`${underwriter.name}, underwriter IPO, history IPO, performa IPO, BEI, IHSG, Bursa Efek Indonesia`}
 >
+	<Fragment slot="head">
+		{/* Robots Meta */}
+		<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+		<meta name="googlebot" content="index, follow" />
+		
+		{/* Open Graph */}
+		<meta property="og:type" content="website" />
+		<meta property="og:title" content={pageTitle} />
+		<meta property="og:description" content={pageDescription} />
+		<meta property="og:image" content={pageImage} />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta property="og:url" content={pageUrl} />
+		<meta property="og:site_name" content="EmitenHub" />
+		<meta property="og:locale" content="id_ID" />
+		
+		{/* Twitter Card */}
+		<meta name="twitter:card" content="summary_large_image" />
+		<meta name="twitter:title" content={pageTitle} />
+		<meta name="twitter:description" content={pageDescription} />
+		<meta name="twitter:image" content={pageImage} />
+		
+		{/* Canonical URL */}
+		<link rel="canonical" href={pageUrl} />
+		
+		{/* Structured Data (JSON-LD) - Organization/FinancialService */}
+		<script type="application/ld+json" set:html={JSON.stringify({
+			"@context": "https://schema.org",
+			"@type": "FinancialService",
+			"name": underwriter.name,
+			"description": pageDescription,
+			"url": pageUrl,
+			"provider": {
+				"@type": "Organization",
+				"name": underwriter.name
+			},
+			"areaServed": {
+				"@type": "Country",
+				"name": "Indonesia"
+			},
+			"serviceType": "IPO Underwriting Services"
+		})} />
+		
+		{/* Structured Data (JSON-LD) - BreadcrumbList */}
+		<script type="application/ld+json" set:html={JSON.stringify({
+			"@context": "https://schema.org",
+			"@type": "BreadcrumbList",
+			"itemListElement": [
+				{
+					"@type": "ListItem",
+					"position": 1,
+					"name": "Beranda",
+					"item": siteUrl
+				},
+				{
+					"@type": "ListItem",
+					"position": 2,
+					"name": "Underwriter IPO",
+					"item": `${siteUrl}/underwriters`
+				},
+				{
+					"@type": "ListItem",
+					"position": 3,
+					"name": underwriter.name,
+					"item": pageUrl
+				}
+			]
+		})} />
+	</Fragment>
 	<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
 		<!-- Breadcrumb -->
 		<div class="mb-6">

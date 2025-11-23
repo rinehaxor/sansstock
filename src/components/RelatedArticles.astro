@@ -185,14 +185,11 @@ function getTimeAgo(dateString: string): string {
             {/* Image */}
             {article.thumbnail_url ? (
               <div class="w-full aspect-[4/3] overflow-hidden flex-shrink-0">
-                <Image 
+                <img 
                   src={article.thumbnail_url} 
                   alt={article.thumbnail_alt || article.title}
-                  width={400}
-                  height={300}
                   class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   loading="lazy"
-                  format="webp"
                 />
               </div>
             ) : (

@@ -19,6 +19,8 @@ interface ArticleEditorProps {
 }
 
 export default function ArticleEditor({ content = '', onChange, placeholder = 'Mulai menulis artikel Anda di sini...', className = '' }: ArticleEditorProps) {
+   // Ensure content is always a string
+   const normalizedContent = typeof content === 'string' ? content : (content ? String(content) : '');
    const [showImageDialog, setShowImageDialog] = useState(false);
    const [showMediaLibrary, setShowMediaLibrary] = useState(false);
    const [isEditingImage, setIsEditingImage] = useState(false);
@@ -118,7 +120,19 @@ export default function ArticleEditor({ content = '', onChange, placeholder = 'M
             },
          }),
       ],
-      content,
+      // Don't set content here - set it in onCreate to ensure editor is ready
+      content: '',
+      onCreate: ({ editor }) => {
+         // Editor is created, set content now
+         if (normalizedContent) {
+            try {
+               // Use setContent to parse HTML
+               editor.commands.setContent(normalizedContent, false);
+            } catch (error) {
+               // Silently handle error
+            }
+         }
+      },
       editorProps: {
          attributes: {
             class: 'tiptap-content focus:outline-none min-h-[400px] p-4',
@@ -212,10 +226,34 @@ export default function ArticleEditor({ content = '', onChange, placeholder = 'M
 
    // Update editor content when prop changes
    useEffect(() => {
-      if (editor && content !== editor.getHTML()) {
-         editor.commands.setContent(content);
-      }
-   }, [content, editor]);
+      if (!editor) return;
+      
+      // Wait a bit to ensure editor is fully initialized
+      const timer = setTimeout(() => {
+         try {
+            const currentContent = editor.getHTML();
+            
+            // Only update if content is actually different
+            if (normalizedContent === currentContent) {
+               return;
+            }
+            
+            // If both are empty, skip
+            if (!normalizedContent && !currentContent) return;
+            
+            // Set content - TipTap will parse HTML automatically
+            if (normalizedContent) {
+               editor.commands.setContent(normalizedContent, false);
+            } else {
+               editor.commands.clearContent(false);
+            }
+         } catch (error) {
+            // Silently handle error
+         }
+      }, 300); // Wait for editor to be ready
+      
+      return () => clearTimeout(timer);
+   }, [normalizedContent, editor]);
 
    // Add description elements below images with data-description attribute
    useEffect(() => {

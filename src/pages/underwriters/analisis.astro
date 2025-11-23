@@ -1,8 +1,16 @@
 ---
 export const prerender = false;
 
+import { Fragment } from 'astro/jsx-runtime';
 import Layout from '../../layouts/Layout.astro';
 import { supabase } from '../../db/supabase';
+
+// SEO metadata
+const siteUrl = import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321');
+const pageUrl = `${siteUrl}/underwriters/analisis`;
+const pageTitle = 'Analisis Performa Underwriter - EmitenHub';
+const pageDescription = 'Analisis performa gabungan dari multiple underwriter IPO. Bandingkan performa ketika 1-3 underwriter bekerja sama menangani IPO di Bursa Efek Indonesia (BEI/IHSG).';
+const pageImage = `${siteUrl}/logo.png`;
 
 // Fetch underwriters along with IPO listings and performance metrics
 const { data: underwriters, error } = await supabase
@@ -104,10 +112,70 @@ const serializedUnderwriters = JSON.stringify(underwritersList || []);
 ---
 
 <Layout 
-	title="Analisis Performa Underwriter - EmitenHub"
-	description="Analisis performa gabungan dari  underwriter IPO. Bandingkan performa ketika 1-3 underwriter bekerja sama menangani IPO."
-	keywords="analisis underwriter,  underwriter, performa IPO, perbandingan underwriter, BEI, IHSG"
+	title={pageTitle}
+	description={pageDescription}
+	keywords="analisis underwriter, multiple underwriter, performa IPO, perbandingan underwriter, BEI, IHSG, Bursa Efek Indonesia"
 >
+	<Fragment slot="head">
+		{/* Robots Meta */}
+		<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+		<meta name="googlebot" content="index, follow" />
+		
+		{/* Open Graph */}
+		<meta property="og:type" content="website" />
+		<meta property="og:title" content={pageTitle} />
+		<meta property="og:description" content={pageDescription} />
+		<meta property="og:image" content={pageImage} />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta property="og:url" content={pageUrl} />
+		<meta property="og:site_name" content="EmitenHub" />
+		<meta property="og:locale" content="id_ID" />
+		
+		{/* Twitter Card */}
+		<meta name="twitter:card" content="summary_large_image" />
+		<meta name="twitter:title" content={pageTitle} />
+		<meta name="twitter:description" content={pageDescription} />
+		<meta name="twitter:image" content={pageImage} />
+		
+		{/* Canonical URL */}
+		<link rel="canonical" href={pageUrl} />
+		
+		{/* Structured Data (JSON-LD) - WebPage */}
+		<script type="application/ld+json" set:html={JSON.stringify({
+			"@context": "https://schema.org",
+			"@type": "WebPage",
+			"name": pageTitle,
+			"description": pageDescription,
+			"url": pageUrl
+		})} />
+		
+		{/* Structured Data (JSON-LD) - BreadcrumbList */}
+		<script type="application/ld+json" set:html={JSON.stringify({
+			"@context": "https://schema.org",
+			"@type": "BreadcrumbList",
+			"itemListElement": [
+				{
+					"@type": "ListItem",
+					"position": 1,
+					"name": "Beranda",
+					"item": siteUrl
+				},
+				{
+					"@type": "ListItem",
+					"position": 2,
+					"name": "Underwriter IPO",
+					"item": `${siteUrl}/underwriters`
+				},
+				{
+					"@type": "ListItem",
+					"position": 3,
+					"name": "Analisis Performa",
+					"item": pageUrl
+				}
+			]
+		})} />
+	</Fragment>
 	<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
 		<!-- Breadcrumb -->
 		<div class="mb-6">

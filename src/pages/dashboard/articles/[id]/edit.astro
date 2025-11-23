@@ -73,6 +73,31 @@ const { data: tags } = await supabase
 
 // Get selected tag IDs
 const selectedTagIds = article.article_tags?.map((at: any) => at.tag_id) || [];
+
+// Ensure content is a string (not object or Promise)
+// This prevents issues when passing to React component
+let articleContent = typeof article.content === 'string' 
+   ? article.content 
+   : (article.content ? String(article.content) : '');
+
+// If content is HTML-escaped (contains &lt; instead of <), unescape it
+// This happens when content was saved with escaped HTML
+if (articleContent.includes('&lt;') || articleContent.includes('&gt;')) {
+   articleContent = articleContent
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&')
+      .replace(/&quot;/g, '"')
+      .replace(/&#x27;/g, "'")
+      .replace(/&#x2F;/g, '/');
+}
+
+// Create a clean article object with string content
+const cleanArticle = {
+   ...article,
+   content: articleContent
+};
+
 ---
 
 <AdminLayout title="Edit Artikel" email={email}>
@@ -98,7 +123,7 @@ const selectedTagIds = article.article_tags?.map((at: any) => at.tag_id) || [];
 			client:load
 			mode="edit"
 			articleId={articleId}
-			initialArticle={article}
+			initialArticle={cleanArticle}
 			categories={categories || []}
 			sources={sources || []}
 			tags={tags || []}

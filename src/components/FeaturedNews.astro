@@ -67,17 +67,29 @@ function getCategoryColor(categoryName: string): string {
 // Generate preload URL for LCP image
 function getPreloadUrl(thumbnailUrl: string | null | undefined): string | null {
   if (!thumbnailUrl) return null;
+  
+  // Skip base64 images - they're too large and cause 431 errors
+  if (thumbnailUrl.startsWith('data:image')) {
+    return null; // Don't preload base64 images
+  }
+  
   try {
     const url = new URL(thumbnailUrl);
+    // Only optimize Supabase images
+    const isSupabase = url.hostname.includes('supabase.co') || url.hostname.includes('supabase.storage');
+    if (!isSupabase) {
+      return thumbnailUrl; // Return original URL for non-Supabase images
+    }
+    
     const params = new URLSearchParams();
-    params.set('href', thumbnailUrl);
+    params.set('href', encodeURI(thumbnailUrl));
     params.set('w', '800');
     params.set('h', '343');
     params.set('q', '75');
     params.set('f', 'webp');
     return `/_image?${params.toString()}`;
   } catch {
-    return null;
+    return thumbnailUrl; // Return original URL if parsing fails
   }
 }
 

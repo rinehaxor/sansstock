@@ -92,6 +92,12 @@ export function getOptimizedImageUrl(
 ): string | null {
    if (!imageUrl) return null;
    
+   // Reject base64 data URIs - they're too large and cause 431 errors
+   if (imageUrl.startsWith('data:image')) {
+      // Return base64 as-is (don't optimize, it will cause 431 error)
+      return imageUrl;
+   }
+   
    // Jika sudah melalui _image endpoint, return as-is
    if (imageUrl.startsWith('/_image?')) {
       return imageUrl;

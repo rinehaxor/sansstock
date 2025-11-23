@@ -53,14 +53,11 @@ const articleUrl = `/artikel/${slug}`;
   <a href={articleUrl} class="flex flex-col sm:flex-row gap-4 sm:gap-6">
     <div class="flex-shrink-0 w-full sm:w-48">
       {thumbnail_url ? (
-        <Image 
+        <img 
           src={thumbnail_url} 
           alt={thumbnail_alt || title || 'Article thumbnail'} 
-          width={192}
-          height={112}
           class="w-full sm:w-48 h-40 sm:h-28 rounded-lg object-cover" 
           loading="lazy"
-          format="webp"
           fetchpriority="low"
           sizes="(max-width: 640px) 100vw, 192px"
         />

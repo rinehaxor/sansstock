@@ -1,5 +1,4 @@
 ---
-import { Image } from 'astro:assets';
 import { supabase } from '../db/supabase';
 
 // Fetch featured/main articles (latest published, exclude current article if provided)
@@ -88,16 +87,11 @@ function getTimeAgo(dateString: string): string {
                   <!-- Featured Article - Large Card -->
                   <div class="mb-3">
                      <div class="relative rounded-lg overflow-hidden mb-2">
-                        <Image 
+                        <img 
                            src={article.thumbnail_url} 
                            alt={article.thumbnail_alt || article.title}
-                           width={400}
-                           height={120}
-                           widths={[320, 400]}
-                           sizes="(max-width: 1024px) 100vw, 400px"
                            class="w-full h-24 object-cover group-hover:scale-105 transition-transform duration-300"
                            loading="eager"
-                           format="webp"
                         />
                         {article.categories && (
                            <div class="absolute top-2 left-2">
@@ -126,14 +120,11 @@ function getTimeAgo(dateString: string): string {
                   <div class="flex gap-2 pb-3 border-b border-gray-100 last:border-0 last:pb-0">
                      {article.thumbnail_url ? (
                         <div class="flex-shrink-0">
-                           <Image 
+                           <img 
                               src={article.thumbnail_url} 
                               alt={article.thumbnail_alt || article.title}
-                              width={64}
-                              height={64}
                               class="w-16 h-16 rounded-lg object-cover"
                               loading="lazy"
-                              format="webp"
                            />
                         </div>
                      ) : (

@@ -1,5 +1,4 @@
 ---
-import { Image } from 'astro:assets';
 import { supabase } from '../db/supabase';
 import { batchGetAltText } from '../lib/utils';
 
@@ -165,14 +164,11 @@ function getTimeAgo(dateString: string): string {
 					<div class="flex gap-3">
 						{article.thumbnail_url ? (
 							<div class="flex-shrink-0">
-								<Image 
+								<img 
 									src={article.thumbnail_url} 
 									alt={article.thumbnail_alt || article.title}
-									width={64}
-									height={48}
 									class="w-16 h-12 rounded-lg object-cover"
 									loading="lazy"
-									format="webp"
 								/>
 							</div>
 						) : (

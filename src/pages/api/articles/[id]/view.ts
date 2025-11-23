@@ -19,7 +19,28 @@ function getStoredViews(context: APIContext): StoredView[] {
    if (!cookie?.value) return [];
 
    try {
-      const parsed = JSON.parse(cookie.value);
+      const value = cookie.value.trim();
+      
+      // Try compact format first (new format: "id1:timestamp1,id2:timestamp2,...")
+      if (value.includes(':') && !value.startsWith('[')) {
+         return value
+            .split(',')
+            .map((entry): StoredView | null => {
+               const parts = entry.trim().split(':');
+               if (parts.length === 2) {
+                  const id = Number(parts[0]);
+                  const timestamp = Number(parts[1]);
+                  if (Number.isFinite(id) && Number.isFinite(timestamp)) {
+                     return [id, timestamp];
+                  }
+               }
+               return null;
+            })
+            .filter((entry): entry is StoredView => entry !== null);
+      }
+      
+      // Fallback to JSON format (legacy support)
+      const parsed = JSON.parse(value);
       if (!Array.isArray(parsed)) {
          return [];
       }
@@ -47,9 +68,14 @@ function persistStoredViews(context: APIContext, views: StoredView[]): void {
 
    const trimmedViews = freshViews.length > MAX_VIEWED_ARTICLES ? freshViews.slice(freshViews.length - MAX_VIEWED_ARTICLES) : freshViews;
 
+   // Optimize cookie size: use compact format instead of JSON
+   // Format: "id1:timestamp1,id2:timestamp2,..."
+   // This reduces cookie size significantly (e.g., [[1,1234567890]] -> "1:1234567890")
+   const compactValue = trimmedViews.map(([id, timestamp]) => `${id}:${timestamp}`).join(',');
+
    const isSecure = context.url.protocol === 'https:' || import.meta.env.PROD;
 
-   context.cookies.set(VIEW_COOKIE_NAME, JSON.stringify(trimmedViews), {
+   context.cookies.set(VIEW_COOKIE_NAME, compactValue, {
       httpOnly: true,
       secure: isSecure,
       sameSite: 'lax',
