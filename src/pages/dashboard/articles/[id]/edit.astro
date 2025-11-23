@@ -92,10 +92,23 @@ if (articleContent.includes('&lt;') || articleContent.includes('&gt;')) {
       .replace(/&#x2F;/g, '/');
 }
 
-// Create a clean article object with string content
+// Create a clean article object with only the fields needed by ArticleForm
+// This prevents JSON serialization errors when passing to React component
 const cleanArticle = {
-   ...article,
-   content: articleContent
+   title: article.title || '',
+   slug: article.slug || '',
+   summary: article.summary || null,
+   meta_title: article.meta_title || null,
+   meta_description: article.meta_description || null,
+   meta_keywords: article.meta_keywords || null,
+   content: articleContent,
+   thumbnail_url: article.thumbnail_url || null,
+   thumbnail_alt: article.thumbnail_alt || null,
+   category_id: article.category_id || 0,
+   source_id: article.source_id || null,
+   status: article.status || 'draft',
+   url_original: article.url_original || null,
+   featured: article.featured || false
 };
 
 ---
@@ -120,7 +133,7 @@ const cleanArticle = {
 
 		<!-- Form -->
 		<ArticleForm
-			client:load
+			client:only="react"
 			mode="edit"
 			articleId={articleId}
 			initialArticle={cleanArticle}

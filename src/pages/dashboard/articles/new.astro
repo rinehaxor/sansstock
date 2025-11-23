@@ -71,7 +71,7 @@ const { data: tags } = await supabase
 
 		<!-- Form -->
 		<ArticleForm
-			client:load
+			client:only="react"
 			mode="create"
 			categories={categories || []}
 			sources={sources || []}
