@@ -97,27 +97,46 @@ if (articleContent.includes('&lt;') || articleContent.includes('&gt;')) {
 
 // Create a clean article object with only the fields needed by ArticleForm
 // This prevents JSON serialization errors when passing to React component
+// Remove any problematic characters that could break JSON serialization
 const cleanArticle = {
-   title: String(article.title || ''),
-   slug: String(article.slug || ''),
-   summary: article.summary ? String(article.summary) : null,
-   meta_title: article.meta_title ? String(article.meta_title) : null,
-   meta_description: article.meta_description ? String(article.meta_description) : null,
-   meta_keywords: article.meta_keywords ? String(article.meta_keywords) : null,
-   content: articleContent,
-   thumbnail_url: article.thumbnail_url ? String(article.thumbnail_url) : null,
-   thumbnail_alt: article.thumbnail_alt ? String(article.thumbnail_alt) : null,
+   title: String(article.title || '').replace(/[\r\n\t]/g, ' ').trim(),
+   slug: String(article.slug || '').replace(/[\r\n\t]/g, ' ').trim(),
+   summary: article.summary ? String(article.summary).replace(/[\r\n\t]/g, ' ').trim() : null,
+   meta_title: article.meta_title ? String(article.meta_title).replace(/[\r\n\t]/g, ' ').trim() : null,
+   meta_description: article.meta_description ? String(article.meta_description).replace(/[\r\n\t]/g, ' ').trim() : null,
+   meta_keywords: article.meta_keywords ? String(article.meta_keywords).replace(/[\r\n\t]/g, ' ').trim() : null,
+   content: articleContent, // Content is HTML, keep as-is but ensure it's a string
+   thumbnail_url: article.thumbnail_url ? String(article.thumbnail_url).trim() : null,
+   thumbnail_alt: article.thumbnail_alt ? String(article.thumbnail_alt).replace(/[\r\n\t]/g, ' ').trim() : null,
    category_id: Number(article.category_id) || 0,
    source_id: article.source_id ? Number(article.source_id) : null,
-   status: String(article.status || 'draft'),
-   url_original: article.url_original ? String(article.url_original) : null,
+   status: String(article.status || 'draft').trim(),
+   url_original: article.url_original ? String(article.url_original).trim() : null,
    featured: Boolean(article.featured || false)
 };
 
 // Ensure all arrays are properly serialized and safe
-const safeCategories = (categories || []).map(c => ({ id: c.id, name: String(c.name || '') }));
-const safeSources = (sources || []).map(s => ({ id: s.id, name: String(s.name || '') }));
-const safeTags = (tags || []).map(t => ({ id: t.id, name: String(t.name || '') }));
+// Filter out any null/undefined values and ensure all fields are primitives
+const safeCategories = (categories || [])
+	.filter(c => c && c.id && c.name)
+	.map(c => ({ 
+		id: Number(c.id) || 0, 
+		name: String(c.name || '').replace(/[\r\n\t]/g, ' ').trim() 
+	}));
+
+const safeSources = (sources || [])
+	.filter(s => s && s.id && s.name)
+	.map(s => ({ 
+		id: Number(s.id) || 0, 
+		name: String(s.name || '').replace(/[\r\n\t]/g, ' ').trim() 
+	}));
+
+const safeTags = (tags || [])
+	.filter(t => t && t.id && t.name)
+	.map(t => ({ 
+		id: Number(t.id) || 0, 
+		name: String(t.name || '').replace(/[\r\n\t]/g, ' ').trim() 
+	}));
 
 ---
 
