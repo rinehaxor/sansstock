@@ -92,24 +92,32 @@ if (articleContent.includes('&lt;') || articleContent.includes('&gt;')) {
       .replace(/&#x2F;/g, '/');
 }
 
+// Content is already a string, no need to escape
+// Astro will handle JSON serialization correctly
+
 // Create a clean article object with only the fields needed by ArticleForm
 // This prevents JSON serialization errors when passing to React component
 const cleanArticle = {
-   title: article.title || '',
-   slug: article.slug || '',
-   summary: article.summary || null,
-   meta_title: article.meta_title || null,
-   meta_description: article.meta_description || null,
-   meta_keywords: article.meta_keywords || null,
+   title: String(article.title || ''),
+   slug: String(article.slug || ''),
+   summary: article.summary ? String(article.summary) : null,
+   meta_title: article.meta_title ? String(article.meta_title) : null,
+   meta_description: article.meta_description ? String(article.meta_description) : null,
+   meta_keywords: article.meta_keywords ? String(article.meta_keywords) : null,
    content: articleContent,
-   thumbnail_url: article.thumbnail_url || null,
-   thumbnail_alt: article.thumbnail_alt || null,
-   category_id: article.category_id || 0,
-   source_id: article.source_id || null,
-   status: article.status || 'draft',
-   url_original: article.url_original || null,
-   featured: article.featured || false
+   thumbnail_url: article.thumbnail_url ? String(article.thumbnail_url) : null,
+   thumbnail_alt: article.thumbnail_alt ? String(article.thumbnail_alt) : null,
+   category_id: Number(article.category_id) || 0,
+   source_id: article.source_id ? Number(article.source_id) : null,
+   status: String(article.status || 'draft'),
+   url_original: article.url_original ? String(article.url_original) : null,
+   featured: Boolean(article.featured || false)
 };
+
+// Ensure all arrays are properly serialized and safe
+const safeCategories = (categories || []).map(c => ({ id: c.id, name: String(c.name || '') }));
+const safeSources = (sources || []).map(s => ({ id: s.id, name: String(s.name || '') }));
+const safeTags = (tags || []).map(t => ({ id: t.id, name: String(t.name || '') }));
 
 ---
 
@@ -132,14 +140,90 @@ const cleanArticle = {
 		</div>
 
 		<!-- Form -->
-		<ArticleForm
-			client:only="react"
-			mode="edit"
-			articleId={articleId}
-			initialArticle={cleanArticle}
-			categories={categories || []}
-			sources={sources || []}
-			tags={tags || []}
-			selectedTagIds={selectedTagIds}
-		/>
+		<!-- Note: client:only="react" masih menggunakan React island, tapi lebih aman karena tidak ada SSR -->
+		<!-- TipTap editor memerlukan React, jadi tidak bisa dihindari sepenuhnya -->
+		<div id="article-form-container" class="min-h-[600px]">
+			<!-- Loading state -->
+			<div id="article-form-loading" class="flex items-center justify-center py-12">
+				<div class="text-center">
+					<div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mb-4"></div>
+					<p class="text-gray-600 text-sm">Memuat form artikel...</p>
+				</div>
+			</div>
+			
+			<ArticleForm
+				client:only="react"
+				mode="edit"
+				articleId={articleId}
+				initialArticle={cleanArticle}
+				categories={safeCategories}
+				sources={safeSources}
+				tags={safeTags}
+				selectedTagIds={selectedTagIds}
+			/>
+		</div>
+		
+		<script>
+			// Enhanced error handling for React island
+			(function() {
+				let checkCount = 0;
+				const maxChecks = 20; // Check for 10 seconds (20 * 500ms)
+				
+				function checkComponentLoaded() {
+					checkCount++;
+					const container = document.getElementById('article-form-container');
+					const loading = document.getElementById('article-form-loading');
+					
+					if (!container) return;
+					
+					// Check if React component has rendered (has more than just loading div)
+					const hasReactContent = container.querySelector('[data-react-root]') || 
+					                      container.querySelector('.tiptap-content') ||
+					                      container.children.length > 1 ||
+					                      (container.innerHTML && !container.innerHTML.includes('article-form-loading'));
+					
+					if (hasReactContent && loading) {
+						// Component loaded successfully, hide loading
+						loading.style.display = 'none';
+						return;
+					}
+					
+					if (checkCount >= maxChecks) {
+						// Timeout - show error
+						container.innerHTML = `
+							<div class="bg-red-50 border border-red-200 rounded-lg p-6">
+								<h3 class="text-red-800 font-semibold mb-2">Gagal memuat form artikel</h3>
+								<p class="text-red-600 text-sm mb-4">Komponen React tidak dapat dimuat. Silakan refresh halaman atau coba lagi nanti.</p>
+								<div class="flex gap-3">
+									<button onclick="window.location.reload()" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors">
+										Refresh Halaman
+									</button>
+									<button onclick="checkComponentLoaded()" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors">
+										Coba Lagi
+									</button>
+								</div>
+							</div>
+						`;
+						return;
+					}
+					
+					// Continue checking
+					setTimeout(checkComponentLoaded, 500);
+				}
+				
+				// Start checking after page load
+				if (document.readyState === 'loading') {
+					document.addEventListener('DOMContentLoaded', () => setTimeout(checkComponentLoaded, 1000));
+				} else {
+					setTimeout(checkComponentLoaded, 1000);
+				}
+				
+				// Also listen for React errors
+				window.addEventListener('error', (e) => {
+					if (e.message && (e.message.includes('React') || e.message.includes('useLayoutEffect') || e.message.includes('astro-island'))) {
+						console.error('React island error detected:', e.message);
+					}
+				});
+			})();
+		</script>
 </AdminLayout>
