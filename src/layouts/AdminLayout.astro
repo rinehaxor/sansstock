@@ -1,6 +1,6 @@
 ---
 import { Image } from 'astro:assets';
-import UserMenu from '../components/UserMenu';
+import UserMenu from '../components/UserMenu.astro';
 import Toaster from '../components/Toaster.tsx';
 import logo from '../assets/logo.png';
 
@@ -132,9 +132,9 @@ const { title = 'Dashboard', email = '' } = Astro.props;
 				
 					</nav>
 
-					<!-- User Section & Sign Out (React island) -->
+					<!-- User Section & Sign Out -->
 					<div class="relative px-4 py-5 border-t border-white border-opacity-10 backdrop-blur-sm bg-white bg-opacity-5">
-						<UserMenu email={email} client:load />
+						<UserMenu email={email} />
 					</div>
 				</div>
 			</aside>

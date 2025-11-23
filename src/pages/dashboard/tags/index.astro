@@ -94,7 +94,7 @@ if (tagIds.length > 0) {
 
 		<!-- Tags Table -->
 		<TagsTable 
-			client:load
+			client:only="react"
 			tags={JSON.stringify(tags || [])} 
 			tagUsage={JSON.stringify(tagUsage)}
 			currentPage={page}

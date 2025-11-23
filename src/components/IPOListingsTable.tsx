@@ -92,11 +92,24 @@ function formatPercent(value: number | null | undefined): string {
 }
 
 export default function IPOListingsTable({ ipoListings: ipoListingsJson, currentPage = 1, totalPages = 1, totalItems = 0, itemsPerPage = 10, paginationBaseUrl = '/dashboard/ipo-listings' }: IPOListingsTableProps) {
-   const [ipoListings, setIpoListings] = React.useState<IPOListing[]>([]);
+   const [ipoListings, setIpoListings] = React.useState<IPOListing[]>(() => {
+      try {
+         if (!ipoListingsJson || typeof ipoListingsJson !== 'string') return [];
+         const parsed = JSON.parse(ipoListingsJson);
+         return Array.isArray(parsed) ? parsed : [];
+      } catch (error) {
+         console.error('Error parsing IPO listings:', error, 'Raw data:', ipoListingsJson?.substring(0, 100));
+         return [];
+      }
+   });
    const [selectedRows, setSelectedRows] = React.useState<number[]>([]);
 
    React.useEffect(() => {
       try {
+         if (!ipoListingsJson || typeof ipoListingsJson !== 'string') {
+            setIpoListings([]);
+            return;
+         }
          const parsed = JSON.parse(ipoListingsJson);
          setIpoListings(Array.isArray(parsed) ? parsed : []);
       } catch (error) {

@@ -76,6 +76,45 @@ if (search) {
 const { data: ipoListings, error, count } = await query;
 
 const totalPages = count ? Math.ceil(count / limit) : 0;
+
+// Sanitize data to prevent JSON syntax errors
+// Convert to plain objects and ensure all values are serializable
+const sanitizedIpoListings = (ipoListings || []).map((listing: any) => {
+   try {
+      return {
+         id: Number(listing.id) || 0,
+         ticker_symbol: String(listing.ticker_symbol || ''),
+         company_name: String(listing.company_name || ''),
+         ipo_date: String(listing.ipo_date || ''),
+         general_sector: listing.general_sector ? String(listing.general_sector) : null,
+         specific_sector: listing.specific_sector ? String(listing.specific_sector) : null,
+         shares_offered: listing.shares_offered ? Number(listing.shares_offered) : null,
+         total_value: listing.total_value ? Number(listing.total_value) : null,
+         ipo_price: listing.ipo_price ? Number(listing.ipo_price) : null,
+         assets_growth_1y: listing.assets_growth_1y != null ? Number(listing.assets_growth_1y) : null,
+         liabilities_growth_1y: listing.liabilities_growth_1y != null ? Number(listing.liabilities_growth_1y) : null,
+         revenue_growth_1y: listing.revenue_growth_1y != null ? Number(listing.revenue_growth_1y) : null,
+         net_income_growth_1y: listing.net_income_growth_1y != null ? Number(listing.net_income_growth_1y) : null,
+         lead_underwriter: listing.lead_underwriter ? String(listing.lead_underwriter) : null,
+         accounting_firm: listing.accounting_firm ? String(listing.accounting_firm) : null,
+         legal_consultant: listing.legal_consultant ? String(listing.legal_consultant) : null,
+         created_at: String(listing.created_at || ''),
+         updated_at: String(listing.updated_at || ''),
+         // Preserve nested structure for ipo_underwriters
+         ipo_underwriters: Array.isArray(listing.ipo_underwriters) 
+            ? listing.ipo_underwriters.map((item: any) => ({
+               underwriter: item?.underwriter ? {
+                  id: Number(item.underwriter.id) || 0,
+                  name: String(item.underwriter.name || '')
+               } : null
+            })).filter((item: any) => item?.underwriter)
+            : [],
+      };
+   } catch (error) {
+      console.error('Error sanitizing IPO listing:', error, listing);
+      return null;
+   }
+}).filter((listing: any) => listing !== null);
 ---
 
 <AdminLayout title="IPO Listings" email={email}>
@@ -131,8 +170,8 @@ const totalPages = count ? Math.ceil(count / limit) : 0;
 
 		<!-- IPO Listings Table -->
 		<IPOListingsTable 
-			client:load
-			ipoListings={JSON.stringify(ipoListings || [])}
+			client:only="react"
+			ipoListings={JSON.stringify(sanitizedIpoListings)}
 			currentPage={page}
 			totalPages={totalPages}
 			totalItems={count || 0}

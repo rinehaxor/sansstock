@@ -420,7 +420,7 @@ export function DataTable<T extends Record<string, any>>({
          </div>
 
          {/* Table */}
-         <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
+         <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-x-auto">
             <Table>
                <TableHeader className="rounded-t-xl">
                   <TableRow className="hover:bg-gray-50/50 border-b border-gray-200">

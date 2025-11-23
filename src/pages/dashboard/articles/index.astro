@@ -101,7 +101,7 @@ const { data: categories } = await supabase
 
 		<!-- Articles Table -->
 		<ArticlesTable 
-			client:load
+			client:only="react"
 			articles={JSON.stringify(articles || [])}
 			categories={JSON.stringify(categories || [])}
 			currentPage={page}

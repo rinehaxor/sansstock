@@ -116,7 +116,7 @@ const totalPages = count ? Math.ceil(count / limit) : 1;
 		</div>
 
 		<UnderwritersTable
-			client:load
+			client:only="react"
 			underwriters={JSON.stringify(underwriters || [])}
 			ipoCounts={JSON.stringify(ipoCounts)}
 			currentPage={page}

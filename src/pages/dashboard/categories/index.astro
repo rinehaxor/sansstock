@@ -95,7 +95,7 @@ if (categoryIds.length > 0) {
 
 		<!-- Categories Table -->
 		<CategoriesTable 
-			client:load
+			client:only="react"
 			categories={JSON.stringify(categories || [])} 
 			categoryUsage={JSON.stringify(categoryUsage)}
 			currentPage={page}
