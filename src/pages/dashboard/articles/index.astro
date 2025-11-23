@@ -3,7 +3,6 @@ export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { supabase } from '../../../db/supabase';
-import ArticlesTable from '../../../components/ArticlesTable';
 
 const accessToken = Astro.cookies.get('sb-access-token');
 const refreshToken = Astro.cookies.get('sb-refresh-token');
@@ -76,6 +75,23 @@ const { data: categories } = await supabase
   .from('categories')
   .select('id, name')
   .order('name');
+
+// Helper functions
+function formatDate(dateString: string | null): string {
+   if (!dateString) return '-';
+   try {
+      const date = new Date(dateString);
+      return date.toLocaleDateString('id-ID');
+   } catch {
+      return dateString;
+   }
+}
+
+function getStatusBadgeClass(status: string): string {
+   if (status === 'published') return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+   if (status === 'draft') return 'bg-amber-50 text-amber-700 border border-amber-200';
+   return 'bg-gray-50 text-gray-700 border border-gray-200';
+}
 ---
 
 <AdminLayout title="Artikel" email={email}>
@@ -99,20 +115,229 @@ const { data: categories } = await supabase
 			</div>
 		</div>
 
+		<!-- Filter Tabs -->
+		<div class="mb-6">
+			<nav class="flex gap-2 border-b border-gray-100">
+				<a 
+					href="/dashboard/articles?status=all"
+					class={`px-4 py-3 text-sm font-medium border-b-2 transition-all duration-150 ${
+						statusFilter === 'all' 
+							? 'border-blue-600 text-blue-600' 
+							: 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+					}`}
+				>
+					Semua
+				</a>
+				<a 
+					href="/dashboard/articles?status=published"
+					class={`px-4 py-3 text-sm font-medium border-b-2 transition-all duration-150 ${
+						statusFilter === 'published' 
+							? 'border-blue-600 text-blue-600' 
+							: 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+					}`}
+				>
+					Published
+				</a>
+				<a 
+					href="/dashboard/articles?status=draft"
+					class={`px-4 py-3 text-sm font-medium border-b-2 transition-all duration-150 ${
+						statusFilter === 'draft' 
+							? 'border-blue-600 text-blue-600' 
+							: 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+					}`}
+				>
+					Draft
+				</a>
+			</nav>
+		</div>
+
 		<!-- Articles Table -->
-		<ArticlesTable 
-			client:only="react"
-			articles={JSON.stringify(articles || [])}
-			categories={JSON.stringify(categories || [])}
-			currentPage={page}
-			totalPages={totalPages}
-			totalItems={count || 0}
-			itemsPerPage={limit}
-			paginationBaseUrl="/dashboard/articles"
-			statusFilter={statusFilter}
-		/>
+		<div class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden overflow-x-auto">
+			<table class="w-full">
+				<thead>
+					<tr class="border-b border-gray-100 bg-gray-50/50">
+						<th class="h-14 px-6 text-left align-middle font-semibold text-gray-700 text-xs uppercase tracking-wider">Judul</th>
+						<th class="h-14 px-6 text-left align-middle font-semibold text-gray-700 text-xs uppercase tracking-wider">Kategori</th>
+						<th class="h-14 px-6 text-left align-middle font-semibold text-gray-700 text-xs uppercase tracking-wider">Status</th>
+						<th class="h-14 px-6 text-left align-middle font-semibold text-gray-700 text-xs uppercase tracking-wider">Views</th>
+						<th class="h-14 px-6 text-left align-middle font-semibold text-gray-700 text-xs uppercase tracking-wider">Tanggal</th>
+						<th class="h-14 px-6 text-right align-middle font-semibold text-gray-700 text-xs uppercase tracking-wider">Aksi</th>
+					</tr>
+				</thead>
+				<tbody class="divide-y divide-gray-100">
+					{articles && articles.length > 0 ? (
+						articles.map((article: any) => (
+							<tr class="hover:bg-gray-50/50 transition-colors duration-150">
+								<td class="px-6 py-5 align-middle">
+									<div class="space-y-1.5">
+										<div class="flex items-center gap-2.5">
+											<h3 class="font-semibold text-gray-900 text-sm leading-tight">{article.title || '-'}</h3>
+											{article.featured && (
+												<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 text-[10px] font-medium border border-amber-200">
+													⭐ Featured
+												</span>
+											)}
+										</div>
+										<div class="text-xs text-gray-400 font-mono">{article.slug || '-'}</div>
+										{article.summary && (
+											<p class="text-xs text-gray-500 line-clamp-1 max-w-md">{article.summary}</p>
+										)}
+									</div>
+								</td>
+								<td class="px-6 py-5 align-middle">
+									<span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-xs font-medium">
+										{article.categories?.name || '-'}
+									</span>
+								</td>
+								<td class="px-6 py-5 align-middle">
+									<span class={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-medium ${getStatusBadgeClass(article.status || 'draft')}`}>
+										{article.status || 'draft'}
+									</span>
+								</td>
+								<td class="px-6 py-5 align-middle">
+									<span class="text-sm font-medium text-gray-700">
+										{article.views_count !== undefined && article.views_count !== null 
+											? article.views_count.toLocaleString('id-ID') 
+											: '0'}
+									</span>
+								</td>
+								<td class="px-6 py-5 align-middle">
+									<span class="text-sm text-gray-600">
+										{formatDate(article.published_at || article.created_at)}
+									</span>
+								</td>
+								<td class="px-6 py-5 align-middle text-right">
+									<div class="flex items-center gap-2 justify-end">
+										<a 
+											href={`/dashboard/articles/${article.id}/edit`} 
+											class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 hover:text-blue-700 rounded-lg border border-blue-200 transition-all duration-150"
+											title="Edit artikel"
+										>
+											<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+												<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+											</svg>
+											Edit
+										</a>
+										<button 
+											type="button"
+											data-article-id={article.id}
+											class="delete-article-btn inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 hover:text-red-700 rounded-lg border border-red-200 transition-all duration-150"
+											title="Hapus artikel"
+										>
+											<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+												<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+											</svg>
+											Hapus
+										</button>
+									</div>
+								</td>
+							</tr>
+						))
+					) : (
+						<tr>
+							<td colspan="6" class="px-6 py-12 text-center">
+								<div class="flex flex-col items-center justify-center text-gray-400">
+									<svg class="w-12 h-12 mb-3 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+										<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+									</svg>
+									<p class="text-sm font-medium">Belum ada artikel</p>
+									<a href="/dashboard/articles/new" class="mt-2 text-sm text-blue-600 hover:text-blue-700 font-medium">Buat artikel baru →</a>
+								</div>
+							</td>
+						</tr>
+					)}
+				</tbody>
+			</table>
+		</div>
+
+		<!-- Pagination -->
+		{totalPages > 1 && (
+			<div class="mt-8">
+				<nav class="flex items-center justify-center gap-3" aria-label="Pagination">
+					{page > 1 ? (
+						<a 
+							href={`/dashboard/articles?page=${page - 1}${statusFilter !== 'all' ? `&status=${statusFilter}` : ''}${search ? `&search=${encodeURIComponent(search)}` : ''}`}
+							class="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 hover:border-gray-300 transition-all duration-150"
+						>
+							<svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
+							</svg>
+							Previous
+						</a>
+					) : (
+						<button disabled class="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-gray-400 bg-gray-50 border border-gray-200 rounded-lg cursor-not-allowed">
+							<svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
+							</svg>
+							Previous
+						</button>
+					)}
+					
+					<div class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 bg-gray-50 rounded-lg border border-gray-200">
+						<span class="font-medium">Halaman</span>
+						<span class="font-semibold text-gray-900">{page}</span>
+						<span class="text-gray-500">dari</span>
+						<span class="font-semibold text-gray-900">{totalPages}</span>
+					</div>
+					
+					{page < totalPages ? (
+						<a 
+							href={`/dashboard/articles?page=${page + 1}${statusFilter !== 'all' ? `&status=${statusFilter}` : ''}${search ? `&search=${encodeURIComponent(search)}` : ''}`}
+							class="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 hover:border-gray-300 transition-all duration-150"
+						>
+							Next
+							<svg class="w-4 h-4 ml-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+							</svg>
+						</a>
+					) : (
+						<button disabled class="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-gray-400 bg-gray-50 border border-gray-200 rounded-lg cursor-not-allowed">
+							Next
+							<svg class="w-4 h-4 ml-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+							</svg>
+						</button>
+					)}
+				</nav>
+				<div class="mt-4 text-xs text-gray-500 text-center">
+					Menampilkan <span class="font-medium text-gray-700">{(page - 1) * limit + 1}</span> sampai <span class="font-medium text-gray-700">{Math.min(page * limit, count || 0)}</span> dari <span class="font-medium text-gray-700">{count || 0}</span> item
+				</div>
+			</div>
+		)}
 	</div>
 
+	<script>
+		// Handle delete article
+		document.addEventListener('click', async function(e) {
+			const target = e.target as HTMLElement;
+			if (target.classList.contains('delete-article-btn')) {
+				e.preventDefault();
+				const articleId = target.getAttribute('data-article-id');
+				if (!articleId) return;
+				
+				if (!confirm('Apakah Anda yakin ingin menghapus artikel ini?')) {
+					return;
+				}
+				
+				try {
+					const response = await fetch(`/api/articles/${articleId}`, {
+						method: 'DELETE',
+						credentials: 'include',
+					});
+					
+					if (response.ok) {
+						window.location.reload();
+					} else {
+						const error = await response.json().catch(() => null);
+						alert('Error: ' + (error?.error || 'Gagal menghapus artikel'));
+					}
+				} catch (error) {
+					console.error('Error deleting article:', error);
+					alert('Tidak bisa menghapus artikel. Silakan coba lagi.');
+				}
+			}
+		});
+	</script>
 </AdminLayout>
 
 

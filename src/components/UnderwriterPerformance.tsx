@@ -230,23 +230,23 @@ export default function UnderwriterPerformance({ underwriters: underwritersJson 
                         const detailUrl = `/underwriters/${slug}`;
                         return (
                            <TableRow key={underwriter.id} className="hover:bg-gray-50 transition-colors cursor-pointer" onClick={() => (window.location.href = detailUrl)}>
-                              <TableCell className="px-3 sm:px-4 py-4">
-                                 <div className="text-sm sm:text-base font-semibold text-gray-900">{underwriter.name}</div>
-                              </TableCell>
-                              <TableCell className="px-3 sm:px-4 py-4 whitespace-nowrap text-center">
-                                 <span className="inline-flex items-center justify-center px-2 py-1 rounded text-xs sm:text-sm font-semibold bg-blue-100 text-blue-800">{underwriter.total_ipos} IPO</span>
-                              </TableCell>
-                              {renderPeriodCells(underwriter)}
-                              <TableCell className="px-3 sm:px-4 py-4 whitespace-nowrap text-center">
+                           <TableCell className="px-3 sm:px-4 py-4">
+                              <div className="text-sm sm:text-base font-semibold text-gray-900">{underwriter.name}</div>
+                           </TableCell>
+                           <TableCell className="px-3 sm:px-4 py-4 whitespace-nowrap text-center">
+                              <span className="inline-flex items-center justify-center px-2 py-1 rounded text-xs sm:text-sm font-semibold bg-blue-100 text-blue-800">{underwriter.total_ipos} IPO</span>
+                           </TableCell>
+                           {renderPeriodCells(underwriter)}
+                           <TableCell className="px-3 sm:px-4 py-4 whitespace-nowrap text-center">
                                  <a href={detailUrl} onClick={(e) => e.stopPropagation()} className="inline-flex items-center justify-center text-xs sm:text-sm font-medium text-blue-600 hover:text-blue-800">
-                                    <span className="hidden sm:inline">Lihat Detail</span>
-                                    <span className="sm:hidden">Detail</span>
-                                    <svg className="ml-1 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                                    </svg>
-                                 </a>
-                              </TableCell>
-                           </TableRow>
+                                 <span className="hidden sm:inline">Lihat Detail</span>
+                                 <span className="sm:hidden">Detail</span>
+                                 <svg className="ml-1 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                                 </svg>
+                              </a>
+                           </TableCell>
+                        </TableRow>
                         );
                      })
                   )}
