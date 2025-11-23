@@ -3,7 +3,6 @@ export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { supabase } from '../../../db/supabase';
-import IPOListingsTable from '../../../components/IPOListingsTable';
 
 const accessToken = Astro.cookies.get('sb-access-token');
 const refreshToken = Astro.cookies.get('sb-refresh-token');
@@ -77,44 +76,32 @@ const { data: ipoListings, error, count } = await query;
 
 const totalPages = count ? Math.ceil(count / limit) : 0;
 
-// Sanitize data to prevent JSON syntax errors
-// Convert to plain objects and ensure all values are serializable
-const sanitizedIpoListings = (ipoListings || []).map((listing: any) => {
-   try {
-      return {
-         id: Number(listing.id) || 0,
-         ticker_symbol: String(listing.ticker_symbol || ''),
-         company_name: String(listing.company_name || ''),
-         ipo_date: String(listing.ipo_date || ''),
-         general_sector: listing.general_sector ? String(listing.general_sector) : null,
-         specific_sector: listing.specific_sector ? String(listing.specific_sector) : null,
-         shares_offered: listing.shares_offered ? Number(listing.shares_offered) : null,
-         total_value: listing.total_value ? Number(listing.total_value) : null,
-         ipo_price: listing.ipo_price ? Number(listing.ipo_price) : null,
-         assets_growth_1y: listing.assets_growth_1y != null ? Number(listing.assets_growth_1y) : null,
-         liabilities_growth_1y: listing.liabilities_growth_1y != null ? Number(listing.liabilities_growth_1y) : null,
-         revenue_growth_1y: listing.revenue_growth_1y != null ? Number(listing.revenue_growth_1y) : null,
-         net_income_growth_1y: listing.net_income_growth_1y != null ? Number(listing.net_income_growth_1y) : null,
-         lead_underwriter: listing.lead_underwriter ? String(listing.lead_underwriter) : null,
-         accounting_firm: listing.accounting_firm ? String(listing.accounting_firm) : null,
-         legal_consultant: listing.legal_consultant ? String(listing.legal_consultant) : null,
-         created_at: String(listing.created_at || ''),
-         updated_at: String(listing.updated_at || ''),
-         // Preserve nested structure for ipo_underwriters
-         ipo_underwriters: Array.isArray(listing.ipo_underwriters) 
-            ? listing.ipo_underwriters.map((item: any) => ({
-               underwriter: item?.underwriter ? {
-                  id: Number(item.underwriter.id) || 0,
-                  name: String(item.underwriter.name || '')
-               } : null
-            })).filter((item: any) => item?.underwriter)
-            : [],
-      };
-   } catch (error) {
-      console.error('Error sanitizing IPO listing:', error, listing);
-      return null;
+// Helper functions
+function formatCurrency(num: number | null | undefined): string {
+   if (num === null || num === undefined) return '-';
+   return new Intl.NumberFormat('id-ID', {
+      style: 'currency',
+      currency: 'IDR',
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+   }).format(num);
+}
+
+function formatPercent(value: number | null | undefined): string {
+   if (value === null || value === undefined || Number.isNaN(value)) {
+      return '-';
    }
-}).filter((listing: any) => listing !== null);
+   return `${Number(value).toFixed(2)}%`;
+}
+
+function formatDate(dateString: string): string {
+   try {
+      const date = new Date(dateString);
+      return date.toLocaleDateString('id-ID', { year: 'numeric', month: 'short', day: 'numeric' });
+   } catch {
+      return dateString;
+   }
+}
 ---
 
 <AdminLayout title="IPO Listings" email={email}>
@@ -169,15 +156,184 @@ const sanitizedIpoListings = (ipoListings || []).map((listing: any) => {
 		</div>
 
 		<!-- IPO Listings Table -->
-		<IPOListingsTable 
-			client:only="react"
-			ipoListings={JSON.stringify(sanitizedIpoListings)}
-			currentPage={page}
-			totalPages={totalPages}
-			totalItems={count || 0}
-			itemsPerPage={limit}
-			paginationBaseUrl="/dashboard/ipo-listings"
-		/>
+		<div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-x-auto">
+			<table class="w-full caption-bottom text-sm">
+				<thead class="bg-gray-50 rounded-t-xl">
+					<tr class="border-b border-gray-200">
+						<th class="h-12 px-4 text-left align-middle font-medium text-gray-700 text-xs sm:text-sm">Ticker</th>
+						<th class="h-12 px-4 text-left align-middle font-medium text-gray-700 text-xs sm:text-sm">Nama Perusahaan</th>
+						<th class="h-12 px-4 text-left align-middle font-medium text-gray-700 text-xs sm:text-sm">Tanggal IPO</th>
+						<th class="h-12 px-4 text-left align-middle font-medium text-gray-700 text-xs sm:text-sm">Sektor</th>
+						<th class="h-12 px-4 text-left align-middle font-medium text-gray-700 text-xs sm:text-sm">Harga IPO</th>
+						<th class="h-12 px-4 text-left align-middle font-medium text-gray-700 text-xs sm:text-sm">Underwriter</th>
+						<th class="h-12 px-4 text-left align-middle font-medium text-gray-700 text-xs sm:text-sm">Pertumbuhan 1Y</th>
+						<th class="h-12 px-4 text-left align-middle font-medium text-gray-700 text-xs sm:text-sm">Profesi Penunjang</th>
+						<th class="h-12 px-4 text-right align-middle font-medium text-gray-700 text-xs sm:text-sm">Aksi</th>
+					</tr>
+				</thead>
+				<tbody class="bg-white divide-y divide-gray-200">
+					{ipoListings && ipoListings.length > 0 ? (
+						ipoListings.map((listing: any) => {
+							const underwriters = listing.ipo_underwriters || [];
+							const validUnderwriters = underwriters.filter((item: any) => item?.underwriter?.name);
+							
+							return (
+								<tr class="border-b border-gray-200 hover:bg-gray-50 transition-colors">
+									<td class="p-4 align-middle text-xs sm:text-sm">
+										<div class="font-medium text-blue-600">{listing.ticker_symbol || '-'}</div>
+									</td>
+									<td class="p-4 align-middle text-xs sm:text-sm">
+										<div class="max-w-xs truncate">{listing.company_name || '-'}</div>
+									</td>
+									<td class="p-4 align-middle text-xs sm:text-sm">
+										{formatDate(listing.ipo_date)}
+									</td>
+									<td class="p-4 align-middle text-xs sm:text-sm">
+										<div class="max-w-xs">
+											<div class="text-sm font-medium">{listing.general_sector || '-'}</div>
+											{listing.specific_sector && <div class="text-xs text-gray-500">{listing.specific_sector}</div>}
+										</div>
+									</td>
+									<td class="p-4 align-middle text-xs sm:text-sm">
+										{formatCurrency(listing.ipo_price)}
+									</td>
+									<td class="p-4 align-middle text-xs sm:text-sm">
+										{validUnderwriters.length > 0 ? (
+											<div class="flex flex-wrap gap-1 max-w-md">
+												{validUnderwriters.map((item: any, idx: number) => (
+													<span key={idx} class="px-2 py-1 bg-gray-100 text-gray-700 text-xs rounded whitespace-nowrap">
+														{item.underwriter.name}
+													</span>
+												))}
+											</div>
+										) : (
+											<span class="text-gray-400">-</span>
+										)}
+									</td>
+									<td class="p-4 align-middle text-xs sm:text-sm">
+										<div class="text-xs text-gray-600 space-y-1">
+											<div>Aset: <span class="font-semibold">{formatPercent(listing.assets_growth_1y)}</span></div>
+											<div>Liabilitas: <span class="font-semibold">{formatPercent(listing.liabilities_growth_1y)}</span></div>
+											<div>Pendapatan: <span class="font-semibold">{formatPercent(listing.revenue_growth_1y)}</span></div>
+											<div>Laba Bersih: <span class="font-semibold">{formatPercent(listing.net_income_growth_1y)}</span></div>
+										</div>
+									</td>
+									<td class="p-4 align-middle text-xs sm:text-sm">
+										<div class="text-xs text-gray-700 space-y-1">
+											<div>
+												<span class="font-semibold text-gray-900 block">Penjamin Emisi</span>
+												<span>{listing.lead_underwriter || '-'}</span>
+											</div>
+											<div>
+												<span class="font-semibold text-gray-900 block">KAP</span>
+												<span>{listing.accounting_firm || '-'}</span>
+											</div>
+											<div>
+												<span class="font-semibold text-gray-900 block">Konsultan Hukum</span>
+												<span>{listing.legal_consultant || '-'}</span>
+											</div>
+										</div>
+									</td>
+									<td class="p-4 align-middle text-xs sm:text-sm text-right">
+										<div class="flex items-center gap-2 justify-end">
+											<a href={`/dashboard/ipo-listings/${listing.id}/edit`} class="text-blue-600 hover:text-blue-800 text-sm font-medium">
+												Edit
+											</a>
+											<button 
+												type="button"
+												data-ipo-id={listing.id}
+												class="delete-ipo-btn text-red-600 hover:text-red-800 text-sm font-medium"
+											>
+												Hapus
+											</button>
+										</div>
+									</td>
+								</tr>
+							);
+						})
+					) : (
+						<tr>
+							<td colspan="9" class="p-8 text-center text-gray-500">
+								Belum ada IPO listing. <a href="/dashboard/ipo-listings/new" class="text-blue-600 hover:text-blue-800">Tambah IPO</a> untuk memulai.
+							</td>
+						</tr>
+					)}
+				</tbody>
+			</table>
+		</div>
+
+		<!-- Pagination -->
+		{totalPages > 1 && (
+			<div class="mt-6">
+				<nav class="flex items-center justify-center gap-2" aria-label="Pagination">
+					{page > 1 ? (
+						<a 
+							href={`/dashboard/ipo-listings?page=${page - 1}${search ? `&search=${encodeURIComponent(search)}` : ''}`}
+							class="inline-flex items-center justify-center px-4 py-2 text-sm font-medium border border-gray-300 rounded-lg bg-white text-gray-700 hover:bg-gray-50 transition-colors"
+						>
+							Previous
+						</a>
+					) : (
+						<button disabled class="inline-flex items-center justify-center px-4 py-2 text-sm font-medium border border-gray-300 rounded-lg bg-gray-100 text-gray-400 cursor-not-allowed">
+							Previous
+						</button>
+					)}
+					
+					<span class="px-4 py-2 text-sm text-gray-700">
+						Halaman {page} dari {totalPages}
+					</span>
+					
+					{page < totalPages ? (
+						<a 
+							href={`/dashboard/ipo-listings?page=${page + 1}${search ? `&search=${encodeURIComponent(search)}` : ''}`}
+							class="inline-flex items-center justify-center px-4 py-2 text-sm font-medium border border-gray-300 rounded-lg bg-white text-gray-700 hover:bg-gray-50 transition-colors"
+						>
+							Next
+						</a>
+					) : (
+						<button disabled class="inline-flex items-center justify-center px-4 py-2 text-sm font-medium border border-gray-300 rounded-lg bg-gray-100 text-gray-400 cursor-not-allowed">
+							Next
+						</button>
+					)}
+				</nav>
+				<div class="mt-4 text-sm text-gray-600 text-center">
+					Menampilkan {(page - 1) * limit + 1} sampai {Math.min(page * limit, count || 0)} dari {count || 0} item
+				</div>
+			</div>
+		)}
 	</div>
+
+	<script>
+		// Handle delete IPO listing
+		document.addEventListener('click', async function(e) {
+			const target = e.target as HTMLElement;
+			if (target.classList.contains('delete-ipo-btn')) {
+				e.preventDefault();
+				const ipoId = target.getAttribute('data-ipo-id');
+				if (!ipoId) return;
+				
+				if (!confirm('Apakah Anda yakin ingin menghapus IPO listing ini?')) {
+					return;
+				}
+				
+				try {
+					const response = await fetch(`/api/ipo-listings/${ipoId}`, {
+						method: 'DELETE',
+						credentials: 'include',
+					});
+					
+					if (response.ok) {
+						window.location.reload();
+					} else {
+						const error = await response.json().catch(() => null);
+						alert('Error: ' + (error?.error || 'Gagal menghapus IPO listing'));
+					}
+				} catch (error) {
+					console.error('Error deleting IPO listing:', error);
+					alert('Tidak bisa menghapus IPO listing. Silakan coba lagi.');
+				}
+			}
+		});
+	</script>
 </AdminLayout>
 
