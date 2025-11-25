@@ -127,42 +127,44 @@ if (tagError || !tag) {
 		</form>
 	</div>
 
-	<script>
+	<script is:inline>
 		const tagId = '{tagId}';
 
 		// Handle form submission
-		const form = document.getElementById('tagForm') as HTMLFormElement;
-		form?.addEventListener('submit', async (e) => {
-			e.preventDefault();
+		const form = document.getElementById('tagForm');
+		if (form) {
+			form.addEventListener('submit', async (event) => {
+				event.preventDefault();
 
-			const formData = new FormData(form);
-			const data = {
-				name: formData.get('name'),
-				slug: formData.get('slug'),
-				description: formData.get('description') || null,
-			};
+				const formData = new FormData(form);
+				const data = {
+					name: formData.get('name'),
+					slug: formData.get('slug'),
+					description: formData.get('description') || null,
+				};
 
-			try {
-				const response = await fetch(`/api/tags/${tagId}`, {
-					method: 'PUT',
-					headers: {
-						'Content-Type': 'application/json',
-					},
-					body: JSON.stringify(data),
-					credentials: 'include',
-				});
+				try {
+					const response = await fetch(`/api/tags/${tagId}`, {
+						method: 'PUT',
+						headers: {
+							'Content-Type': 'application/json',
+						},
+						body: JSON.stringify(data),
+						credentials: 'include',
+					});
 
-				if (response.ok) {
-					alert('Tag berhasil diperbarui!');
-					window.location.href = '/dashboard/tags';
-				} else {
-					const error = await response.json();
-					alert('Error: ' + (error.error || 'Gagal memperbarui tag'));
+					if (response.ok) {
+						window.alert('Tag berhasil diperbarui!');
+						window.location.href = '/dashboard/tags';
+					} else {
+						const error = await response.json().catch(() => null);
+						window.alert('Error: ' + (error && error.error ? error.error : 'Gagal memperbarui tag'));
+					}
+				} catch (err) {
+					window.alert('Error: Gagal memperbarui tag');
 				}
-			} catch (error) {
-				alert('Error: Gagal memperbarui tag');
-			}
-		});
+			});
+		}
 	</script>
 </AdminLayout>
 

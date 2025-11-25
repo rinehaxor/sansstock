@@ -256,42 +256,45 @@ const totalPages = count ? Math.ceil(count / limit) : 1;
 		)}
 	</div>
 
-	<script>
+	<script is:inline>
 		// Handle delete underwriter
-		document.addEventListener('click', async function(e) {
-			const target = e.target as HTMLElement;
-			if (target.classList.contains('delete-underwriter-btn')) {
-				e.preventDefault();
-				const underwriterId = target.getAttribute('data-underwriter-id');
-				const ipoCount = parseInt(target.getAttribute('data-ipo-count') || '0');
-				
-				if (!underwriterId) return;
-				
-				if (ipoCount > 0) {
-					alert(`Underwriter ini digunakan di ${ipoCount} IPO listing. Hapus penggunaan underwriter terlebih dahulu.`);
-					return;
+		document.addEventListener('click', async function (event) {
+			const target = event.target;
+			if (!(target instanceof Element)) return;
+
+			const deleteButton = target.closest('.delete-underwriter-btn');
+			if (!deleteButton) return;
+
+			event.preventDefault();
+			const underwriterId = deleteButton.getAttribute('data-underwriter-id');
+			const ipoCount = Number.parseInt(deleteButton.getAttribute('data-ipo-count') || '0', 10);
+
+			if (!underwriterId) return;
+
+			if (Number.isFinite(ipoCount) && ipoCount > 0) {
+				window.alert(`Underwriter ini digunakan di ${ipoCount} IPO listing. Hapus penggunaan underwriter terlebih dahulu.`);
+				return;
+			}
+
+			if (!window.confirm('Apakah Anda yakin ingin menghapus underwriter ini?')) {
+				return;
+			}
+
+			try {
+				const response = await fetch(`/api/underwriters/${underwriterId}`, {
+					method: 'DELETE',
+					credentials: 'include',
+				});
+
+				if (response.ok) {
+					window.location.reload();
+				} else {
+					const error = await response.json().catch(() => null);
+					window.alert('Error: ' + (error && error.error ? error.error : 'Gagal menghapus underwriter'));
 				}
-				
-				if (!confirm('Apakah Anda yakin ingin menghapus underwriter ini?')) {
-					return;
-				}
-				
-				try {
-					const response = await fetch(`/api/underwriters/${underwriterId}`, {
-						method: 'DELETE',
-						credentials: 'include',
-					});
-					
-					if (response.ok) {
-						window.location.reload();
-					} else {
-						const error = await response.json().catch(() => null);
-						alert('Error: ' + (error?.error || 'Gagal menghapus underwriter'));
-					}
-				} catch (error) {
-					console.error('Error deleting underwriter:', error);
-					alert('Tidak bisa menghapus underwriter. Silakan coba lagi.');
-				}
+			} catch (err) {
+				console.error('Error deleting underwriter:', err);
+				window.alert('Tidak bisa menghapus underwriter. Silakan coba lagi.');
 			}
 		});
 	</script>

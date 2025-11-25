@@ -170,7 +170,7 @@ const { title = 'Dashboard', email = '' } = Astro.props;
 					<slot />
 				</main>
 			</div>
-		<Toaster client:load />
+		<Toaster client:only="react" />
 		<script type="module" is:inline>
 			if (typeof window !== 'undefined') {
 				(() => {

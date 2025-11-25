@@ -192,13 +192,36 @@ export default function UnderwriterPerformance({ underwriters: underwritersJson 
                   </div>
                )}
             </div>
-            {searchQuery && (
-               <div className="mt-4 px-4 py-2 bg-blue-50 border border-blue-200 rounded-lg">
-                  <div className="text-sm text-blue-800">
-                     Menampilkan <span className="font-semibold">{sortedUnderwriters.length}</span> dari <span className="font-semibold">{underwriters.length}</span> underwriter
-                  </div>
+            <div className="mt-4 px-4 py-2 bg-blue-50 border border-blue-200 rounded-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+               <div className="text-sm text-blue-800">
+                  {searchQuery ? (
+                     <>
+                        Menampilkan <span className="font-semibold">{sortedUnderwriters.length}</span> dari{' '}
+                        <span className="font-semibold">{underwriters.length}</span> underwriter
+                     </>
+                  ) : (
+                     <>
+                        Menampilkan seluruh <span className="font-semibold">{underwriters.length}</span> underwriter dengan data performa IPO
+                     </>
+                  )}
                </div>
-            )}
+               {searchQuery && (
+                  <button
+                     type="button"
+                     onClick={() => {
+                        setSearchQuery('');
+                        setSortBy('total_ipos');
+                        setPeriodFilter(null);
+                     }}
+                     className="inline-flex items-center gap-1 text-xs sm:text-sm font-medium text-blue-700 hover:text-blue-900"
+                  >
+                     Bersihkan pencarian
+                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                     </svg>
+                  </button>
+               )}
+            </div>
          </div>
 
          {/* Underwriters Table */}

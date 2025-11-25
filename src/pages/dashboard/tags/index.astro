@@ -243,42 +243,45 @@ if (tagIds.length > 0) {
 		)}
 	</div>
 
-	<script>
-		// Handle delete tag
-		document.addEventListener('click', async function(e) {
-			const target = e.target as HTMLElement;
-			if (target.classList.contains('delete-tag-btn')) {
-				e.preventDefault();
-				const tagId = target.getAttribute('data-tag-id');
-				const usage = parseInt(target.getAttribute('data-tag-usage') || '0');
-				
-				if (!tagId) return;
-				
-				if (usage > 0) {
-					alert(`Tag ini digunakan di ${usage} artikel. Hapus penggunaan tag terlebih dahulu.`);
-					return;
+	<script is:inline>
+		// Handle delete tag using DOM APIs available in browsers
+		document.addEventListener('click', async function (event) {
+			const target = event.target;
+			if (!(target instanceof Element)) return;
+
+			const deleteButton = target.closest('.delete-tag-btn');
+			if (!deleteButton) return;
+
+			event.preventDefault();
+			const tagId = deleteButton.getAttribute('data-tag-id');
+			const usage = Number.parseInt(deleteButton.getAttribute('data-tag-usage') || '0', 10);
+			
+			if (!tagId) return;
+
+			if (Number.isFinite(usage) && usage > 0) {
+				window.alert(`Tag ini digunakan di ${usage} artikel. Hapus penggunaan tag terlebih dahulu.`);
+				return;
+			}
+
+			if (!window.confirm('Apakah Anda yakin ingin menghapus tag ini?')) {
+				return;
+			}
+
+			try {
+				const response = await fetch(`/api/tags/${tagId}`, {
+					method: 'DELETE',
+					credentials: 'include',
+				});
+
+				if (response.ok) {
+					window.location.reload();
+				} else {
+					const error = await response.json().catch(() => null);
+					window.alert('Error: ' + (error && error.error ? error.error : 'Gagal menghapus tag'));
 				}
-				
-				if (!confirm('Apakah Anda yakin ingin menghapus tag ini?')) {
-					return;
-				}
-				
-				try {
-					const response = await fetch(`/api/tags/${tagId}`, {
-						method: 'DELETE',
-						credentials: 'include',
-					});
-					
-					if (response.ok) {
-						window.location.reload();
-					} else {
-						const error = await response.json().catch(() => null);
-						alert('Error: ' + (error?.error || 'Gagal menghapus tag'));
-					}
-				} catch (error) {
-					console.error('Error deleting tag:', error);
-					alert('Tidak bisa menghapus tag. Silakan coba lagi.');
-				}
+			} catch (err) {
+				console.error('Error deleting tag:', err);
+				window.alert('Tidak bisa menghapus tag. Silakan coba lagi.');
 			}
 		});
 	</script>

@@ -306,35 +306,38 @@ function getStatusBadgeClass(status: string): string {
 		)}
 	</div>
 
-	<script>
-		// Handle delete article
-		document.addEventListener('click', async function(e) {
-			const target = e.target as HTMLElement;
-			if (target.classList.contains('delete-article-btn')) {
-				e.preventDefault();
-				const articleId = target.getAttribute('data-article-id');
-				if (!articleId) return;
-				
-				if (!confirm('Apakah Anda yakin ingin menghapus artikel ini?')) {
-					return;
+	<script is:inline>
+		// Handle delete article without relying on TypeScript-only syntax
+		document.addEventListener('click', async function (event) {
+			const target = event.target;
+			if (!(target instanceof Element)) return;
+
+			const deleteButton = target.closest('.delete-article-btn');
+			if (!deleteButton) return;
+
+			event.preventDefault();
+			const articleId = deleteButton.getAttribute('data-article-id');
+			if (!articleId) return;
+
+			if (!window.confirm('Apakah Anda yakin ingin menghapus artikel ini?')) {
+				return;
+			}
+
+			try {
+				const response = await fetch(`/api/articles/${articleId}`, {
+					method: 'DELETE',
+					credentials: 'include',
+				});
+
+				if (response.ok) {
+					window.location.reload();
+				} else {
+					const error = await response.json().catch(() => null);
+					window.alert('Error: ' + (error && error.error ? error.error : 'Gagal menghapus artikel'));
 				}
-				
-				try {
-					const response = await fetch(`/api/articles/${articleId}`, {
-						method: 'DELETE',
-						credentials: 'include',
-					});
-					
-					if (response.ok) {
-						window.location.reload();
-					} else {
-						const error = await response.json().catch(() => null);
-						alert('Error: ' + (error?.error || 'Gagal menghapus artikel'));
-					}
-				} catch (error) {
-					console.error('Error deleting article:', error);
-					alert('Tidak bisa menghapus artikel. Silakan coba lagi.');
-				}
+			} catch (err) {
+				console.error('Error deleting article:', err);
+				window.alert('Tidak bisa menghapus artikel. Silakan coba lagi.');
 			}
 		});
 	</script>

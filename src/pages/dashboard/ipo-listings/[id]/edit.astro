@@ -348,11 +348,16 @@ const selectedUnderwriterIds = new Set(
 			const formData = new FormData(form);
 
 				// Get underwriter IDs from hidden input (JSON string)
-				const underwriterInput = document.getElementById('underwriterIds') as HTMLInputElement;
-				let underwriterIds: number[] = [];
-				if (underwriterInput && underwriterInput.value) {
+				const underwriterInput = document.getElementById('underwriterIds');
+				let underwriterIds = [];
+				if (underwriterInput && 'value' in underwriterInput && underwriterInput.value) {
 					try {
-						underwriterIds = JSON.parse(underwriterInput.value);
+						const parsedIds = JSON.parse(underwriterInput.value);
+						if (Array.isArray(parsedIds)) {
+							underwriterIds = parsedIds
+								.map((id) => Number(id))
+								.filter((id) => Number.isFinite(id));
+						}
 					} catch (e) {
 						console.error('Error parsing underwriter IDs:', e);
 					}

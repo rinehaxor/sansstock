@@ -127,56 +127,62 @@ if (categoryError || !category) {
 		</form>
 	</div>
 
-	<script>
+	<script is:inline>
 		const categoryId = '{categoryId}';
 
 		// Auto-generate slug from name (only if slug hasn't been manually changed)
-		const nameInput = document.getElementById('name') as HTMLInputElement;
-		const slugInput = document.getElementById('slug') as HTMLInputElement;
+		const nameInput = document.getElementById('name');
+		const slugInput = document.getElementById('slug');
 
-		nameInput?.addEventListener('input', () => {
-			if (!slugInput.value || slugInput.value === slugInput.dataset.originalValue) {
-				const slug = nameInput.value
-					.toLowerCase()
-					.replace(/[^a-z0-9]+/g, '-')
-					.replace(/(^-|-$)/g, '');
-				slugInput.value = slug;
-			}
-		});
+		if (nameInput && slugInput) {
+			nameInput.addEventListener('input', () => {
+				const currentSlug = slugInput.value;
+				const originalSlug = slugInput.dataset.originalValue || '';
+				if (!currentSlug || currentSlug === originalSlug) {
+					const slug = nameInput.value
+						.toLowerCase()
+						.replace(/[^a-z0-9]+/g, '-')
+						.replace(/(^-|-$)/g, '');
+					slugInput.value = slug;
+				}
+			});
+		}
 
 		// Handle form submission
-		const form = document.getElementById('categoryForm') as HTMLFormElement;
-		form?.addEventListener('submit', async (e) => {
-			e.preventDefault();
+		const form = document.getElementById('categoryForm');
+		if (form) {
+			form.addEventListener('submit', async (event) => {
+				event.preventDefault();
 
-			const formData = new FormData(form);
-			const data = {
-				name: formData.get('name'),
-				slug: formData.get('slug'),
-				description: formData.get('description') || null,
-			};
+				const formData = new FormData(form);
+				const data = {
+					name: formData.get('name'),
+					slug: formData.get('slug'),
+					description: formData.get('description') || null,
+				};
 
-			try {
-				const response = await fetch(`/api/categories/${categoryId}`, {
-					method: 'PUT',
-					headers: {
-						'Content-Type': 'application/json',
-					},
-					body: JSON.stringify(data),
-					credentials: 'include',
-				});
+				try {
+					const response = await fetch(`/api/categories/${categoryId}`, {
+						method: 'PUT',
+						headers: {
+							'Content-Type': 'application/json',
+						},
+						body: JSON.stringify(data),
+						credentials: 'include',
+					});
 
-				if (response.ok) {
-					alert('Kategori berhasil diperbarui!');
-					window.location.href = '/dashboard/categories';
-				} else {
-					const error = await response.json();
-					alert('Error: ' + (error.error || 'Gagal memperbarui kategori'));
+					if (response.ok) {
+						window.alert('Kategori berhasil diperbarui!');
+						window.location.href = '/dashboard/categories';
+					} else {
+						const error = await response.json().catch(() => null);
+						window.alert('Error: ' + (error && error.error ? error.error : 'Gagal memperbarui kategori'));
+					}
+				} catch (err) {
+					window.alert('Error: Gagal memperbarui kategori');
 				}
-			} catch (error) {
-				alert('Error: Gagal memperbarui kategori');
-			}
-		});
+			});
+		}
 	</script>
 </AdminLayout>
 

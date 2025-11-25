@@ -53,25 +53,10 @@ export default defineConfig({
          maxRequestHeaderSize: 32 * 1024, // 32KB
       },
       build: {
-         // Minify JavaScript dan CSS menggunakan esbuild (default, faster)
-         minify: 'esbuild',
-         // Optimize chunk splitting untuk mengurangi unused JS
-         rollupOptions: {
-            output: {
-               manualChunks: (id) => {
-                  // Split vendor chunks
-                  if (id.includes('node_modules')) {
-                     if (id.includes('react') || id.includes('react-dom')) {
-                        return 'react-vendor';
-                     }
-                     if (id.includes('@radix-ui')) {
-                        return 'radix-vendor';
-                     }
-                     return 'vendor';
-                  }
-               },
-            },
-         },
+         minify: false,
       },
+   },
+   ssr: {
+      minify: false,
    },
 });

@@ -248,7 +248,10 @@ import logo from '../assets/logo.png';
       if (searchInput) {
         searchInput.addEventListener('keydown', function(e) {
           if (e.key === 'Enter' && this.value.trim()) {
-            this.closest('form')?.submit();
+            const form = this.closest('form');
+            if (form) {
+              form.submit();
+            }
           }
         });
       }
@@ -256,7 +259,10 @@ import logo from '../assets/logo.png';
       if (mobileSearchInput) {
         mobileSearchInput.addEventListener('keydown', function(e) {
           if (e.key === 'Enter' && this.value.trim()) {
-            this.closest('form')?.submit();
+            const form = this.closest('form');
+            if (form) {
+              form.submit();
+            }
           }
         });
       }

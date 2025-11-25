@@ -349,35 +349,38 @@ function formatDate(dateString: string): string {
 		)}
 	</div>
 
-	<script>
+	<script is:inline>
 		// Handle delete IPO listing
-		document.addEventListener('click', async function(e) {
-			const target = e.target as HTMLElement;
-			if (target.classList.contains('delete-ipo-btn')) {
-				e.preventDefault();
-				const ipoId = target.getAttribute('data-ipo-id');
-				if (!ipoId) return;
-				
-				if (!confirm('Apakah Anda yakin ingin menghapus IPO listing ini?')) {
-					return;
+		document.addEventListener('click', async function (event) {
+			const target = event.target;
+			if (!(target instanceof Element)) return;
+
+			const deleteButton = target.closest('.delete-ipo-btn');
+			if (!deleteButton) return;
+
+			event.preventDefault();
+			const ipoId = deleteButton.getAttribute('data-ipo-id');
+			if (!ipoId) return;
+
+			if (!window.confirm('Apakah Anda yakin ingin menghapus IPO listing ini?')) {
+				return;
+			}
+
+			try {
+				const response = await fetch(`/api/ipo-listings/${ipoId}`, {
+					method: 'DELETE',
+					credentials: 'include',
+				});
+
+				if (response.ok) {
+					window.location.reload();
+				} else {
+					const error = await response.json().catch(() => null);
+					window.alert('Error: ' + (error && error.error ? error.error : 'Gagal menghapus IPO listing'));
 				}
-				
-				try {
-					const response = await fetch(`/api/ipo-listings/${ipoId}`, {
-						method: 'DELETE',
-						credentials: 'include',
-					});
-					
-					if (response.ok) {
-						window.location.reload();
-					} else {
-						const error = await response.json().catch(() => null);
-						alert('Error: ' + (error?.error || 'Gagal menghapus IPO listing'));
-					}
-				} catch (error) {
-					console.error('Error deleting IPO listing:', error);
-					alert('Tidak bisa menghapus IPO listing. Silakan coba lagi.');
-				}
+			} catch (err) {
+				console.error('Error deleting IPO listing:', err);
+				window.alert('Tidak bisa menghapus IPO listing. Silakan coba lagi.');
 			}
 		});
 	</script>
