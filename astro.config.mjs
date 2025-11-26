@@ -3,7 +3,6 @@ import tailwind from '@astrojs/tailwind';
 import react from '@astrojs/react';
 import node from '@astrojs/node';
 import sitemap from '@astrojs/sitemap';
-import sentry from '@sentry/astro';
 
 const siteUrl = process.env.SITE_URL || 'https://emitenhub.com';
 
@@ -25,16 +24,6 @@ export default defineConfig({
       }),
       react(),
       sitemap(),
-      sentry({
-         project: 'javascript-astro',
-         org: 'emitenhub',
-         authToken: process.env.SENTRY_AUTH_TOKEN,
-         // DSN is hardcoded, so always enabled
-         dsn: process.env.SENTRY_DSN || 'https://33b43453ab45ec0766d6fdb32aa690c3@o4510429387685888.ingest.us.sentry.io/4510429388996608',
-         enabled: true, // Always enabled since DSN is hardcoded
-         tracesSampleRate: 1.0, // 100% of transactions for now (can reduce later)
-         environment: process.env.NODE_ENV || 'development',
-      }),
    ],
    image: {
       // Allow images from Supabase storage and other trusted sources

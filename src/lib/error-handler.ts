@@ -1,6 +1,6 @@
 /**
  * Secure Error Handling Utility
- * 
+ *
  * Provides safe error handling that:
  * - Returns generic error messages to clients (doesn't leak system info)
  * - Logs detailed errors server-side only
@@ -88,37 +88,13 @@ function logError(error: unknown, context: string | undefined, correlationId: st
          console.error('[CAUSE]', error.cause);
       }
    }
-
-   // Send to Sentry in production (server-side only, fire and forget)
-   if (isProduction() && typeof window === 'undefined') {
-      // Fire and forget - don't block response
-      import('@sentry/astro')
-         .then((Sentry) => {
-            Sentry.captureException(error, {
-               tags: {
-                  context: context || 'unknown',
-               },
-               extra: {
-                  correlationId,
-               },
-            });
-         })
-         .catch(() => {
-            // Silently fail if Sentry is not configured
-            // This prevents Sentry errors from breaking the app
-         });
-   }
 }
 
 /**
  * Create a safe error response for client
  * Returns generic message in production, detailed in development
  */
-export function createErrorResponse(
-   error: unknown,
-   statusCode: number = 500,
-   context?: string
-): Response {
+export function createErrorResponse(error: unknown, statusCode: number = 500, context?: string): Response {
    const correlationId = generateCorrelationId();
 
    // Log error server-side (non-blocking)
@@ -212,11 +188,7 @@ function getGenericErrorMessage(error: Error, statusCode: number): string {
 /**
  * Create success response
  */
-export function createSuccessResponse(
-   data: unknown,
-   statusCode: number = 200,
-   headers?: Record<string, string>
-): Response {
+export function createSuccessResponse(data: unknown, statusCode: number = 200, headers?: Record<string, string>): Response {
    const responseHeaders: Record<string, string> = {
       'Content-Type': 'application/json',
       ...headers,
@@ -231,14 +203,9 @@ export function createSuccessResponse(
 /**
  * Create validation error response
  */
-export function createValidationErrorResponse(
-   errors: Array<{ path: (string | number)[]; message: string }>,
-   details?: string
-): Response {
+export function createValidationErrorResponse(errors: Array<{ path: (string | number)[]; message: string }>, details?: string): Response {
    const correlationId = generateCorrelationId();
-   const errorMessage = isProduction()
-      ? ErrorMessages.VALIDATION_FAILED
-      : `Validation failed: ${errors.map((e) => `${e.path.join('.')}: ${e.message}`).join(', ')}`;
+   const errorMessage = isProduction() ? ErrorMessages.VALIDATION_FAILED : `Validation failed: ${errors.map((e) => `${e.path.join('.')}: ${e.message}`).join(', ')}`;
 
    const responseBody: Record<string, unknown> = {
       error: errorMessage,
@@ -259,14 +226,10 @@ export function createValidationErrorResponse(
 /**
  * Wrapper for async route handlers with error handling
  */
-export async function handleRouteError(
-   handler: () => Promise<Response>,
-   context?: string
-): Promise<Response> {
+export async function handleRouteError(handler: () => Promise<Response>, context?: string): Promise<Response> {
    try {
       return await handler();
    } catch (error) {
       return createErrorResponse(error, 500, context);
    }
 }
-
