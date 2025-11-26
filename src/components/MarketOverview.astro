@@ -25,23 +25,53 @@ try {
 
 const displayData = marketData;
 
+// Fungsi untuk menentukan warna berdasarkan changePercent
+function getChangeColor(changePercent: number): string {
+	if (changePercent < 0) {
+		// Turun (di bawah 0): merah
+		return 'text-white bg-red-700';
+	} else if (changePercent >= 1) {
+		// Naik >= 1%: hijau
+		return 'text-white bg-green-700';
+	} else if (changePercent >= 0.5) {
+		// Naik < 1% tapi >= 0.5%: kuning
+		return 'text-white bg-yellow-500';
+	} else {
+		// Naik < 0.5% tapi > 0: orange
+		return 'text-white bg-orange-500';
+	}
+}
+
 // Map symbols to icon colors
 // Icon background color harus mengikuti changeType (hijau untuk naik, merah untuk turun)
-function getIconConfig(symbol: string, changeType: 'positive' | 'negative') {
+function getIconConfig(symbol: string, changeType: 'positive' | 'negative', changePercent: number) {
 	// Base icon color berdasarkan symbol (untuk identitas)
 	const baseColors: Record<string, { iconColor: string; baseBgColor?: string }> = {
-		'^JKSE': { iconColor: 'text-white' }, // IDX Composite - warna mengikuti changeType
-		'IDR=X': { iconColor: 'text-white' }, // USD/IDR - warna mengikuti changeType
+		'^JKSE': { iconColor: 'text-white' }, // IDX Composite - warna mengikuti changePercent
+		'IDR=X': { iconColor: 'text-white' }, // USD/IDR - warna mengikuti changePercent
 		'BTC-USD': { iconColor: 'text-white', baseBgColor: 'bg-orange-600' }, // Bitcoin - tetap orange
 		'GC=F': { iconColor: 'text-white', baseBgColor: 'bg-yellow-500' }, // Gold - tetap yellow
 	};
 	
 	const baseConfig = baseColors[symbol] || { iconColor: 'text-white' };
 	
-	// Jika ada baseBgColor, gunakan itu. Jika tidak, gunakan changeType
-	const iconBgColor = baseConfig.baseBgColor 
-		? baseConfig.baseBgColor 
-		: (changeType === 'positive' ? 'bg-green-600' : 'bg-red-600');
+	// Jika ada baseBgColor, gunakan itu. Jika tidak, gunakan changePercent untuk warna icon
+	let iconBgColor: string;
+	if (baseConfig.baseBgColor) {
+		// Untuk Bitcoin dan Gold, tetap gunakan warna dasar mereka
+		iconBgColor = baseConfig.baseBgColor;
+	} else {
+		// Tentukan warna icon berdasarkan changePercent (konsisten dengan badge)
+		if (changePercent < 0) {
+			iconBgColor = 'bg-red-600';
+		} else if (changePercent >= 1) {
+			iconBgColor = 'bg-green-600';
+		} else if (changePercent >= 0.5) {
+			iconBgColor = 'bg-yellow-500';
+		} else {
+			iconBgColor = 'bg-orange-500';
+		}
+	}
 	
 	return {
 		iconColor: baseConfig.iconColor,
@@ -63,13 +93,16 @@ function getIconConfig(symbol: string, changeType: 'positive' | 'negative') {
 	</div>
 	<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6" style="min-height: 240px; contain: layout;">
 		{displayData.map((item) => {
-			const iconConfig = getIconConfig(item.symbol, item.changeType);
+			const iconConfig = getIconConfig(item.symbol, item.changeType, item.changePercent);
+			const changeColor = getChangeColor(item.changePercent);
 			return (
 		<MarketCard
 					name={item.name}
 					value={item.value}
 					change={item.change}
 					changeType={item.changeType}
+					changePercent={item.changePercent}
+					changeColor={changeColor}
 					iconColor={iconConfig.iconColor}
 					iconBgColor={iconConfig.iconBgColor}
 					symbol={item.symbol}

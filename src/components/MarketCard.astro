@@ -6,14 +6,17 @@ export interface Props {
 	value: string;
 	change: string;
 	changeType: 'positive' | 'negative';
+	changePercent?: number; // Optional untuk menentukan warna
+	changeColor?: string; // Optional warna custom untuk badge
 	iconColor: string;
 	iconBgColor: string;
 	symbol?: string; // Optional symbol untuk real-time update
 }
 
-const { name, value, change, changeType, iconColor, iconBgColor, symbol } = Astro.props;
+const { name, value, change, changeType, changePercent, changeColor: customChangeColor, iconColor, iconBgColor, symbol } = Astro.props;
 
-const changeColor = changeType === 'positive' ? 'text-white bg-green-700' : 'text-white bg-red-700';
+// Gunakan customChangeColor jika ada, jika tidak gunakan default berdasarkan changeType
+const changeColor = customChangeColor || (changeType === 'positive' ? 'text-white bg-green-700' : 'text-white bg-red-700');
 const changeIcon = changeType === 'positive' ? 'M7 11l5-5m0 0l5 5m-5-5v12' : 'M17 13l-5 5m0 0l-5-5m5 5V6';
 
 // Convert style string to object for React component

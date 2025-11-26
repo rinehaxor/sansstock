@@ -2,6 +2,7 @@
 export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
+import AdminPagination from '../../../components/AdminPagination.tsx';
 import { supabase } from '../../../db/supabase';
 
 const accessToken = Astro.cookies.get('sb-access-token');
@@ -188,59 +189,15 @@ if (tagIds.length > 0) {
 		</div>
 
 		<!-- Pagination -->
-		{totalPages > 1 && (
-			<div class="mt-8">
-				<nav class="flex items-center justify-center gap-3" aria-label="Pagination">
-					{page > 1 ? (
-						<a 
-							href={`/dashboard/tags?page=${page - 1}${search ? `&search=${encodeURIComponent(search)}` : ''}`}
-							class="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 hover:border-gray-300 transition-all duration-150"
-						>
-							<svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
-							</svg>
-							Previous
-						</a>
-					) : (
-						<button disabled class="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-gray-400 bg-gray-50 border border-gray-200 rounded-lg cursor-not-allowed">
-							<svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
-							</svg>
-							Previous
-						</button>
-					)}
-					
-					<div class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 bg-gray-50 rounded-lg border border-gray-200">
-						<span class="font-medium">Halaman</span>
-						<span class="font-semibold text-gray-900">{page}</span>
-						<span class="text-gray-500">dari</span>
-						<span class="font-semibold text-gray-900">{totalPages}</span>
-					</div>
-					
-					{page < totalPages ? (
-						<a 
-							href={`/dashboard/tags?page=${page + 1}${search ? `&search=${encodeURIComponent(search)}` : ''}`}
-							class="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 hover:border-gray-300 transition-all duration-150"
-						>
-							Next
-							<svg class="w-4 h-4 ml-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
-							</svg>
-						</a>
-					) : (
-						<button disabled class="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-gray-400 bg-gray-50 border border-gray-200 rounded-lg cursor-not-allowed">
-							Next
-							<svg class="w-4 h-4 ml-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
-							</svg>
-						</button>
-					)}
-				</nav>
-				<div class="mt-4 text-xs text-gray-500 text-center">
-					Menampilkan <span class="font-medium text-gray-700">{(page - 1) * limit + 1}</span> sampai <span class="font-medium text-gray-700">{Math.min(page * limit, count || 0)}</span> dari <span class="font-medium text-gray-700">{count || 0}</span> item
-				</div>
-			</div>
-		)}
+		<AdminPagination 
+			client:load
+			currentPage={page}
+			totalPages={totalPages}
+			baseUrl="/dashboard/tags"
+			queryParams={{
+				search: search || '',
+			}}
+		/>
 	</div>
 
 	<script is:inline>
@@ -255,30 +212,30 @@ if (tagIds.length > 0) {
 			event.preventDefault();
 			const tagId = deleteButton.getAttribute('data-tag-id');
 			const usage = Number.parseInt(deleteButton.getAttribute('data-tag-usage') || '0', 10);
-			
-			if (!tagId) return;
-
+				
+				if (!tagId) return;
+				
 			if (Number.isFinite(usage) && usage > 0) {
 				window.alert(`Tag ini digunakan di ${usage} artikel. Hapus penggunaan tag terlebih dahulu.`);
-				return;
-			}
-
-			if (!window.confirm('Apakah Anda yakin ingin menghapus tag ini?')) {
-				return;
-			}
-
-			try {
-				const response = await fetch(`/api/tags/${tagId}`, {
-					method: 'DELETE',
-					credentials: 'include',
-				});
-
-				if (response.ok) {
-					window.location.reload();
-				} else {
-					const error = await response.json().catch(() => null);
-					window.alert('Error: ' + (error && error.error ? error.error : 'Gagal menghapus tag'));
+					return;
 				}
+				
+			if (!window.confirm('Apakah Anda yakin ingin menghapus tag ini?')) {
+					return;
+				}
+				
+				try {
+					const response = await fetch(`/api/tags/${tagId}`, {
+						method: 'DELETE',
+						credentials: 'include',
+					});
+					
+					if (response.ok) {
+						window.location.reload();
+					} else {
+						const error = await response.json().catch(() => null);
+					window.alert('Error: ' + (error && error.error ? error.error : 'Gagal menghapus tag'));
+					}
 			} catch (err) {
 				console.error('Error deleting tag:', err);
 				window.alert('Tidak bisa menghapus tag. Silakan coba lagi.');

@@ -2,7 +2,15 @@
 
 import * as React from 'react';
 import { useMemo, useState } from 'react';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table';
+import {
+   Pagination,
+   PaginationContent,
+   PaginationEllipsis,
+   PaginationItem,
+   PaginationLink,
+   PaginationNext,
+   PaginationPrevious,
+} from './ui/pagination';
 
 // Helper function to convert name to slug (same as sanitizeSlug from lib/sanitize)
 function nameToSlug(name: string): string {
@@ -77,6 +85,8 @@ export default function UnderwriterPerformance({ underwriters: underwritersJson 
    const [sortBy, setSortBy] = useState<'name' | 'total_ipos' | 'avg_performance'>('total_ipos');
    const [periodFilter, setPeriodFilter] = useState<number | null>(null);
    const [searchQuery, setSearchQuery] = useState('');
+   const [currentPage, setCurrentPage] = useState(1);
+   const itemsPerPage = 10;
 
    // Get available periods from all underwriters - memoized
    const availablePeriods: number[] = useMemo(() => {
@@ -114,73 +124,89 @@ export default function UnderwriterPerformance({ underwriters: underwritersJson 
       return filtered;
    }, [underwriters, searchQuery, sortBy, periodFilter]);
 
+   // Pagination logic
+   const totalPages = Math.ceil(sortedUnderwriters.length / itemsPerPage);
+   const startIndex = (currentPage - 1) * itemsPerPage;
+   const endIndex = startIndex + itemsPerPage;
+   const paginatedUnderwriters = sortedUnderwriters.slice(startIndex, endIndex);
+
+   // Reset to page 1 when filters change
+   React.useEffect(() => {
+      setCurrentPage(1);
+   }, [searchQuery, sortBy, periodFilter]);
+
    // Calculate column span for table cells
    const colSpan = 2 + Math.min(availablePeriods.length, 4) + 1;
 
-   // Render period cells for a row
-   const renderPeriodCells = (underwriter: Underwriter) => {
-      if (availablePeriods.length === 0) return null;
+   // Generate page numbers for pagination
+   const getPageNumbers = () => {
+      const pages: (number | 'ellipsis')[] = [];
+      const maxVisible = 5;
 
-      return availablePeriods.slice(0, 4).map((period) => {
-         const perf = underwriter.performance_by_period[period];
-         if (!perf) {
-            return (
-               <TableCell key={period} className="px-2 sm:px-3 py-4 text-center">
-                  <span className="text-xs sm:text-sm text-gray-400">-</span>
-               </TableCell>
-            );
+      if (totalPages <= maxVisible) {
+         for (let i = 1; i <= totalPages; i++) {
+            pages.push(i);
          }
-         const avgColor = perf.avg >= 0 ? 'text-green-600' : 'text-red-600';
-         const minColor = perf.min >= 0 ? 'text-green-600' : 'text-red-600';
-         const maxColor = perf.max >= 0 ? 'text-green-600' : 'text-red-600';
+      } else {
+         if (currentPage <= 3) {
+            for (let i = 1; i <= 4; i++) {
+               pages.push(i);
+            }
+            pages.push('ellipsis');
+            pages.push(totalPages);
+         } else if (currentPage >= totalPages - 2) {
+            pages.push(1);
+            pages.push('ellipsis');
+            for (let i = totalPages - 3; i <= totalPages; i++) {
+               pages.push(i);
+            }
+         } else {
+            pages.push(1);
+            pages.push('ellipsis');
+            for (let i = currentPage - 1; i <= currentPage + 1; i++) {
+               pages.push(i);
+            }
+            pages.push('ellipsis');
+            pages.push(totalPages);
+         }
+      }
 
-         return (
-            <TableCell key={period} className="px-2 sm:px-3 py-4 text-center">
-               <div className="flex flex-col gap-0.5">
-                  <div className={`text-sm sm:text-base font-semibold ${avgColor} whitespace-nowrap`}>{formatPercentage(perf.avg)}</div>
-                  <div className="text-[10px] sm:text-xs text-gray-600 whitespace-nowrap">
-                     <span className={minColor}>Min: {formatPercentage(perf.min)}</span>
-                     <span className="mx-1 text-gray-400">|</span>
-                     <span className={maxColor}>Max: {formatPercentage(perf.max)}</span>
-                  </div>
-               </div>
-            </TableCell>
-         );
-      });
+      return pages;
    };
 
    return (
-      <div className="space-y-6">
-         {/* Filters */}
-         <div className="bg-white p-4 sm:p-5 rounded-xl shadow-sm border border-gray-200">
-            <div className="flex flex-col md:flex-row gap-4 items-start md:items-end">
+      <div className="space-y-4">
+         {/* Filters - Compact Design */}
+         <div className="bg-white p-4 rounded-lg border border-gray-200 shadow-sm">
+            <div className="flex flex-col sm:flex-row gap-3 mb-3">
                {/* Search */}
-               <div className="flex-1 w-full md:w-auto">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Cari Underwriter</label>
+               <div className="flex-1">
                   <input
                      type="text"
                      value={searchQuery}
                      onChange={(e) => setSearchQuery(e.target.value)}
                      placeholder="Cari nama underwriter..."
-                     className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
+                     className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   />
                </div>
                {/* Sort */}
-               <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Urutkan berdasarkan</label>
-                  <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all bg-white">
+               <div className="sm:w-48">
+                  <select 
+                     value={sortBy} 
+                     onChange={(e) => setSortBy(e.target.value as any)} 
+                     className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white"
+                  >
                      <option value="name">Nama</option>
                      <option value="total_ipos">Total IPO</option>
                      <option value="avg_performance">Rata-rata Performa</option>
                   </select>
                </div>
                {sortBy === 'avg_performance' && (
-                  <div>
-                     <label className="block text-sm font-medium text-gray-700 mb-2">Periode</label>
+                  <div className="sm:w-40">
                      <select
                         value={periodFilter || ''}
                         onChange={(e) => setPeriodFilter(e.target.value ? parseInt(e.target.value) : null)}
-                        className="px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all bg-white"
+                        className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white"
                      >
                         <option value="">Semua Periode</option>
                         {availablePeriods.map((period) => (
@@ -192,19 +218,19 @@ export default function UnderwriterPerformance({ underwriters: underwritersJson 
                   </div>
                )}
             </div>
-            <div className="mt-4 px-4 py-2 bg-blue-50 border border-blue-200 rounded-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-               <div className="text-sm text-blue-800">
+            
+            {/* Summary - Simple */}
+            <div className="flex items-center justify-between text-xs text-gray-600 pt-2 border-t border-gray-100">
+               <span>
                   {searchQuery ? (
-                     <>
-                        Menampilkan <span className="font-semibold">{sortedUnderwriters.length}</span> dari{' '}
-                        <span className="font-semibold">{underwriters.length}</span> underwriter
-                     </>
+                     <>Menampilkan <strong>{sortedUnderwriters.length}</strong> dari <strong>{underwriters.length}</strong> underwriter</>
                   ) : (
-                     <>
-                        Menampilkan seluruh <span className="font-semibold">{underwriters.length}</span> underwriter dengan data performa IPO
-                     </>
+                     <>Total <strong>{underwriters.length}</strong> underwriter</>
                   )}
-               </div>
+                  {totalPages > 1 && (
+                     <> • Halaman <strong>{currentPage}</strong> dari <strong>{totalPages}</strong></>
+                  )}
+               </span>
                {searchQuery && (
                   <button
                      type="button"
@@ -213,69 +239,162 @@ export default function UnderwriterPerformance({ underwriters: underwritersJson 
                         setSortBy('total_ipos');
                         setPeriodFilter(null);
                      }}
-                     className="inline-flex items-center gap-1 text-xs sm:text-sm font-medium text-blue-700 hover:text-blue-900"
+                     className="text-blue-600 hover:text-blue-800 text-xs font-medium"
                   >
-                     Bersihkan pencarian
-                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                     </svg>
+                     Reset
                   </button>
                )}
             </div>
          </div>
 
-         {/* Underwriters Table */}
-         <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-            <Table>
-               <TableHeader>
-                  <TableRow>
-                     <TableHead className="px-3 sm:px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Nama Underwriter</TableHead>
-                     <TableHead className="px-3 sm:px-4 py-3 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider whitespace-nowrap">Total IPO</TableHead>
-                     {availablePeriods.length > 0 &&
-                        availablePeriods.slice(0, 4).map((period) => (
-                           <TableHead key={period} className="px-2 sm:px-3 py-3 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider whitespace-nowrap">
-                              {getPeriodLabel(period)}
-                           </TableHead>
-                        ))}
-                     <TableHead className="px-3 sm:px-4 py-3 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider whitespace-nowrap">Aksi</TableHead>
-                  </TableRow>
-               </TableHeader>
-               <TableBody>
-                  {sortedUnderwriters.length === 0 ? (
-                     <TableRow>
-                        <TableCell colSpan={colSpan} className="px-4 sm:px-6 py-8 text-center text-sm text-gray-500">
-                           {searchQuery ? 'Tidak ada underwriter yang ditemukan' : 'Belum ada data underwriter'}
-                        </TableCell>
-                     </TableRow>
-                  ) : (
-                     sortedUnderwriters.map((underwriter) => {
-                        const slug = nameToSlug(underwriter.name);
-                        const detailUrl = `/underwriters/${slug}`;
-                        return (
-                           <TableRow key={underwriter.id} className="hover:bg-gray-50 transition-colors cursor-pointer" onClick={() => (window.location.href = detailUrl)}>
-                           <TableCell className="px-3 sm:px-4 py-4">
-                              <div className="text-sm sm:text-base font-semibold text-gray-900">{underwriter.name}</div>
-                           </TableCell>
-                           <TableCell className="px-3 sm:px-4 py-4 whitespace-nowrap text-center">
-                              <span className="inline-flex items-center justify-center px-2 py-1 rounded text-xs sm:text-sm font-semibold bg-blue-100 text-blue-800">{underwriter.total_ipos} IPO</span>
-                           </TableCell>
-                           {renderPeriodCells(underwriter)}
-                           <TableCell className="px-3 sm:px-4 py-4 whitespace-nowrap text-center">
-                                 <a href={detailUrl} onClick={(e) => e.stopPropagation()} className="inline-flex items-center justify-center text-xs sm:text-sm font-medium text-blue-600 hover:text-blue-800">
-                                 <span className="hidden sm:inline">Lihat Detail</span>
-                                 <span className="sm:hidden">Detail</span>
-                                 <svg className="ml-1 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                                 </svg>
-                              </a>
-                           </TableCell>
-                        </TableRow>
-                        );
-                     })
-                  )}
-               </TableBody>
-            </Table>
+         {/* Table - Modern & Responsive */}
+         <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-x-auto">
+            <div className="min-w-full">
+               <table className="w-full">
+                  <thead className="bg-gray-50 border-b border-gray-200">
+                     <tr>
+                        <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Nama Underwriter</th>
+                        <th className="px-3 py-3 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider">Total IPO</th>
+                        {availablePeriods.length > 0 &&
+                           availablePeriods.slice(0, 4).map((period) => (
+                              <th key={period} className="px-3 py-3 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider min-w-[100px]">
+                                 {getPeriodLabel(period)}
+                              </th>
+                           ))}
+                        <th className="px-4 py-3 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider">Aksi</th>
+                     </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-gray-200">
+                     {paginatedUnderwriters.length === 0 ? (
+                        <tr>
+                           <td colSpan={colSpan} className="px-6 py-12 text-center text-sm text-gray-500">
+                              {searchQuery ? 'Tidak ada underwriter yang ditemukan' : 'Belum ada data underwriter'}
+                           </td>
+                        </tr>
+                     ) : (
+                        paginatedUnderwriters.map((underwriter) => {
+                           const slug = nameToSlug(underwriter.name);
+                           const detailUrl = `/underwriters/${slug}`;
+                           return (
+                              <tr 
+                                 key={underwriter.id} 
+                                 className="hover:bg-gray-50 transition-colors cursor-pointer"
+                                 onClick={() => (window.location.href = detailUrl)}
+                              >
+                                 <td className="px-4 py-4">
+                                    <div className="text-sm font-semibold text-gray-900">{underwriter.name}</div>
+                                 </td>
+                                 <td className="px-3 py-4 text-center">
+                                    <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-md text-xs font-semibold bg-blue-50 text-blue-700">
+                                       {underwriter.total_ipos} IPO
+                                    </span>
+                                 </td>
+                                 {availablePeriods.slice(0, 4).map((period) => {
+                                    const perf = underwriter.performance_by_period[period];
+                                    if (!perf) {
+                                       return (
+                                          <td key={period} className="px-3 py-4 text-center">
+                                             <span className="text-xs text-gray-400">-</span>
+                                          </td>
+                                       );
+                                    }
+                                    const avgColor = perf.avg >= 0 ? 'text-green-600' : 'text-red-600';
+                                    return (
+                                       <td key={period} className="px-3 py-4 text-center">
+                                          <div className="flex flex-col gap-0.5">
+                                             <div className={`text-sm font-semibold ${avgColor}`}>
+                                                {formatPercentage(perf.avg)}
+                                             </div>
+                                             <div className="text-[10px] text-gray-500">
+                                                {formatPercentage(perf.min)} / {formatPercentage(perf.max)}
+                                             </div>
+                                          </div>
+                                       </td>
+                                    );
+                                 })}
+                                 <td className="px-4 py-4 text-center">
+                                    <a 
+                                       href={detailUrl} 
+                                       onClick={(e) => e.stopPropagation()} 
+                                       className="inline-flex items-center text-xs font-medium text-blue-600 hover:text-blue-800"
+                                    >
+                                       Detail
+                                       <svg className="ml-1 w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                                       </svg>
+                                    </a>
+                                 </td>
+                              </tr>
+                           );
+                        })
+                     )}
+                  </tbody>
+               </table>
+            </div>
          </div>
+
+         {/* Pagination */}
+         {totalPages > 1 && (
+            <div className="flex justify-center pt-4">
+               <Pagination>
+                  <PaginationContent>
+                     <PaginationItem>
+                        <PaginationPrevious
+                           href="#"
+                           onClick={(e) => {
+                              e.preventDefault();
+                              if (currentPage > 1) {
+                                 setCurrentPage(currentPage - 1);
+                                 window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }
+                           }}
+                           className={currentPage === 1 ? 'pointer-events-none opacity-50' : ''}
+                        />
+                     </PaginationItem>
+
+                     {getPageNumbers().map((page, index) => {
+                        if (page === 'ellipsis') {
+                           return (
+                              <PaginationItem key={`ellipsis-${index}`}>
+                                 <PaginationEllipsis />
+                              </PaginationItem>
+                           );
+                        }
+
+                        return (
+                           <PaginationItem key={page}>
+                              <PaginationLink
+                                 href="#"
+                                 onClick={(e) => {
+                                    e.preventDefault();
+                                    setCurrentPage(page);
+                                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                                 }}
+                                 isActive={currentPage === page}
+                              >
+                                 {page}
+                              </PaginationLink>
+                           </PaginationItem>
+                        );
+                     })}
+
+                     <PaginationItem>
+                        <PaginationNext
+                           href="#"
+                           onClick={(e) => {
+                              e.preventDefault();
+                              if (currentPage < totalPages) {
+                                 setCurrentPage(currentPage + 1);
+                                 window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }
+                           }}
+                           className={currentPage === totalPages ? 'pointer-events-none opacity-50' : ''}
+                        />
+                     </PaginationItem>
+                  </PaginationContent>
+               </Pagination>
+            </div>
+         )}
       </div>
    );
 }

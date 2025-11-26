@@ -21,9 +21,15 @@ Buat file `.env` dan isi minimal variabel berikut:
 SUPABASE_URL=your_supabase_url
 SUPABASE_ANON_KEY=your_supabase_anon_key
 # SITE_URL=https://sansstocks.com
+
+# Sentry Error Monitoring (Optional - see SENTRY_SETUP.md)
+# SENTRY_DSN=https://xxxxx@xxxxx.ingest.sentry.io/xxxxx
+# PUBLIC_SENTRY_DSN=https://xxxxx@xxxxx.ingest.sentry.io/xxxxx
 ```
 
 Jika `SITE_URL` tidak diset, aplikasi otomatis mendeteksi host dari request yang masuk. Pastikan nilai produksi tidak memakai trailing slash.
+
+Untuk setup error monitoring dengan Sentry (gratis), lihat `SENTRY_SETUP.md`.
 
 ## Ringkasan Keamanan Saat Ini
 

@@ -3,11 +3,16 @@ export const prerender = false;
 
 import { supabase } from '../db/supabase';
 
+// Konfigurasi limit untuk tag populer
+const MAX_TRENDING_TAGS = 8; // Maksimal tag yang ditampilkan
+const MIN_TAG_USAGE = 2; // Minimum penggunaan tag untuk dianggap "populer" (filter tag yang hanya digunakan 1 kali)
+
 // Optimasi: Fetch popular tags dengan join query untuk menghindari multiple queries
 // Menggunakan RPC atau query dengan aggregation jika tersedia
 // Fallback ke approach yang lebih efisien dengan limit
 
 // Fetch popular tags dengan join - lebih efisien
+// Limit 1000 cukup untuk menghitung popularitas tanpa membebani database
 const { data: articleTagsWithDetails } = await supabase
   .from('article_tags')
   .select(`
@@ -35,11 +40,14 @@ if (articleTagsWithDetails) {
   });
 }
 
-// Sort by usage count and get top 8
+// Filter, sort, dan limit tag populer
+// Hanya tag yang digunakan minimal MIN_TAG_USAGE kali yang dianggap populer
+// Ini mencegah tag yang hanya digunakan 1 kali muncul di daftar populer
 const trendingTags = Object.values(tagUsage)
   .filter((item) => item.tag !== null) // Filter out null tags
-  .sort((a, b) => b.count - a.count)
-  .slice(0, 8)
+  .filter((item) => item.count >= MIN_TAG_USAGE) // Hanya tag yang digunakan minimal MIN_TAG_USAGE kali
+  .sort((a, b) => b.count - a.count) // Sort by usage count (most popular first)
+  .slice(0, MAX_TRENDING_TAGS) // Ambil hanya MAX_TRENDING_TAGS teratas
   .map((item) => ({
     id: item.tag.id,
     name: item.tag.name,

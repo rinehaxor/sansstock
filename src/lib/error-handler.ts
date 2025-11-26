@@ -89,13 +89,24 @@ function logError(error: unknown, context: string | undefined, correlationId: st
       }
    }
 
-   // In production, you might want to send to error tracking service
-   // Example: Sentry, LogRocket, etc.
+   // Send to Sentry in production (server-side only, fire and forget)
    if (isProduction() && typeof window === 'undefined') {
-      // Server-side only
-      // TODO: Integrate with error tracking service
-      // Example:
-      // Sentry.captureException(error, { tags: { context } });
+      // Fire and forget - don't block response
+      import('@sentry/astro')
+         .then((Sentry) => {
+            Sentry.captureException(error, {
+               tags: {
+                  context: context || 'unknown',
+               },
+               extra: {
+                  correlationId,
+               },
+            });
+         })
+         .catch(() => {
+            // Silently fail if Sentry is not configured
+            // This prevents Sentry errors from breaking the app
+         });
    }
 }
 
@@ -110,7 +121,7 @@ export function createErrorResponse(
 ): Response {
    const correlationId = generateCorrelationId();
 
-   // Log error server-side
+   // Log error server-side (non-blocking)
    logError(error, context, correlationId);
 
    // Determine error message

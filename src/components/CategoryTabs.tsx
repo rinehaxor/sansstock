@@ -50,7 +50,7 @@ export default function CategoryTabs({ categories: categoriesProp, initialCatego
    // Set initial active category - use slug for better compatibility
    const initialValue = useMemo(() => {
       if (initialCategoryId && categories.length > 0) {
-         const category = categories.find(c => c.id === initialCategoryId);
+         const category = categories.find((c) => c.id === initialCategoryId);
          if (category) return category.slug;
       }
       if (categories.length > 0) {
@@ -66,7 +66,7 @@ export default function CategoryTabs({ categories: categoriesProp, initialCatego
 
    // Get current category ID from active tab
    const activeCategoryId = useMemo(() => {
-      const category = categories.find(c => c.slug === activeTab);
+      const category = categories.find((c) => c.slug === activeTab);
       return category?.id || null;
    }, [activeTab, categories]);
 
@@ -77,7 +77,7 @@ export default function CategoryTabs({ categories: categoriesProp, initialCatego
       setLoading(true);
       setError(null);
 
-      fetch(`/api/articles?category_id=${activeCategoryId}&status=published&limit=4`)
+      fetch(`/api/articles?category_id=${activeCategoryId}&status=published&limit=2`)
          .then((response) => {
             if (!response.ok) {
                throw new Error(`HTTP ${response.status}`);
