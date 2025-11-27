@@ -37,7 +37,14 @@ interface ArticleFormProps {
    selectedTagIds?: number[];
 }
 
-export default function ArticleForm({ mode = 'create', articleId, initialArticle, categories, sources, tags, selectedTagIds = [] }: ArticleFormProps) {
+export default function ArticleForm({ mode = 'create', articleId, initialArticle, categories, sources, tags: initialTags, selectedTagIds = [] }: ArticleFormProps) {
+   // State untuk menyimpan tags (termasuk yang baru dibuat)
+   const [tags, setTags] = useState<Array<{ id: number; name: string }>>(initialTags);
+
+   // Update tags when initialTags changes (e.g., after page refresh)
+   useEffect(() => {
+      setTags(initialTags);
+   }, [initialTags]);
    const [title, setTitle] = useState(initialArticle?.title || '');
    const [slug, setSlug] = useState(initialArticle?.slug || '');
    const [summary, setSummary] = useState(initialArticle?.summary || '');
@@ -497,7 +504,21 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
                                  </div>
 
                                  {/* Trigger and dropdown */}
-                                 <TagMultiSelect allTags={tags} selected={selectedTags} onToggle={handleTagToggle} />
+                                 <TagMultiSelect
+                                    allTags={tags}
+                                    selected={selectedTags}
+                                    onToggle={handleTagToggle}
+                                    onTagCreated={(newTag) => {
+                                       // Add new tag to tags list so it appears in dropdown
+                                       setTags((prevTags) => {
+                                          // Check if tag already exists to avoid duplicates
+                                          if (prevTags.some((t) => t.id === newTag.id)) {
+                                             return prevTags;
+                                          }
+                                          return [...prevTags, newTag].sort((a, b) => a.name.localeCompare(b.name));
+                                       });
+                                    }}
+                                 />
                               </div>
                            </CardContent>
                         </Card>
@@ -615,7 +636,7 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
    );
 }
 
-function TagMultiSelect({ allTags, selected, onToggle }: { allTags: Array<{ id: number; name: string }>; selected: number[]; onToggle: (id: number) => void }) {
+function TagMultiSelect({ allTags, selected, onToggle, onTagCreated }: { allTags: Array<{ id: number; name: string }>; selected: number[]; onToggle: (id: number) => void; onTagCreated?: (tag: { id: number; name: string }) => void }) {
    const [open, setOpen] = useState(false);
    const [query, setQuery] = useState('');
    const [isCreatingTag, setIsCreatingTag] = useState(false);
@@ -685,6 +706,10 @@ function TagMultiSelect({ allTags, selected, onToggle }: { allTags: Array<{ id: 
                }
                return [...prev, { id: newTag.id, name: newTag.name }];
             });
+            // Notify parent component about new tag
+            if (onTagCreated) {
+               onTagCreated({ id: newTag.id, name: newTag.name });
+            }
             // Add new tag to selected tags
             onToggle(newTag.id);
             // Clear query
