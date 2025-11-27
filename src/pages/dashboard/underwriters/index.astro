@@ -3,6 +3,7 @@ export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import AdminPagination from '../../../components/AdminPagination.tsx';
+import DeleteConfirmButton from '../../../components/DeleteConfirmButton.tsx';
 import { supabase } from '../../../db/supabase';
 
 const accessToken = Astro.cookies.get('sb-access-token');
@@ -84,6 +85,12 @@ if (ids.length > 0) {
 }
 
 const totalPages = count ? Math.ceil(count / limit) : 1;
+
+const underwritersWithUsage =
+  underwriters?.map((item: any) => ({
+    ...item,
+    ipoCount: ipoCounts[item.id] || 0,
+  })) || [];
 ---
 
 <AdminLayout title="Underwriter IPO" email={email}>
@@ -145,15 +152,15 @@ const totalPages = count ? Math.ceil(count / limit) : 1;
 					</tr>
 				</thead>
 				<tbody class="divide-y divide-gray-100">
-					{underwriters && underwriters.length > 0 ? (
-						underwriters.map((underwriter: any) => (
+					{underwritersWithUsage && underwritersWithUsage.length > 0 ? (
+						underwritersWithUsage.map((underwriter: any) => (
 							<tr class="hover:bg-gray-50/50 transition-colors duration-150">
 								<td class="px-6 py-5 align-middle">
 									<span class="text-sm font-semibold text-gray-900">{underwriter.name || '-'}</span>
 								</td>
 								<td class="px-6 py-5 align-middle">
 									<span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-xs font-medium">
-										{ipoCounts[underwriter.id] || 0} IPO
+										{underwriter.ipoCount || 0} IPO
 									</span>
 								</td>
 								<td class="px-6 py-5 align-middle text-right">
@@ -168,18 +175,18 @@ const totalPages = count ? Math.ceil(count / limit) : 1;
 											</svg>
 											Edit
 										</a>
-										<button 
-											type="button"
-											data-underwriter-id={underwriter.id}
-											data-ipo-count={ipoCounts[underwriter.id] || 0}
-											class="delete-underwriter-btn inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 hover:text-red-700 rounded-lg border border-red-200 transition-all duration-150"
-											title="Hapus underwriter"
-										>
-											<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-												<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
-											</svg>
-											Hapus
-										</button>
+										<DeleteConfirmButton
+											client:load
+											endpoint={`/api/underwriters/${underwriter.id}`}
+											resourceType="underwriter"
+											resourceName={underwriter.name}
+											successMessage="Underwriter berhasil dihapus."
+											failureMessage="Gagal menghapus underwriter."
+											description={`Underwriter "${underwriter.name}" akan dihapus dari daftar.`}
+											disabledReason={underwriter.ipoCount > 0 ? `Underwriter ini terhubung ke ${underwriter.ipoCount} IPO listing. Lepas relasi tersebut sebelum menghapus.` : undefined}
+											triggerLabel="Hapus"
+											triggerClassName="delete-underwriter-btn"
+										/>
 									</div>
 								</td>
 							</tr>
@@ -212,48 +219,5 @@ const totalPages = count ? Math.ceil(count / limit) : 1;
 			}}
 		/>
 	</div>
-
-	<script is:inline>
-		// Handle delete underwriter
-		document.addEventListener('click', async function (event) {
-			const target = event.target;
-			if (!(target instanceof Element)) return;
-
-			const deleteButton = target.closest('.delete-underwriter-btn');
-			if (!deleteButton) return;
-
-			event.preventDefault();
-			const underwriterId = deleteButton.getAttribute('data-underwriter-id');
-			const ipoCount = Number.parseInt(deleteButton.getAttribute('data-ipo-count') || '0', 10);
-
-			if (!underwriterId) return;
-
-			if (Number.isFinite(ipoCount) && ipoCount > 0) {
-				window.alert(`Underwriter ini digunakan di ${ipoCount} IPO listing. Hapus penggunaan underwriter terlebih dahulu.`);
-				return;
-			}
-
-			if (!window.confirm('Apakah Anda yakin ingin menghapus underwriter ini?')) {
-				return;
-			}
-
-			try {
-				const response = await fetch(`/api/underwriters/${underwriterId}`, {
-					method: 'DELETE',
-					credentials: 'include',
-				});
-
-				if (response.ok) {
-					window.location.reload();
-				} else {
-					const error = await response.json().catch(() => null);
-					window.alert('Error: ' + (error && error.error ? error.error : 'Gagal menghapus underwriter'));
-				}
-			} catch (err) {
-				console.error('Error deleting underwriter:', err);
-				window.alert('Tidak bisa menghapus underwriter. Silakan coba lagi.');
-			}
-		});
-	</script>
 </AdminLayout>
 

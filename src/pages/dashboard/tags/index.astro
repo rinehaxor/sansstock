@@ -3,6 +3,7 @@ export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import AdminPagination from '../../../components/AdminPagination.tsx';
+import DeleteConfirmButton from '../../../components/DeleteConfirmButton.tsx';
 import { supabase } from '../../../db/supabase';
 
 const accessToken = Astro.cookies.get('sb-access-token');
@@ -69,6 +70,12 @@ if (tagIds.length > 0) {
   }
 }
 
+const tagsWithUsage =
+  tags?.map((tag: any) => ({
+    ...tag,
+    usageCount: tagUsage[tag.id] || 0,
+  })) || [];
+
 ---
 
 <AdminLayout title="Tags" email={email}>
@@ -124,8 +131,8 @@ if (tagIds.length > 0) {
 					</tr>
 				</thead>
 				<tbody class="divide-y divide-gray-100">
-					{tags && tags.length > 0 ? (
-						tags.map((tag: any) => (
+					{tagsWithUsage && tagsWithUsage.length > 0 ? (
+						tagsWithUsage.map((tag: any) => (
 							<tr class="hover:bg-gray-50/50 transition-colors duration-150">
 								<td class="px-6 py-5 align-middle">
 									<span class="text-sm font-semibold text-gray-900">{tag.name || '-'}</span>
@@ -140,7 +147,7 @@ if (tagIds.length > 0) {
 								</td>
 								<td class="px-6 py-5 align-middle">
 									<span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-xs font-medium">
-										{tagUsage[tag.id] || 0} artikel
+										{tag.usageCount || 0} artikel
 									</span>
 								</td>
 								<td class="px-6 py-5 align-middle text-right">
@@ -155,18 +162,18 @@ if (tagIds.length > 0) {
 											</svg>
 											Edit
 										</a>
-										<button 
-											type="button"
-											data-tag-id={tag.id}
-											data-tag-usage={tagUsage[tag.id] || 0}
-											class="delete-tag-btn inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 hover:text-red-700 rounded-lg border border-red-200 transition-all duration-150"
-											title="Hapus tag"
-										>
-											<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-												<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
-											</svg>
-											Hapus
-										</button>
+										<DeleteConfirmButton
+											client:load
+											endpoint={`/api/tags/${tag.id}`}
+											resourceType="tag"
+											resourceName={tag.name}
+											successMessage="Tag berhasil dihapus."
+											failureMessage="Gagal menghapus tag."
+											description={`Tag "${tag.name}" akan dihapus dan tidak dapat dipakai lagi.`}
+											disabledReason={tag.usageCount > 0 ? `Tag ini digunakan di ${tag.usageCount} artikel. Hapus tag dari artikel tersebut terlebih dahulu.` : undefined}
+											triggerLabel="Hapus"
+											triggerClassName="delete-tag-btn"
+										/>
 									</div>
 								</td>
 							</tr>
@@ -199,48 +206,5 @@ if (tagIds.length > 0) {
 			}}
 		/>
 	</div>
-
-	<script is:inline>
-		// Handle delete tag using DOM APIs available in browsers
-		document.addEventListener('click', async function (event) {
-			const target = event.target;
-			if (!(target instanceof Element)) return;
-
-			const deleteButton = target.closest('.delete-tag-btn');
-			if (!deleteButton) return;
-
-			event.preventDefault();
-			const tagId = deleteButton.getAttribute('data-tag-id');
-			const usage = Number.parseInt(deleteButton.getAttribute('data-tag-usage') || '0', 10);
-				
-				if (!tagId) return;
-				
-			if (Number.isFinite(usage) && usage > 0) {
-				window.alert(`Tag ini digunakan di ${usage} artikel. Hapus penggunaan tag terlebih dahulu.`);
-					return;
-				}
-				
-			if (!window.confirm('Apakah Anda yakin ingin menghapus tag ini?')) {
-					return;
-				}
-				
-				try {
-					const response = await fetch(`/api/tags/${tagId}`, {
-						method: 'DELETE',
-						credentials: 'include',
-					});
-					
-					if (response.ok) {
-						window.location.reload();
-					} else {
-						const error = await response.json().catch(() => null);
-					window.alert('Error: ' + (error && error.error ? error.error : 'Gagal menghapus tag'));
-					}
-			} catch (err) {
-				console.error('Error deleting tag:', err);
-				window.alert('Tidak bisa menghapus tag. Silakan coba lagi.');
-			}
-		});
-	</script>
 </AdminLayout>
 
