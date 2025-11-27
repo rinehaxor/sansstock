@@ -7,6 +7,7 @@ import { Input } from './ui/Input';
 import { Textarea } from './ui/textarea';
 import { Label } from './ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { Checkbox } from './ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from './ui/dialog';
 import MediaLibrary from './MediaLibrary';
 import { cn } from '../lib/utils';
@@ -46,11 +47,11 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
    // Ensure content is always a string, not an object
    const getInitialContent = () => {
       let initialContent = initialArticle?.content;
-      
+
       if (!initialContent) {
          return '';
       }
-      
+
       // Convert to string if needed
       if (typeof initialContent !== 'string') {
          if (typeof initialContent === 'object') {
@@ -58,7 +59,7 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
          }
          initialContent = String(initialContent);
       }
-      
+
       // If content is HTML-escaped (contains &lt; instead of <), unescape it
       // This happens when content was saved with escaped HTML
       if (initialContent.includes('&lt;') || initialContent.includes('&gt;')) {
@@ -70,17 +71,29 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
             .replace(/&#x27;/g, "'")
             .replace(/&#x2F;/g, '/');
       }
-      
+
       return initialContent;
    };
-   
+
    const [content, setContent] = useState(getInitialContent());
    const [thumbnailUrl, setThumbnailUrl] = useState(initialArticle?.thumbnail_url || '');
    const [thumbnailPreview, setThumbnailPreview] = useState(initialArticle?.thumbnail_url || '');
    const [thumbnailAlt, setThumbnailAlt] = useState(initialArticle?.thumbnail_alt || '');
    const [categoryId, setCategoryId] = useState(initialArticle?.category_id || 0);
    const [sourceId, setSourceId] = useState(initialArticle?.source_id || null);
+   const [sourceInputMode, setSourceInputMode] = useState<'select' | 'manual'>('select');
+   const [sourceNameManual, setSourceNameManual] = useState('');
    const [status, setStatus] = useState(initialArticle?.status || 'draft');
+
+   // Set source name manual if editing and source exists
+   useEffect(() => {
+      if (mode === 'edit' && initialArticle?.source_id && sources.length > 0) {
+         const source = sources.find((s) => s.id === initialArticle.source_id);
+         if (source) {
+            setSourceNameManual(source.name);
+         }
+      }
+   }, [mode, initialArticle, sources]);
    const [selectedTags, setSelectedTags] = useState<number[]>(selectedTagIds);
    const [urlOriginal, setUrlOriginal] = useState(initialArticle?.url_original || '');
    const [featured, setFeatured] = useState(initialArticle?.featured || false);
@@ -187,7 +200,7 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
       setIsSubmitting(true);
 
       // Ensure content is a string (not object or Promise)
-      const contentString = typeof content === 'string' ? content : (content ? String(content) : '');
+      const contentString = typeof content === 'string' ? content : content ? String(content) : '';
 
       // Validate thumbnail_url - reject base64 data URIs
       // Base64 images are too large and cause 431 errors
@@ -196,6 +209,36 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
          toast.error('Gambar thumbnail harus di-upload ke server. Silakan upload ulang gambar.');
          setIsSubmitting(false);
          return;
+      }
+
+      // Handle manual source input - create source if needed
+      let finalSourceId = sourceId;
+      if (sourceInputMode === 'manual' && sourceNameManual.trim()) {
+         try {
+            const sourceResponse = await fetch('/api/sources', {
+               method: 'POST',
+               headers: {
+                  'Content-Type': 'application/json',
+               },
+               body: JSON.stringify({ name: sourceNameManual.trim() }),
+               credentials: 'include',
+            });
+
+            if (sourceResponse.ok) {
+               const sourceData = await sourceResponse.json();
+               finalSourceId = sourceData.data.id;
+               toast.success(`Sumber "${sourceNameManual.trim()}" berhasil dibuat`);
+            } else {
+               const error = await sourceResponse.json();
+               toast.error(error.error || 'Gagal membuat sumber baru');
+               setIsSubmitting(false);
+               return;
+            }
+         } catch (error) {
+            toast.error('Gagal membuat sumber baru. Silakan coba lagi.');
+            setIsSubmitting(false);
+            return;
+         }
       }
 
       const data = {
@@ -209,7 +252,7 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
          thumbnail_url: finalThumbnailUrl,
          thumbnail_alt: thumbnailAlt.trim() || null,
          category_id: categoryId,
-         source_id: sourceId || null,
+         source_id: finalSourceId || null,
          status,
          tag_ids: selectedTags,
          url_original: urlOriginal || null,
@@ -230,7 +273,16 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
          });
 
          if (response.ok) {
-            toast.success(mode === 'edit' ? 'Artikel berhasil diperbarui!' : 'Artikel berhasil dibuat!');
+            const result = await response.json();
+            const savedArticle = result.data;
+
+            // Check if slug was changed due to duplication
+            if (savedArticle.slug !== slug) {
+               toast.success(`Artikel berhasil ${mode === 'edit' ? 'diperbarui' : 'dibuat'}! Slug diubah menjadi "${savedArticle.slug}" karena duplikasi.`, { duration: 5000 });
+            } else {
+               toast.success(mode === 'edit' ? 'Artikel berhasil diperbarui!' : 'Artikel berhasil dibuat!');
+            }
+
             setTimeout(() => {
                window.location.href = '/dashboard/articles';
             }, 500);
@@ -261,7 +313,8 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
                            <Label htmlFor="title">
                               Judul Artikel <span className="text-red-500">*</span>
                            </Label>
-                           <Input id="title" type="text" value={title} onChange={(e) => setTitle(e.target.value)} required placeholder="Masukkan judul artikel" />
+                           <Input id="title" type="text" value={title} onChange={(e) => setTitle(e.target.value)} required placeholder="Masukkan judul artikel" maxLength={255} />
+                           <p className="text-xs text-muted-foreground">{title.length}/255 karakter</p>
                         </div>
 
                         {/* Slug */}
@@ -269,14 +322,15 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
                            <Label htmlFor="slug">
                               Slug (URL) <span className="text-red-500">*</span>
                            </Label>
-                           <Input id="slug" type="text" value={slug} onChange={(e) => setSlug(e.target.value)} required placeholder="judul-artikel-url-friendly" />
-                           <p className="text-xs text-muted-foreground">URL-friendly version dari judul</p>
+                           <Input id="slug" type="text" value={slug} onChange={(e) => setSlug(e.target.value)} required placeholder="judul-artikel-url-friendly" maxLength={255} pattern="[a-z0-9-_]+" />
+                           <p className="text-xs text-muted-foreground">URL-friendly version dari judul. Hanya huruf kecil, angka, tanda hubung, dan underscore. {slug.length}/255 karakter</p>
                         </div>
 
                         {/* Summary */}
                         <div className="space-y-2">
                            <Label htmlFor="summary">Ringkasan</Label>
-                           <Textarea id="summary" value={summary} onChange={(e) => setSummary(e.target.value)} rows={3} placeholder="Ringkasan singkat artikel (akan muncul di preview)" />
+                           <Textarea id="summary" value={summary} onChange={(e) => setSummary(e.target.value)} rows={3} placeholder="Ringkasan singkat artikel (akan muncul di preview)" maxLength={500} />
+                           <p className="text-xs text-muted-foreground">{summary.length}/500 karakter</p>
                         </div>
 
                         {/* Content */}
@@ -291,6 +345,7 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
                         <div className="space-y-2">
                            <Label htmlFor="url_original">URL Original (jika disadur)</Label>
                            <Input type="url" id="url_original" value={urlOriginal} onChange={(e) => setUrlOriginal(e.target.value)} placeholder="https://example.com/article" />
+                           <p className="text-xs text-muted-foreground">Sumber asli artikel jika artikel ini disadur dari sumber lain</p>
                         </div>
                      </div>
 
@@ -339,29 +394,77 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
                               {/* Source */}
                               <div className="space-y-2">
                                  <Label htmlFor="source_id">Sumber</Label>
-                                 <Select value={sourceId ? sourceId.toString() : undefined} onValueChange={(value) => setSourceId(value ? parseInt(value) : null)}>
-                                    <SelectTrigger id="source_id">
-                                       <SelectValue placeholder="Pilih Sumber" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                       {sources.map((source) => (
-                                          <SelectItem key={source.id} value={source.id.toString()}>
-                                             {source.name}
-                                          </SelectItem>
-                                       ))}
-                                    </SelectContent>
-                                 </Select>
+
+                                 {/* Toggle between select and manual input */}
+                                 <div className="flex gap-2 mb-2">
+                                    <Button
+                                       type="button"
+                                       variant={sourceInputMode === 'select' ? 'default' : 'outline'}
+                                       size="sm"
+                                       onClick={() => {
+                                          setSourceInputMode('select');
+                                          setSourceNameManual('');
+                                       }}
+                                       className="flex-1"
+                                    >
+                                       Dari Daftar
+                                    </Button>
+                                    <Button
+                                       type="button"
+                                       variant={sourceInputMode === 'manual' ? 'default' : 'outline'}
+                                       size="sm"
+                                       onClick={() => {
+                                          setSourceInputMode('manual');
+                                          setSourceId(null);
+                                          // If we have a source selected, use its name as default
+                                          if (sourceId && sources.length > 0) {
+                                             const source = sources.find((s) => s.id === sourceId);
+                                             if (source) {
+                                                setSourceNameManual(source.name);
+                                             }
+                                          }
+                                       }}
+                                       className="flex-1"
+                                    >
+                                       Input Manual
+                                    </Button>
+                                 </div>
+
+                                 {sourceInputMode === 'select' ? (
+                                    <>
+                                       <Select value={sourceId ? sourceId.toString() : 'none'} onValueChange={(value) => setSourceId(value === 'none' ? null : parseInt(value))}>
+                                          <SelectTrigger id="source_id">
+                                             <SelectValue placeholder="Pilih Sumber (Opsional)" />
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                             <SelectItem value="none">Tidak ada sumber</SelectItem>
+                                             {sources.map((source) => (
+                                                <SelectItem key={source.id} value={source.id.toString()}>
+                                                   {source.name}
+                                                </SelectItem>
+                                             ))}
+                                          </SelectContent>
+                                       </Select>
+                                       <p className="text-xs text-muted-foreground">Pilih sumber dari daftar yang sudah ada</p>
+                                    </>
+                                 ) : (
+                                    <>
+                                       <Input
+                                          id="source_name_manual"
+                                          type="text"
+                                          value={sourceNameManual}
+                                          onChange={(e) => setSourceNameManual(e.target.value)}
+                                          placeholder="Masukkan nama sumber (contoh: Kompas, Detik, dll)"
+                                          maxLength={255}
+                                       />
+                                       <p className="text-xs text-muted-foreground">Sumber akan otomatis dibuat jika belum ada di database. {sourceNameManual.length}/255 karakter</p>
+                                    </>
+                                 )}
                               </div>
 
                               {/* Featured */}
                               <div className="flex items-center space-x-2 pt-2">
-                                 <input
-                                    type="checkbox"
-                                    id="featured"
-                                    checked={featured}
-                                    onChange={(e) => setFeatured(e.target.checked)}
-                                    className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                                 />
+                                 <Checkbox id="featured" checked={featured} onCheckedChange={(checked) => setFeatured(checked === true)} />
                                  <Label htmlFor="featured" className="text-sm font-medium cursor-pointer">
                                     Featured Article ⭐
                                  </Label>
@@ -410,7 +513,7 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
                                  Pilih dari Media Library
                               </Button>
                               <p className="text-xs text-muted-foreground">Max 5MB. Format: JPG, PNG, WebP, GIF</p>
-                              
+
                               {/* Preview */}
                               {thumbnailPreview && (
                                  <div className="space-y-2">
@@ -444,18 +547,8 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
                                  <Label htmlFor="meta_title" className="text-sm">
                                     Meta Title
                                  </Label>
-                                 <Input 
-                                    id="meta_title" 
-                                    type="text" 
-                                    value={metaTitle} 
-                                    onChange={(e) => setMetaTitle(e.target.value)} 
-                                    placeholder={title || "Judul SEO"}
-                                    maxLength={60}
-                                    className="text-sm"
-                                 />
-                                 <p className="text-xs text-gray-500">
-                                    {metaTitle.length || title.length}/60
-                                 </p>
+                                 <Input id="meta_title" type="text" value={metaTitle} onChange={(e) => setMetaTitle(e.target.value)} placeholder={title || 'Judul SEO'} maxLength={60} className="text-sm" />
+                                 <p className="text-xs text-gray-500">{metaTitle.length || title.length}/60</p>
                               </div>
 
                               {/* Meta Description */}
@@ -463,18 +556,16 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
                                  <Label htmlFor="meta_description" className="text-sm">
                                     Meta Description
                                  </Label>
-                                 <Textarea 
-                                    id="meta_description" 
-                                    value={metaDescription} 
-                                    onChange={(e) => setMetaDescription(e.target.value)} 
-                                    rows={3} 
-                                    placeholder="Deskripsi untuk SEO (150-160 karakter)" 
+                                 <Textarea
+                                    id="meta_description"
+                                    value={metaDescription}
+                                    onChange={(e) => setMetaDescription(e.target.value)}
+                                    rows={3}
+                                    placeholder="Deskripsi untuk SEO (150-160 karakter)"
                                     maxLength={160}
                                     className="text-sm"
                                  />
-                                 <p className="text-xs text-gray-500">
-                                    {metaDescription.length}/160
-                                 </p>
+                                 <p className="text-xs text-gray-500">{metaDescription.length}/160</p>
                               </div>
 
                               {/* Meta Keywords */}
@@ -482,17 +573,8 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
                                  <Label htmlFor="meta_keywords" className="text-sm">
                                     Meta Keywords
                                  </Label>
-                                 <Input 
-                                    id="meta_keywords" 
-                                    type="text" 
-                                    value={metaKeywords} 
-                                    onChange={(e) => setMetaKeywords(e.target.value)} 
-                                    placeholder="keyword1, keyword2"
-                                    className="text-sm"
-                                 />
-                                 <p className="text-xs text-gray-500">
-                                    Pisahkan dengan koma
-                                 </p>
+                                 <Input id="meta_keywords" type="text" value={metaKeywords} onChange={(e) => setMetaKeywords(e.target.value)} placeholder="keyword1, keyword2, keyword3" maxLength={255} className="text-sm" />
+                                 <p className="text-xs text-muted-foreground">Pisahkan dengan koma. {metaKeywords.length}/255 karakter</p>
                               </div>
                            </CardContent>
                         </Card>
@@ -536,16 +618,90 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
 function TagMultiSelect({ allTags, selected, onToggle }: { allTags: Array<{ id: number; name: string }>; selected: number[]; onToggle: (id: number) => void }) {
    const [open, setOpen] = useState(false);
    const [query, setQuery] = useState('');
+   const [isCreatingTag, setIsCreatingTag] = useState(false);
+   const [newTagName, setNewTagName] = useState('');
+   const [newlyCreatedTags, setNewlyCreatedTags] = useState<Array<{ id: number; name: string }>>([]);
 
-   const filtered = query ? allTags.filter((t) => t.name.toLowerCase().includes(query.toLowerCase())) : allTags;
+   // Combine original tags with newly created tags
+   const combinedTags = [...allTags, ...newlyCreatedTags];
+   // Remove duplicates by id
+   const uniqueTags = combinedTags.filter((tag, index, self) => index === self.findIndex((t) => t.id === tag.id));
+
+   const filtered = query ? uniqueTags.filter((t) => t.name.toLowerCase().includes(query.toLowerCase())) : uniqueTags;
+   const queryLower = query.toLowerCase().trim();
+   const tagExists = queryLower && uniqueTags.some((t) => t.name.toLowerCase() === queryLower);
+   const canCreateTag = queryLower && queryLower.length >= 2 && !tagExists;
 
    useEffect(() => {
       const onEsc = (e: KeyboardEvent) => {
-         if (e.key === 'Escape') setOpen(false);
+         if (e.key === 'Escape') {
+            setOpen(false);
+            setQuery('');
+            setNewTagName('');
+         }
       };
       document.addEventListener('keydown', onEsc);
       return () => document.removeEventListener('keydown', onEsc);
    }, []);
+
+   const handleCreateTag = async () => {
+      if (!canCreateTag || isCreatingTag) return;
+
+      setIsCreatingTag(true);
+      try {
+         // Get CSRF token
+         let csrfToken = '';
+         try {
+            const csrfResponse = await fetch('/api/auth/csrf-token', {
+               method: 'GET',
+               credentials: 'include',
+            });
+            if (csrfResponse.ok) {
+               const csrfData = await csrfResponse.json();
+               csrfToken = csrfData.csrfToken || '';
+            }
+         } catch (csrfError) {
+            console.warn('Failed to fetch CSRF token:', csrfError);
+         }
+
+         const response = await fetch('/api/tags', {
+            method: 'POST',
+            headers: {
+               'Content-Type': 'application/json',
+               ...(csrfToken && { 'X-CSRF-Token': csrfToken }),
+            },
+            body: JSON.stringify({ name: query.trim() }),
+            credentials: 'include',
+         });
+
+         if (response.ok) {
+            const result = await response.json();
+            const newTag = result.data;
+            // Add new tag to local state so it appears in the dropdown
+            setNewlyCreatedTags((prev) => {
+               // Check if tag already exists to avoid duplicates
+               if (prev.some((t) => t.id === newTag.id)) {
+                  return prev;
+               }
+               return [...prev, { id: newTag.id, name: newTag.name }];
+            });
+            // Add new tag to selected tags
+            onToggle(newTag.id);
+            // Clear query
+            setQuery('');
+            setNewTagName('');
+            toast.success(`Tag "${newTag.name}" berhasil dibuat`);
+         } else {
+            const error = await response.json();
+            toast.error(error.error || 'Gagal membuat tag baru');
+         }
+      } catch (error) {
+         console.error('Error creating tag:', error);
+         toast.error('Gagal membuat tag baru');
+      } finally {
+         setIsCreatingTag(false);
+      }
+   };
 
    return (
       <div className="relative">
@@ -567,7 +723,7 @@ function TagMultiSelect({ allTags, selected, onToggle }: { allTags: Array<{ id: 
                   <Input placeholder="Cari tag..." value={query} onChange={(e) => setQuery(e.target.value)} className="h-9" autoFocus />
                </div>
                <div className="max-h-56 overflow-auto py-1">
-                  {filtered.length === 0 && <div className="px-3 py-2 text-sm text-muted-foreground">Tidak ada hasil</div>}
+                  {filtered.length === 0 && !canCreateTag && <div className="px-3 py-2 text-sm text-muted-foreground">Tidak ada hasil</div>}
                   {filtered.map((tag) => {
                      const checked = selected.includes(tag.id);
                      return (
@@ -577,6 +733,28 @@ function TagMultiSelect({ allTags, selected, onToggle }: { allTags: Array<{ id: 
                         </button>
                      );
                   })}
+                  {canCreateTag && (
+                     <button
+                        type="button"
+                        onClick={handleCreateTag}
+                        disabled={isCreatingTag}
+                        className={cn('flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-green-50 border-t border-gray-100', isCreatingTag ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer')}
+                     >
+                        {isCreatingTag ? (
+                           <>
+                              <div className="w-4 h-4 border-2 border-green-600 border-t-transparent rounded-full animate-spin"></div>
+                              <span className="text-green-700">Membuat tag "{query.trim()}"...</span>
+                           </>
+                        ) : (
+                           <>
+                              <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                              </svg>
+                              <span className="text-green-700 font-medium">Buat tag baru: "{query.trim()}"</span>
+                           </>
+                        )}
+                     </button>
+                  )}
                </div>
                <div className="flex items-center justify-between border-t bg-gray-50 px-2 py-2">
                   <span className="text-xs text-muted-foreground">{selected.length} dipilih</span>

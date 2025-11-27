@@ -8,6 +8,7 @@ import { articleSchema, safeValidateAndSanitize } from '../../../lib/validation'
 import { apiRateLimit } from '../../../lib/ratelimit';
 import { createErrorResponse, createSuccessResponse, createValidationErrorResponse, ErrorMessages, handleRouteError } from '../../../lib/error-handler';
 import { sanitizeArticleContent } from '../../../lib/sanitize';
+import { generateUniqueSlug } from '../../../lib/slug-utils';
 
 // GET /api/articles - Public (semua bisa akses)
 export const GET: APIRoute = async ({ request, url }) => {
@@ -247,12 +248,15 @@ export const POST: APIRoute = async (context) => {
       // Sanitize article content to prevent XSS
       const sanitizedContent = await sanitizeArticleContent(contentString);
 
+      // Generate unique slug to prevent duplicates (use authenticated client for RLS)
+      const uniqueSlug = await generateUniqueSlug(slug, undefined, authenticatedClient);
+
       // Create article using authenticated client (RLS will enforce policies)
       const { data: article, error: articleError } = await authenticatedClient
          .from('articles')
          .insert({
             title,
-            slug,
+            slug: uniqueSlug,
             summary,
             meta_title: meta_title || null,
             meta_description: meta_description || null,

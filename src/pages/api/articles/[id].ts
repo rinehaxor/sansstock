@@ -8,6 +8,7 @@ import { articleSchema, safeValidateAndSanitize } from '../../../lib/validation'
 import { apiRateLimit } from '../../../lib/ratelimit';
 import { createErrorResponse, createSuccessResponse, createValidationErrorResponse, ErrorMessages } from '../../../lib/error-handler';
 import { sanitizeArticleContent } from '../../../lib/sanitize';
+import { generateUniqueSlug } from '../../../lib/slug-utils';
 
 // GET /api/articles/[id] - Public
 export const GET: APIRoute = async ({ params }) => {
@@ -147,17 +148,30 @@ export const PUT: APIRoute = async (context) => {
 		// Ensure content is a string (not object or Promise)
 		const contentString = content && typeof content === 'string' ? content : (content ? String(content) : '');
 
-		// Sanitize article content to prevent XSS
-		const sanitizedContent = contentString ? await sanitizeArticleContent(contentString) : undefined;
+      // Sanitize article content to prevent XSS
+      const sanitizedContent = contentString ? await sanitizeArticleContent(contentString) : undefined;
 
-		// Build update object
-		const updateData: any = {
-			updated_by: user.id,
-			updated_at: new Date().toISOString(),
-		};
+      // Build update object
+      const updateData: any = {
+         updated_by: user.id,
+         updated_at: new Date().toISOString(),
+      };
 
-		if (title) updateData.title = title;
-		if (slug) updateData.slug = slug;
+      // Parse id to integer first (needed for generateUniqueSlug)
+      const articleId = parseInt(id);
+      if (isNaN(articleId)) {
+         return new Response(JSON.stringify({ error: 'Invalid article ID' }), {
+            status: 400,
+            headers: { 'Content-Type': 'application/json' },
+         });
+      }
+
+      if (title) updateData.title = title;
+      if (slug) {
+         // Generate unique slug if slug is being changed (use authenticated client for RLS)
+         const uniqueSlug = await generateUniqueSlug(slug, articleId, authenticatedClient);
+         updateData.slug = uniqueSlug;
+      }
 		if (summary !== undefined) updateData.summary = summary;
 		if (meta_title !== undefined) updateData.meta_title = meta_title;
 		if (meta_description !== undefined) updateData.meta_description = meta_description;
@@ -186,15 +200,6 @@ export const PUT: APIRoute = async (context) => {
 		}
 		if (url_original !== undefined) updateData.url_original = url_original;
 		if (featured !== undefined) updateData.featured = featured;
-
-		// Parse id to integer
-		const articleId = parseInt(id);
-		if (isNaN(articleId)) {
-			return new Response(JSON.stringify({ error: 'Invalid article ID' }), {
-				status: 400,
-				headers: { 'Content-Type': 'application/json' },
-			});
-		}
 
 		// Update article using authenticated client (RLS will enforce policies)
 		const { data: article, error: articleError } = await authenticatedClient

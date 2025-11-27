@@ -118,10 +118,31 @@ export default function MediaLibrary() {
 
       setSaving(true);
       try {
+         // Get CSRF token
+         let csrfToken = '';
+         try {
+            const storedToken = localStorage.getItem('sansstocks.csrfToken');
+            if (storedToken) {
+               csrfToken = storedToken;
+            } else {
+               const csrfResponse = await fetch('/api/auth/csrf-token', {
+                  method: 'GET',
+                  credentials: 'include',
+               });
+               if (csrfResponse.ok) {
+                  const csrfData = await csrfResponse.json();
+                  csrfToken = csrfData.csrfToken || '';
+               }
+            }
+         } catch (csrfError) {
+            console.warn('Failed to fetch CSRF token:', csrfError);
+         }
+
          const response = await fetch(`/api/media/${selectedMedia.id}`, {
             method: 'PUT',
             headers: {
                'Content-Type': 'application/json',
+               ...(csrfToken && { 'X-CSRF-Token': csrfToken }),
             },
             body: JSON.stringify({
                alt_text: editAltText || null,
@@ -172,6 +193,26 @@ export default function MediaLibrary() {
 
       setUploading(true);
       try {
+         // Get CSRF token
+         let csrfToken = '';
+         try {
+            const storedToken = localStorage.getItem('sansstocks.csrfToken');
+            if (storedToken) {
+               csrfToken = storedToken;
+            } else {
+               const csrfResponse = await fetch('/api/auth/csrf-token', {
+                  method: 'GET',
+                  credentials: 'include',
+               });
+               if (csrfResponse.ok) {
+                  const csrfData = await csrfResponse.json();
+                  csrfToken = csrfData.csrfToken || '';
+               }
+            }
+         } catch (csrfError) {
+            console.warn('Failed to fetch CSRF token:', csrfError);
+         }
+
          const formData = new FormData();
          formData.append('file', uploadFile);
          if (uploadAltText.trim()) {
@@ -180,6 +221,9 @@ export default function MediaLibrary() {
 
          const response = await fetch('/api/upload/thumbnail', {
             method: 'POST',
+            headers: {
+               ...(csrfToken && { 'X-CSRF-Token': csrfToken }),
+            },
             body: formData,
             credentials: 'include',
          });
@@ -227,8 +271,31 @@ export default function MediaLibrary() {
 
       setDeleting(true);
       try {
+         // Get CSRF token
+         let csrfToken = '';
+         try {
+            const storedToken = localStorage.getItem('sansstocks.csrfToken');
+            if (storedToken) {
+               csrfToken = storedToken;
+            } else {
+               const csrfResponse = await fetch('/api/auth/csrf-token', {
+                  method: 'GET',
+                  credentials: 'include',
+               });
+               if (csrfResponse.ok) {
+                  const csrfData = await csrfResponse.json();
+                  csrfToken = csrfData.csrfToken || '';
+               }
+            }
+         } catch (csrfError) {
+            console.warn('Failed to fetch CSRF token:', csrfError);
+         }
+
          const response = await fetch(`/api/media/${id}`, {
             method: 'DELETE',
+            headers: {
+               ...(csrfToken && { 'X-CSRF-Token': csrfToken }),
+            },
             credentials: 'include',
          });
 

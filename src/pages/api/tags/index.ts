@@ -85,7 +85,30 @@ export const POST: APIRoute = async (context) => {
    try {
       const body = await context.request.json();
 
-      // Validate and sanitize input using Zod schema
+      // Support both full schema and simple name-only input
+      let name: string;
+      let slug: string;
+      let description: string | null = null;
+
+      if (body.name && typeof body.name === 'string') {
+         // Simple mode: only name provided, auto-generate slug
+         name = body.name.trim();
+         if (name.length < 2) {
+            return new Response(JSON.stringify({ error: 'Tag name must be at least 2 characters' }), {
+               status: 400,
+               headers: { 'Content-Type': 'application/json' },
+            });
+         }
+         
+         // Generate slug from name
+         slug = name
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/(^-|-$)/g, '');
+         
+         description = body.description || null;
+      } else {
+         // Full validation mode
       const validationResult = safeValidateAndSanitize(tagSchema, body);
 
       if (!validationResult.success) {
@@ -96,14 +119,39 @@ export const POST: APIRoute = async (context) => {
          });
       }
 
-      const { name, slug, description } = validationResult.data;
+         ({ name, slug, description } = validationResult.data);
+      }
 
-      // Check if slug already exists using authenticated client
-      const { data: existingTag } = await authenticatedClient.from('tags').select('id').eq('slug', slug).single();
+      // Sanitize name
+      name = name.replace(/[\x00-\x1F\x7F]/g, '').trim();
+      if (name.length < 2) {
+         return new Response(JSON.stringify({ error: 'Tag name must be at least 2 characters' }), {
+            status: 400,
+            headers: { 'Content-Type': 'application/json' },
+         });
+      }
+
+      // Check if tag with same name or slug already exists
+      const { data: existingTagByName } = await authenticatedClient
+         .from('tags')
+         .select('id, name')
+         .ilike('name', name)
+         .limit(1)
+         .maybeSingle();
+
+      const { data: existingTagBySlug } = await authenticatedClient
+         .from('tags')
+         .select('id, name')
+         .eq('slug', slug)
+         .limit(1)
+         .maybeSingle();
+
+      const existingTag = existingTagByName || existingTagBySlug;
 
       if (existingTag) {
-         return new Response(JSON.stringify({ error: 'Tag with this slug already exists' }), {
-            status: 400,
+         // Return existing tag ID
+         return new Response(JSON.stringify({ data: existingTag }), {
+            status: 200,
             headers: { 'Content-Type': 'application/json' },
          });
       }

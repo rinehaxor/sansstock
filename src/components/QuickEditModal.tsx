@@ -60,10 +60,31 @@ export default function QuickEditModal({
             return;
          }
 
+         // Get CSRF token
+         let csrfToken = '';
+         try {
+            const storedToken = localStorage.getItem('sansstocks.csrfToken');
+            if (storedToken) {
+               csrfToken = storedToken;
+            } else {
+               const csrfResponse = await fetch('/api/auth/csrf-token', {
+                  method: 'GET',
+                  credentials: 'include',
+               });
+               if (csrfResponse.ok) {
+                  const csrfData = await csrfResponse.json();
+                  csrfToken = csrfData.csrfToken || '';
+               }
+            }
+         } catch (csrfError) {
+            console.warn('Failed to fetch CSRF token:', csrfError);
+         }
+
          const response = await fetch(`/api/articles/${article.id}`, {
             method: 'PUT',
             headers: {
                'Content-Type': 'application/json',
+               ...(csrfToken && { 'X-CSRF-Token': csrfToken }),
             },
             credentials: 'include',
             body: JSON.stringify(updateData),

@@ -129,14 +129,35 @@ export default function ArticlesTable({
    // Quick update function
    const handleQuickUpdate = async (articleId: number, updates: { status?: string; category_id?: number }) => {
       try {
-         const response = await fetch(`/api/articles/${articleId}`, {
-            method: 'PUT',
-            headers: {
-               'Content-Type': 'application/json',
-            },
-            credentials: 'include',
-            body: JSON.stringify(updates),
-         });
+      // Get CSRF token
+      let csrfToken = '';
+      try {
+         const storedToken = localStorage.getItem('sansstocks.csrfToken');
+         if (storedToken) {
+            csrfToken = storedToken;
+         } else {
+            const csrfResponse = await fetch('/api/auth/csrf-token', {
+               method: 'GET',
+               credentials: 'include',
+            });
+            if (csrfResponse.ok) {
+               const csrfData = await csrfResponse.json();
+               csrfToken = csrfData.csrfToken || '';
+            }
+         }
+      } catch (csrfError) {
+         console.warn('Failed to fetch CSRF token:', csrfError);
+      }
+
+      const response = await fetch(`/api/articles/${articleId}`, {
+         method: 'PUT',
+         headers: {
+            'Content-Type': 'application/json',
+            ...(csrfToken && { 'X-CSRF-Token': csrfToken }),
+         },
+         credentials: 'include',
+         body: JSON.stringify(updates),
+      });
 
          if (!response.ok) {
             const error = await response.json();

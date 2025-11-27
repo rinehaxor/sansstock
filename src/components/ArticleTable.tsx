@@ -22,10 +22,13 @@ interface Article {
 
 interface ArticleTableProps {
    articles: string | Article[]; // JSON string or array
-   onRefresh: () => void;
+   onRefresh?: () => void;
 }
 
 export default function ArticleTable({ articles: articlesProp, onRefresh }: ArticleTableProps) {
+   // Default refresh function if not provided
+   const refresh = onRefresh || (() => window.location.reload());
+   
    // Parse articles - memoized
    const articles: Article[] = useMemo(() => {
       try {
@@ -41,6 +44,39 @@ export default function ArticleTable({ articles: articlesProp, onRefresh }: Arti
    }, [articlesProp]);
    const [selectedIds, setSelectedIds] = useState<number[]>([]);
    const [loadingIds, setLoadingIds] = useState<Set<number>>(new Set());
+
+   // Helper function to get CSRF token
+   const getCsrfToken = async (): Promise<string> => {
+      try {
+         // Try to get from localStorage first (if stored by LoginForm)
+         const storedToken = localStorage.getItem('sansstocks.csrfToken');
+         if (storedToken) {
+            return storedToken;
+         }
+
+         // Fetch from API
+         const csrfResponse = await fetch('/api/auth/csrf-token', {
+            method: 'GET',
+            credentials: 'include',
+         });
+         if (csrfResponse.ok) {
+            const csrfData = await csrfResponse.json();
+            const token = csrfData.csrfToken || '';
+            // Store in localStorage for future use
+            if (token) {
+               try {
+                  localStorage.setItem('sansstocks.csrfToken', token);
+               } catch {
+                  // Ignore storage errors
+               }
+            }
+            return token;
+         }
+      } catch (csrfError) {
+         console.warn('Failed to fetch CSRF token:', csrfError);
+      }
+      return '';
+   };
 
    const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
       if (e.target.checked) {
@@ -62,10 +98,14 @@ export default function ArticleTable({ articles: articlesProp, onRefresh }: Arti
       setLoadingIds(new Set([...loadingIds, articleId]));
 
       try {
+         // Get CSRF token
+         const csrfToken = await getCsrfToken();
+
          const response = await fetch(`/api/articles/${articleId}/toggle-status`, {
             method: 'POST',
             headers: {
                'Content-Type': 'application/json',
+               ...(csrfToken && { 'X-CSRF-Token': csrfToken }),
             },
             credentials: 'include',
          });
@@ -77,7 +117,7 @@ export default function ArticleTable({ articles: articlesProp, onRefresh }: Arti
          }
 
          toast.success('Status artikel berhasil diubah');
-         onRefresh();
+         refresh();
       } catch (error: any) {
          console.error('Error toggling status:', error);
          toast.error(error.message || 'Gagal mengubah status');
@@ -94,8 +134,14 @@ export default function ArticleTable({ articles: articlesProp, onRefresh }: Arti
       setLoadingIds(new Set([...loadingIds, articleId]));
 
       try {
+         // Get CSRF token
+         const csrfToken = await getCsrfToken();
+
          const response = await fetch(`/api/articles/${articleId}`, {
             method: 'DELETE',
+            headers: {
+               ...(csrfToken && { 'X-CSRF-Token': csrfToken }),
+            },
             credentials: 'include',
          });
 
@@ -105,7 +151,7 @@ export default function ArticleTable({ articles: articlesProp, onRefresh }: Arti
          }
 
          toast.success('Artikel berhasil dihapus');
-         onRefresh();
+         refresh();
       } catch (error: any) {
          console.error('Error deleting article:', error);
          toast.error(error.message || 'Gagal menghapus artikel');
@@ -281,7 +327,7 @@ export default function ArticleTable({ articles: articlesProp, onRefresh }: Arti
          </div>
          <ArticleBulkActions selectedIds={selectedIds} onSuccess={() => {
             setSelectedIds([]);
-            onRefresh();
+            refresh();
          }} />
       </>
    );
