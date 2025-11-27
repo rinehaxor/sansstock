@@ -94,10 +94,6 @@ function TradingViewWidget() {
 
       container.current.appendChild(script);
 
-      // Note: WebSocket errors from TradingView are normal and don't affect widget functionality
-      // The widget will still display data, just without real-time updates
-      // These errors are from TradingView's external service and can be safely ignored
-
       // Cleanup function
       return () => {
          if (container.current) {
