@@ -76,8 +76,12 @@ if (tagError || !tag) {
 					name="name" 
 					value={tag.name}
 					required
+					minlength="2"
+					maxlength="50"
 					class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
 				/>
+				<p id="nameError" class="mt-1 text-xs text-red-500 hidden"></p>
+				<p class="mt-1 text-xs text-gray-500"><span id="nameLength">0</span>/50 karakter</p>
 			</div>
 
 			<!-- Slug -->
@@ -91,9 +95,14 @@ if (tagError || !tag) {
 					name="slug" 
 					value={tag.slug}
 					required
+					minlength="2"
+					maxlength="50"
+					pattern="[a-z0-9-_]+"
 					data-original-value={tag.slug}
 					class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
 				/>
+				<p id="slugError" class="mt-1 text-xs text-red-500 hidden"></p>
+				<p class="mt-1 text-xs text-gray-500">URL-friendly version. Hanya huruf kecil, angka, tanda hubung, dan underscore. <span id="slugLength">0</span>/50 karakter</p>
 			</div>
 
 			<!-- Description -->
@@ -105,8 +114,11 @@ if (tagError || !tag) {
 					id="description" 
 					name="description" 
 					rows="4"
+					maxlength="255"
 					class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
 				>{tag.description || ''}</textarea>
+				<p id="descriptionError" class="mt-1 text-xs text-red-500 hidden"></p>
+				<p class="mt-1 text-xs text-gray-500"><span id="descriptionLength">0</span>/255 karakter</p>
 			</div>
 
 			<!-- Actions -->
@@ -127,8 +139,141 @@ if (tagError || !tag) {
 		</form>
 	</div>
 
-	<script is:inline>
-		const tagId = '{tagId}';
+	<script is:inline define:vars={{ tagId: tagId }}>
+		// Validation functions
+		function validateName(name) {
+			if (!name || name.trim().length === 0) {
+				return 'Nama tag wajib diisi';
+			}
+			if (name.trim().length < 2) {
+				return 'Nama tag minimal 2 karakter';
+			}
+			if (name.trim().length > 50) {
+				return 'Nama tag maksimal 50 karakter';
+			}
+			return null;
+		}
+
+		function validateSlug(slug) {
+			if (!slug || slug.trim().length === 0) {
+				return 'Slug wajib diisi';
+			}
+			if (slug.length < 2) {
+				return 'Slug minimal 2 karakter';
+			}
+			if (slug.length > 50) {
+				return 'Slug maksimal 50 karakter';
+			}
+			if (!/^[a-z0-9-_]+$/.test(slug)) {
+				return 'Slug hanya boleh mengandung huruf kecil, angka, tanda hubung, dan underscore';
+			}
+			return null;
+		}
+
+		function validateDescription(description) {
+			if (description && description.length > 255) {
+				return 'Deskripsi maksimal 255 karakter';
+			}
+			return null;
+		}
+
+		function showError(fieldId, errorId, message) {
+			const field = document.getElementById(fieldId);
+			const errorEl = document.getElementById(errorId);
+			if (field && errorEl) {
+				field.classList.add('border-red-500');
+				field.classList.remove('border-gray-300');
+				errorEl.textContent = message;
+				errorEl.classList.remove('hidden');
+			}
+		}
+
+		function clearError(fieldId, errorId) {
+			const field = document.getElementById(fieldId);
+			const errorEl = document.getElementById(errorId);
+			if (field && errorEl) {
+				field.classList.remove('border-red-500');
+				field.classList.add('border-gray-300');
+				errorEl.classList.add('hidden');
+				errorEl.textContent = '';
+			}
+		}
+
+		// Update character counters
+		function updateCounters() {
+			const nameInput = document.getElementById('name');
+			const slugInput = document.getElementById('slug');
+			const descriptionInput = document.getElementById('description');
+			const nameLength = document.getElementById('nameLength');
+			const slugLength = document.getElementById('slugLength');
+			const descriptionLength = document.getElementById('descriptionLength');
+
+			if (nameInput && nameLength) {
+				nameLength.textContent = nameInput.value.length;
+			}
+			if (slugInput && slugLength) {
+				slugLength.textContent = slugInput.value.length;
+			}
+			if (descriptionInput && descriptionLength) {
+				descriptionLength.textContent = descriptionInput.value.length;
+			}
+		}
+
+		// Initialize counters on page load
+		if (document.readyState === 'loading') {
+			document.addEventListener('DOMContentLoaded', updateCounters);
+		} else {
+			updateCounters();
+		}
+
+		// Auto-generate slug from name (only if slug hasn't been manually changed)
+		const nameInput = document.getElementById('name');
+		const slugInput = document.getElementById('slug');
+		const descriptionInput = document.getElementById('description');
+
+		if (nameInput) {
+			nameInput.addEventListener('input', () => {
+				updateCounters();
+				clearError('name', 'nameError');
+				
+				// Auto-generate slug
+				if (slugInput) {
+					const currentSlug = slugInput.value;
+					const originalSlug = slugInput.dataset.originalValue || '';
+					if (!currentSlug || currentSlug === originalSlug) {
+						const slug = nameInput.value
+							.toLowerCase()
+							.replace(/[^a-z0-9]+/g, '-')
+							.replace(/(^-|-$)/g, '');
+						slugInput.value = slug;
+						updateCounters();
+						clearError('slug', 'slugError');
+					}
+				}
+			});
+		}
+
+		if (slugInput) {
+			slugInput.addEventListener('input', (e) => {
+				// Sanitize slug input
+				let value = e.target.value
+					.replace(/^\/+|\/+$/g, '')
+					.toLowerCase()
+					.replace(/[^a-z0-9-_]/g, '-')
+					.replace(/-+/g, '-')
+					.replace(/^-|-$/g, '');
+				e.target.value = value;
+				updateCounters();
+				clearError('slug', 'slugError');
+			});
+		}
+
+		if (descriptionInput) {
+			descriptionInput.addEventListener('input', () => {
+				updateCounters();
+				clearError('description', 'descriptionError');
+			});
+		}
 
 		// Handle form submission
 		const form = document.getElementById('tagForm');
@@ -137,10 +282,45 @@ if (tagError || !tag) {
 				event.preventDefault();
 
 				const formData = new FormData(form);
+				const name = formData.get('name')?.toString().trim() || '';
+				const slug = formData.get('slug')?.toString().trim() || '';
+				const description = formData.get('description')?.toString().trim() || null;
+
+				// Validate
+				let hasError = false;
+				const nameError = validateName(name);
+				const slugError = validateSlug(slug);
+				const descriptionError = validateDescription(description);
+
+				if (nameError) {
+					showError('name', 'nameError', nameError);
+					hasError = true;
+				} else {
+					clearError('name', 'nameError');
+				}
+
+				if (slugError) {
+					showError('slug', 'slugError', slugError);
+					hasError = true;
+				} else {
+					clearError('slug', 'slugError');
+				}
+
+				if (descriptionError) {
+					showError('description', 'descriptionError', descriptionError);
+					hasError = true;
+				} else {
+					clearError('description', 'descriptionError');
+				}
+
+				if (hasError) {
+					return;
+				}
+
 				const data = {
-					name: formData.get('name'),
-					slug: formData.get('slug'),
-					description: formData.get('description') || null,
+					name,
+					slug,
+					description: description || null,
 				};
 
 				try {
