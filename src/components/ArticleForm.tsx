@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
+import { useForm, Controller } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import ArticleEditor from './ArticleEditor';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/Card';
 import { Button } from './ui/Button';
@@ -11,6 +14,35 @@ import { Checkbox } from './ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from './ui/dialog';
 import MediaLibrary from './MediaLibrary';
 import { cn } from '../lib/utils';
+import { articleSchema } from '../lib/validation';
+
+// Form schema for react-hook-form (without transforms for validation)
+const articleFormSchema = z.object({
+   title: z.string().min(3, 'Judul minimal 3 karakter').max(255, 'Judul maksimal 255 karakter'),
+   slug: z
+      .string()
+      .min(3, 'Slug minimal 3 karakter')
+      .max(255, 'Slug maksimal 255 karakter')
+      .regex(/^[a-z0-9-_]+$/, 'Slug hanya boleh mengandung huruf kecil, angka, tanda hubung, dan underscore'),
+   summary: z.string().max(500, 'Ringkasan maksimal 500 karakter').optional().nullable(),
+   meta_title: z.string().max(255, 'Meta title maksimal 255 karakter').optional().nullable(),
+   meta_description: z.string().max(500, 'Meta description maksimal 500 karakter').optional().nullable(),
+   meta_keywords: z.string().max(255, 'Meta keywords maksimal 255 karakter').optional().nullable(),
+   content: z.string().min(10, 'Konten minimal 10 karakter'),
+   thumbnail_url: z.string().url('URL thumbnail tidak valid').optional().nullable().or(z.literal('')),
+   thumbnail_alt: z.string().max(255, 'Alt text maksimal 255 karakter').optional().nullable(),
+   category_id: z.number().int().positive('Category harus dipilih'),
+   source_id: z.number().int().positive().optional().nullable(),
+   status: z.enum(['draft', 'published', 'archived'], {
+      errorMap: () => ({ message: 'Status harus draft, published, atau archived' }),
+   }),
+   tag_ids: z.array(z.number().int().positive()),
+   url_original: z.string().url('URL original tidak valid').optional().nullable().or(z.literal('')),
+   featured: z.boolean(),
+   source_name_manual: z.string().optional(), // For manual source input
+});
+
+type ArticleFormData = z.infer<typeof articleFormSchema>;
 
 interface ArticleFormProps {
    mode?: 'create' | 'edit';
@@ -107,6 +139,57 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
    const [isSubmitting, setIsSubmitting] = useState(false);
    const [showMediaLibrary, setShowMediaLibrary] = useState(false);
 
+   // React Hook Form setup
+   const {
+      register,
+      handleSubmit: handleFormSubmit,
+      formState: { errors },
+      setValue,
+      watch,
+      trigger,
+   } = useForm<ArticleFormData>({
+      resolver: zodResolver(articleFormSchema),
+      defaultValues: {
+         title: initialArticle?.title || '',
+         slug: initialArticle?.slug || '',
+         summary: initialArticle?.summary || '',
+         meta_title: initialArticle?.meta_title || '',
+         meta_description: initialArticle?.meta_description || '',
+         meta_keywords: initialArticle?.meta_keywords || '',
+         content: getInitialContent(),
+         thumbnail_url: initialArticle?.thumbnail_url || '',
+         thumbnail_alt: initialArticle?.thumbnail_alt || '',
+         category_id: initialArticle?.category_id || 0,
+         source_id: initialArticle?.source_id || null,
+         status: (initialArticle?.status as 'draft' | 'published' | 'archived') || 'draft',
+         tag_ids: selectedTagIds || [],
+         url_original: initialArticle?.url_original || '',
+         featured: initialArticle?.featured || false,
+         source_name_manual: '',
+      },
+      mode: 'onChange', // Validate on change for real-time feedback
+   });
+
+   // Sync form values with local state for complex fields
+   useEffect(() => {
+      setValue('title', title);
+      setValue('slug', slug);
+      setValue('summary', summary || '');
+      setValue('meta_title', metaTitle || '');
+      setValue('meta_description', metaDescription || '');
+      setValue('meta_keywords', metaKeywords || '');
+      setValue('content', content);
+      setValue('thumbnail_url', thumbnailUrl || '');
+      setValue('thumbnail_alt', thumbnailAlt || '');
+      setValue('category_id', categoryId);
+      setValue('source_id', sourceId);
+      setValue('status', status as 'draft' | 'published' | 'archived');
+      setValue('tag_ids', selectedTags);
+      setValue('url_original', urlOriginal || '');
+      setValue('featured', featured);
+      setValue('source_name_manual', sourceNameManual);
+   }, [title, slug, summary, metaTitle, metaDescription, metaKeywords, content, thumbnailUrl, thumbnailAlt, categoryId, sourceId, status, selectedTags, urlOriginal, featured, sourceNameManual, setValue]);
+
    // Auto-generate slug from title (only for create mode)
    useEffect(() => {
       if (mode === 'create') {
@@ -202,8 +285,7 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
       setSelectedTags((prev) => (prev.includes(tagId) ? prev.filter((id) => id !== tagId) : [...prev, tagId]));
    };
 
-   const handleSubmit = async (e: React.FormEvent) => {
-      e.preventDefault();
+   const onSubmit = async (data: ArticleFormData): Promise<void> => {
       setIsSubmitting(true);
 
       // Ensure content is a string (not object or Promise)
@@ -233,37 +315,52 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
 
             if (sourceResponse.ok) {
                const sourceData = await sourceResponse.json();
-               finalSourceId = sourceData.data.id;
-               toast.success(`Sumber "${sourceNameManual.trim()}" berhasil dibuat`);
+               if (sourceData.data && sourceData.data.id) {
+                  finalSourceId = sourceData.data.id;
+                  toast.success(`Sumber "${sourceNameManual.trim()}" berhasil dibuat`);
+               } else {
+                  toast.error('Format response tidak valid dari server');
+                  setIsSubmitting(false);
+                  return;
+               }
             } else {
-               const error = await sourceResponse.json();
-               toast.error(error.error || 'Gagal membuat sumber baru');
+               const errorData = await sourceResponse.json().catch(() => ({ error: 'Unknown error' }));
+               toast.error(errorData.error || 'Gagal membuat sumber baru');
                setIsSubmitting(false);
                return;
             }
          } catch (error) {
+            console.error('Error creating source:', error);
             toast.error('Gagal membuat sumber baru. Silakan coba lagi.');
             setIsSubmitting(false);
             return;
          }
       }
 
-      const data = {
-         title,
-         slug,
-         summary: summary || null,
-         meta_title: metaTitle || null,
-         meta_description: metaDescription || null,
-         meta_keywords: metaKeywords || null,
+      // Sanitize slug - remove leading/trailing slashes and ensure it matches validation pattern
+      const sanitizedSlug = data.slug
+         .trim()
+         .replace(/^\/+|\/+$/g, '')
+         .replace(/[^a-z0-9-_]/g, '-')
+         .replace(/-+/g, '-')
+         .replace(/^-|-$/g, '');
+
+      const submitData = {
+         title: data.title,
+         slug: sanitizedSlug,
+         summary: data.summary || null,
+         meta_title: data.meta_title || null,
+         meta_description: data.meta_description || null,
+         meta_keywords: data.meta_keywords || null,
          content: contentString,
          thumbnail_url: finalThumbnailUrl,
-         thumbnail_alt: thumbnailAlt.trim() || null,
-         category_id: categoryId,
+         thumbnail_alt: data.thumbnail_alt?.trim() || null,
+         category_id: data.category_id,
          source_id: finalSourceId || null,
-         status,
-         tag_ids: selectedTags,
-         url_original: urlOriginal || null,
-         featured,
+         status: data.status,
+         tag_ids: data.tag_ids,
+         url_original: data.url_original || null,
+         featured: data.featured,
       };
 
       try {
@@ -275,7 +372,7 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
             headers: {
                'Content-Type': 'application/json',
             },
-            body: JSON.stringify(data),
+            body: JSON.stringify(submitData),
             credentials: 'include',
          });
 
@@ -284,7 +381,7 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
             const savedArticle = result.data;
 
             // Check if slug was changed due to duplication
-            if (savedArticle.slug !== slug) {
+            if (savedArticle.slug !== sanitizedSlug) {
                toast.success(`Artikel berhasil ${mode === 'edit' ? 'diperbarui' : 'dibuat'}! Slug diubah menjadi "${savedArticle.slug}" karena duplikasi.`, { duration: 5000 });
             } else {
                toast.success(mode === 'edit' ? 'Artikel berhasil diperbarui!' : 'Artikel berhasil dibuat!');
@@ -311,7 +408,7 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
                <CardTitle className="text-2xl font-bold text-gray-900">{mode === 'edit' ? 'Edit Artikel' : 'Buat Artikel Baru'}</CardTitle>
             </CardHeader>
             <CardContent className="pt-6">
-               <form onSubmit={handleSubmit}>
+               <form onSubmit={handleFormSubmit(onSubmit as any)}>
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                      {/* Main Content - Left Column (7/12 width) */}
                      <div className="lg:col-span-7 space-y-6">
@@ -320,7 +417,21 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
                            <Label htmlFor="title">
                               Judul Artikel <span className="text-red-500">*</span>
                            </Label>
-                           <Input id="title" type="text" value={title} onChange={(e) => setTitle(e.target.value)} required placeholder="Masukkan judul artikel" maxLength={255} />
+                           <Input
+                              id="title"
+                              type="text"
+                              {...register('title')}
+                              value={title}
+                              onChange={(e) => {
+                                 setTitle(e.target.value);
+                                 trigger('title');
+                              }}
+                              required
+                              placeholder="Masukkan judul artikel"
+                              maxLength={255}
+                              className={errors.title ? 'border-red-500' : ''}
+                           />
+                           {errors.title && <p className="text-xs text-red-500">{errors.title.message}</p>}
                            <p className="text-xs text-muted-foreground">{title.length}/255 karakter</p>
                         </div>
 
@@ -329,14 +440,49 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
                            <Label htmlFor="slug">
                               Slug (URL) <span className="text-red-500">*</span>
                            </Label>
-                           <Input id="slug" type="text" value={slug} onChange={(e) => setSlug(e.target.value)} required placeholder="judul-artikel-url-friendly" maxLength={255} pattern="[a-z0-9-_]+" />
+                           <Input
+                              id="slug"
+                              type="text"
+                              {...register('slug')}
+                              value={slug}
+                              onChange={(e) => {
+                                 // Sanitize slug input: remove leading/trailing slashes and invalid characters
+                                 const value = e.target.value
+                                    .replace(/^\/+|\/+$/g, '') // Remove leading/trailing slashes
+                                    .toLowerCase()
+                                    .replace(/[^a-z0-9-_]/g, '-') // Replace invalid chars with hyphen
+                                    .replace(/-+/g, '-') // Replace multiple hyphens with single
+                                    .replace(/^-|-$/g, ''); // Remove leading/trailing hyphens
+                                 setSlug(value);
+                                 trigger('slug');
+                              }}
+                              required
+                              placeholder="judul-artikel-url-friendly"
+                              maxLength={255}
+                              pattern="[a-z0-9-_]+"
+                              className={errors.slug ? 'border-red-500' : ''}
+                           />
+                           {errors.slug && <p className="text-xs text-red-500">{errors.slug.message}</p>}
                            <p className="text-xs text-muted-foreground">URL-friendly version dari judul. Hanya huruf kecil, angka, tanda hubung, dan underscore. {slug.length}/255 karakter</p>
                         </div>
 
                         {/* Summary */}
                         <div className="space-y-2">
                            <Label htmlFor="summary">Ringkasan</Label>
-                           <Textarea id="summary" value={summary} onChange={(e) => setSummary(e.target.value)} rows={3} placeholder="Ringkasan singkat artikel (akan muncul di preview)" maxLength={500} />
+                           <Textarea
+                              id="summary"
+                              {...register('summary')}
+                              value={summary}
+                              onChange={(e) => {
+                                 setSummary(e.target.value);
+                                 trigger('summary');
+                              }}
+                              rows={3}
+                              placeholder="Ringkasan singkat artikel (akan muncul di preview)"
+                              maxLength={500}
+                              className={errors.summary ? 'border-red-500' : ''}
+                           />
+                           {errors.summary && <p className="text-xs text-red-500">{errors.summary.message}</p>}
                            <p className="text-xs text-muted-foreground">{summary.length}/500 karakter</p>
                         </div>
 
@@ -345,13 +491,33 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
                            <Label htmlFor="content">
                               Konten <span className="text-red-500">*</span>
                            </Label>
-                           <ArticleEditor content={content} onChange={setContent} />
+                           <ArticleEditor
+                              content={content}
+                              onChange={(newContent) => {
+                                 setContent(newContent);
+                                 setValue('content', newContent);
+                                 trigger('content');
+                              }}
+                           />
+                           {errors.content && <p className="text-xs text-red-500">{errors.content.message}</p>}
                         </div>
 
                         {/* URL Original */}
                         <div className="space-y-2">
                            <Label htmlFor="url_original">URL Original (jika disadur)</Label>
-                           <Input type="url" id="url_original" value={urlOriginal} onChange={(e) => setUrlOriginal(e.target.value)} placeholder="https://example.com/article" />
+                           <Input
+                              type="url"
+                              id="url_original"
+                              {...register('url_original')}
+                              value={urlOriginal}
+                              onChange={(e) => {
+                                 setUrlOriginal(e.target.value);
+                                 trigger('url_original');
+                              }}
+                              placeholder="https://example.com/article"
+                              className={errors.url_original ? 'border-red-500' : ''}
+                           />
+                           {errors.url_original && <p className="text-xs text-red-500">{errors.url_original.message}</p>}
                            <p className="text-xs text-muted-foreground">Sumber asli artikel jika artikel ini disadur dari sumber lain</p>
                         </div>
                      </div>
@@ -367,8 +533,15 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
                               {/* Status */}
                               <div className="space-y-2">
                                  <Label htmlFor="status">Status</Label>
-                                 <Select value={status} onValueChange={(value) => setStatus(value)}>
-                                    <SelectTrigger id="status">
+                                 <Select
+                                    value={status}
+                                    onValueChange={(value) => {
+                                       setStatus(value);
+                                       setValue('status', value as 'draft' | 'published' | 'archived');
+                                       trigger('status');
+                                    }}
+                                 >
+                                    <SelectTrigger id="status" className={errors.status ? 'border-red-500' : ''}>
                                        <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -377,6 +550,7 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
                                        <SelectItem value="archived">Archived</SelectItem>
                                     </SelectContent>
                                  </Select>
+                                 {errors.status && <p className="text-xs text-red-500">{errors.status.message}</p>}
                               </div>
 
                               {/* Category */}
@@ -384,8 +558,17 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
                                  <Label htmlFor="category_id">
                                     Kategori <span className="text-red-500">*</span>
                                  </Label>
-                                 <Select value={categoryId > 0 ? categoryId.toString() : undefined} onValueChange={(value) => setCategoryId(parseInt(value))} required>
-                                    <SelectTrigger id="category_id">
+                                 <Select
+                                    value={categoryId > 0 ? categoryId.toString() : undefined}
+                                    onValueChange={(value) => {
+                                       const catId = parseInt(value);
+                                       setCategoryId(catId);
+                                       setValue('category_id', catId);
+                                       trigger('category_id');
+                                    }}
+                                    required
+                                 >
+                                    <SelectTrigger id="category_id" className={errors.category_id ? 'border-red-500' : ''}>
                                        <SelectValue placeholder="Pilih Kategori" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -396,6 +579,7 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
                                        ))}
                                     </SelectContent>
                                  </Select>
+                                 {errors.category_id && <p className="text-xs text-red-500">{errors.category_id.message}</p>}
                               </div>
 
                               {/* Source */}
@@ -459,11 +643,18 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
                                        <Input
                                           id="source_name_manual"
                                           type="text"
+                                          {...register('source_name_manual')}
                                           value={sourceNameManual}
-                                          onChange={(e) => setSourceNameManual(e.target.value)}
+                                          onChange={(e) => {
+                                             setSourceNameManual(e.target.value);
+                                             setValue('source_name_manual', e.target.value);
+                                             trigger('source_name_manual');
+                                          }}
                                           placeholder="Masukkan nama sumber (contoh: Kompas, Detik, dll)"
                                           maxLength={255}
+                                          className={errors.source_name_manual ? 'border-red-500' : ''}
                                        />
+                                       {errors.source_name_manual && <p className="text-xs text-red-500">{errors.source_name_manual.message}</p>}
                                        <p className="text-xs text-muted-foreground">Sumber akan otomatis dibuat jika belum ada di database. {sourceNameManual.length}/255 karakter</p>
                                     </>
                                  )}
