@@ -40,18 +40,6 @@ const pageImage = `${siteUrl}/logo.png`;
     {/* Canonical URL */}
     <link rel="canonical" href={pageUrl} />
     
-    {/* Structured Data (JSON-LD) - FAQPage */}
-    <script type="application/ld+json" set:html={JSON.stringify({
-      "@context": "https://schema.org",
-      "@type": "FAQPage",
-      "mainEntity": {
-        "@type": "ItemList",
-        "itemListElement": [
-          // FAQ items akan di-generate dari komponen FAQ jika diperlukan
-        ]
-      }
-    })} />
-    
     {/* Structured Data (JSON-LD) - BreadcrumbList */}
     <script type="application/ld+json" set:html={JSON.stringify({
       "@context": "https://schema.org",
