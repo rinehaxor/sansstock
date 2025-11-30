@@ -41,6 +41,7 @@ export const POST: APIRoute = async (context) => {
       const formData = await context.request.formData();
       const file = formData.get('file') as File;
       const altTextFromForm = (formData.get('alt_text') as string) || '';
+      const descriptionFromForm = (formData.get('description') as string) || '';
 
       if (!file) {
          return new Response(JSON.stringify({ error: 'No file provided' }), {
@@ -78,12 +79,10 @@ export const POST: APIRoute = async (context) => {
       const bytes = new Uint8Array(arrayBuffer);
 
       // Upload to Supabase Storage
-      const { data, error } = await authenticatedClient.storage
-         .from('article-thumbnails')
-         .upload(fileName, bytes, {
-            contentType: file.type,
-            upsert: false,
-         });
+      const { data, error } = await authenticatedClient.storage.from('article-thumbnails').upload(fileName, bytes, {
+         contentType: file.type,
+         upsert: false,
+      });
 
       if (error) {
          return new Response(JSON.stringify({ error: error.message }), {
@@ -93,9 +92,7 @@ export const POST: APIRoute = async (context) => {
       }
 
       // Get public URL
-      const { data: urlData } = authenticatedClient.storage
-         .from('article-thumbnails')
-         .getPublicUrl(fileName);
+      const { data: urlData } = authenticatedClient.storage.from('article-thumbnails').getPublicUrl(fileName);
 
       if (!urlData?.publicUrl) {
          return new Response(JSON.stringify({ error: 'Failed to get public URL' }), {
@@ -116,6 +113,7 @@ export const POST: APIRoute = async (context) => {
             file_url: urlData.publicUrl,
             file_size: file.size,
             alt_text: altTextFromForm || null,
+            description: descriptionFromForm || null,
             created_by: userId,
             updated_by: userId,
          });
@@ -131,6 +129,7 @@ export const POST: APIRoute = async (context) => {
             url: urlData.publicUrl,
             path: fileName,
             alt_text: altTextFromForm || null,
+            description: descriptionFromForm || null,
          }),
          {
             status: 200,
@@ -144,4 +143,3 @@ export const POST: APIRoute = async (context) => {
       });
    }
 };
-

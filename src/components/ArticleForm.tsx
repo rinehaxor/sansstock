@@ -118,6 +118,7 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
    const [thumbnailUrl, setThumbnailUrl] = useState(initialArticle?.thumbnail_url || '');
    const [thumbnailPreview, setThumbnailPreview] = useState(initialArticle?.thumbnail_url || '');
    const [thumbnailAlt, setThumbnailAlt] = useState(initialArticle?.thumbnail_alt || '');
+   const [thumbnailDescription, setThumbnailDescription] = useState('');
    const [categoryId, setCategoryId] = useState(initialArticle?.category_id || 0);
    const [sourceId, setSourceId] = useState(initialArticle?.source_id || null);
    const [sourceInputMode, setSourceInputMode] = useState<'select' | 'manual'>('select');
@@ -222,9 +223,13 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
       try {
          const uploadFormData = new FormData();
          uploadFormData.append('file', file);
-         // Send alt text if already filled
+         // Kirim alt text kalau diisi
          if (thumbnailAlt.trim()) {
             uploadFormData.append('alt_text', thumbnailAlt.trim());
+         }
+         // Kirim deskripsi gambar kalau diisi
+         if (thumbnailDescription.trim()) {
+            uploadFormData.append('description', thumbnailDescription.trim());
          }
 
          const uploadResponse = await fetch('/api/upload/thumbnail', {
@@ -279,6 +284,7 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
       setThumbnailUrl('');
       setThumbnailPreview('');
       setThumbnailAlt('');
+      setThumbnailDescription('');
    };
 
    const handleTagToggle = (tagId: number) => {
@@ -736,14 +742,37 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
                                  </div>
                               )}
 
-                              {/* Alt Text Input */}
+                              {/* Alt Text & Deskripsi Gambar */}
                               {(thumbnailPreview || thumbnailUrl) && (
-                                 <div className="space-y-2">
-                                    <Label htmlFor="thumbnail_alt" className="text-sm">
-                                       Alt Text <span className="text-muted-foreground text-xs font-normal">(SEO)</span>
-                                    </Label>
-                                    <Input id="thumbnail_alt" type="text" value={thumbnailAlt} onChange={(e) => setThumbnailAlt(e.target.value)} placeholder="Deskripsi gambar" className="text-sm" />
-                                 </div>
+                                 <>
+                                    <div className="space-y-2">
+                                       <Label htmlFor="thumbnail_alt" className="text-sm">
+                                          Alt Text <span className="text-muted-foreground text-xs font-normal">(SEO)</span>
+                                       </Label>
+                                       <Input
+                                          id="thumbnail_alt"
+                                          type="text"
+                                          value={thumbnailAlt}
+                                          onChange={(e) => setThumbnailAlt(e.target.value)}
+                                          placeholder="Deskripsi singkat untuk SEO (mis. 'Pekerja tambang di area proyek')"
+                                          className="text-sm"
+                                       />
+                                    </div>
+                                    <div className="space-y-2">
+                                       <Label htmlFor="thumbnail_description" className="text-sm">
+                                          Deskripsi Gambar <span className="text-muted-foreground text-xs font-normal">(Metadata)</span>
+                                       </Label>
+                                       <Textarea
+                                          id="thumbnail_description"
+                                          value={thumbnailDescription}
+                                          onChange={(e) => setThumbnailDescription(e.target.value)}
+                                          rows={3}
+                                          placeholder="Deskripsi lengkap gambar (tersimpan di Media Library)"
+                                          className="text-sm"
+                                       />
+                                       <p className="text-xs text-muted-foreground">Deskripsi ini disimpan di metadata gambar dan bisa membantu SEO serta tim lain memahami konteks gambar.</p>
+                                    </div>
+                                 </>
                               )}
                            </CardContent>
                         </Card>
@@ -808,7 +837,7 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
 
          {/* Media Library Modal for Thumbnail selection */}
          <Dialog open={showMediaLibrary} onOpenChange={setShowMediaLibrary}>
-            <DialogContent className="max-w-5xl">
+            <DialogContent className="w-[95vw] max-w-4xl max-h-[90vh] overflow-y-auto">
                <DialogHeader>
                   <DialogTitle>Pilih Thumbnail dari Media Library</DialogTitle>
                   <DialogDescription>Gunakan gambar yang sudah diupload atau upload baru</DialogDescription>

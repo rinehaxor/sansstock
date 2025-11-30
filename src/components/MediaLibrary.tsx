@@ -23,6 +23,9 @@ export default function MediaLibrary() {
    const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
    const [loading, setLoading] = useState(true);
    const [search, setSearch] = useState('');
+   const [page, setPage] = useState(1);
+   const [total, setTotal] = useState(0);
+   const pageSize = 24;
    const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
    const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
    const [selectedMedia, setSelectedMedia] = useState<MediaItem | null>(null);
@@ -39,17 +42,19 @@ export default function MediaLibrary() {
    const [deleting, setDeleting] = useState(false);
 
    useEffect(() => {
-      fetchMedia();
-   }, [search]);
+      fetchMedia(page);
+   }, [search, page]);
 
-   const fetchMedia = async () => {
+   const fetchMedia = async (pageToLoad: number) => {
       setLoading(true);
       try {
          const params = new URLSearchParams();
          if (search) {
             params.append('search', search);
          }
-         params.append('limit', '100');
+         params.append('limit', String(pageSize));
+         const offset = (pageToLoad - 1) * pageSize;
+         params.append('offset', String(offset));
 
          const response = await fetch(`/api/media?${params.toString()}`, {
             credentials: 'include',
@@ -58,6 +63,9 @@ export default function MediaLibrary() {
          if (response.ok) {
             const result = await response.json();
             setMediaItems(result.data || []);
+            if (typeof result.total === 'number') {
+               setTotal(result.total);
+            }
          } else {
             console.error('Failed to fetch media');
          }
@@ -73,7 +81,7 @@ export default function MediaLibrary() {
       const k = 1024;
       const sizes = ['Bytes', 'KB', 'MB', 'GB'];
       const i = Math.floor(Math.log(bytes) / Math.log(k));
-      return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+      return Math.round((bytes / Math.pow(k, i)) * 100) / 100 + ' ' + sizes[i];
    };
 
    const formatDate = (dateString: string): string => {
@@ -155,13 +163,7 @@ export default function MediaLibrary() {
          if (response.ok) {
             const result = await response.json();
             // Update local state
-            setMediaItems((prev) =>
-               prev.map((item) =>
-                  item.id === selectedMedia.id
-                     ? { ...item, alt_text: editAltText, description: editDescription }
-                     : item
-               )
-            );
+            setMediaItems((prev) => prev.map((item) => (item.id === selectedMedia.id ? { ...item, alt_text: editAltText, description: editDescription } : item)));
             setSelectedMedia({
                ...selectedMedia,
                alt_text: editAltText,
@@ -235,11 +237,7 @@ export default function MediaLibrary() {
                setMediaItems((prev) => {
                   const exists = prev.some((i) => i.file_path === result.path);
                   if (exists) {
-                     return prev.map((i) =>
-                        i.file_path === result.path
-                           ? { ...i, alt_text: uploadAltText.trim() || i.alt_text, url: result.url || i.url }
-                           : i
-                     );
+                     return prev.map((i) => (i.file_path === result.path ? { ...i, alt_text: uploadAltText.trim() || i.alt_text, url: result.url || i.url } : i));
                   }
                   // If not exists, let fetchMedia load it shortly; keep UI consistent meanwhile
                   return prev;
@@ -307,13 +305,13 @@ export default function MediaLibrary() {
                newSet.delete(String(id));
                return newSet;
             });
-            
+
             // Close preview if deleted item is selected
             if (selectedMedia?.id === id) {
                setShowPreview(false);
                setSelectedMedia(null);
             }
-            
+
             toast.success('Gambar berhasil dihapus!');
          } else {
             const error = await response.json();
@@ -347,7 +345,7 @@ export default function MediaLibrary() {
          );
 
          const results = await Promise.allSettled(deletePromises);
-         
+
          // Count successes
          const successCount = results.filter((r) => r.status === 'fulfilled' && r.value.ok).length;
          const failCount = selectedItems.size - successCount;
@@ -374,44 +372,21 @@ export default function MediaLibrary() {
             {/* Toolbar */}
             <div className="flex flex-col sm:flex-row gap-4 mb-6">
                <div className="flex-1">
-                  <Input
-                     type="text"
-                     placeholder="Cari media..."
-                     value={search}
-                     onChange={(e) => setSearch(e.target.value)}
-                     className="w-full"
-                  />
+                  <Input type="text" placeholder="Cari media..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full" />
                </div>
                <div className="flex gap-2">
-                  <Button
-                     variant="default"
-                     size="sm"
-                     onClick={() => setShowUploadDialog(true)}
-                  >
+                  <Button variant="default" size="sm" onClick={() => setShowUploadDialog(true)}>
                      Upload Gambar
                   </Button>
                   {selectedItems.size > 0 && (
-                     <Button
-                        variant="destructive"
-                        size="sm"
-                        onClick={handleBulkDelete}
-                        disabled={deleting}
-                     >
+                     <Button variant="destructive" size="sm" onClick={handleBulkDelete} disabled={deleting}>
                         Hapus ({selectedItems.size})
                      </Button>
                   )}
-                  <Button
-                     variant={viewMode === 'grid' ? 'default' : 'outline'}
-                     size="sm"
-                     onClick={() => setViewMode('grid')}
-                  >
+                  <Button variant={viewMode === 'grid' ? 'default' : 'outline'} size="sm" onClick={() => setViewMode('grid')}>
                      Grid
                   </Button>
-                  <Button
-                     variant={viewMode === 'list' ? 'default' : 'outline'}
-                     size="sm"
-                     onClick={() => setViewMode('list')}
-                  >
+                  <Button variant={viewMode === 'list' ? 'default' : 'outline'} size="sm" onClick={() => setViewMode('list')}>
                      List
                   </Button>
                </div>
@@ -420,17 +395,8 @@ export default function MediaLibrary() {
             {/* Select All */}
             {mediaItems.length > 0 && (
                <div className="mb-4 flex items-center gap-2">
-                  <input
-                     type="checkbox"
-                     checked={selectedItems.size === mediaItems.length && mediaItems.length > 0}
-                     onChange={handleSelectAll}
-                     className="rounded border-input"
-                  />
-                  <span className="text-sm text-gray-600">
-                     {selectedItems.size > 0
-                        ? `${selectedItems.size} item dipilih`
-                        : 'Pilih semua'}
-                  </span>
+                  <input type="checkbox" checked={selectedItems.size === mediaItems.length && mediaItems.length > 0} onChange={handleSelectAll} className="rounded border-input" />
+                  <span className="text-sm text-gray-600">{selectedItems.size > 0 ? `${selectedItems.size} item dipilih` : 'Pilih semua'}</span>
                </div>
             )}
 
@@ -441,12 +407,7 @@ export default function MediaLibrary() {
                </div>
             ) : mediaItems.length === 0 ? (
                <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <svg
-                     className="w-16 h-16 text-gray-400 mb-4"
-                     fill="none"
-                     stroke="currentColor"
-                     viewBox="0 0 24 24"
-                  >
+                  <svg className="w-16 h-16 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                      <path
                         strokeLinecap="round"
                         strokeLinejoin="round"
@@ -455,26 +416,16 @@ export default function MediaLibrary() {
                      />
                   </svg>
                   <p className="text-gray-500 text-lg">Belum ada media</p>
-                  <p className="text-gray-400 text-sm mt-1">
-                     Upload gambar pertama Anda melalui form artikel
-                  </p>
+                  <p className="text-gray-400 text-sm mt-1">Upload gambar pertama Anda melalui form artikel</p>
                </div>
             ) : (
-               <div
-                  className={
-                     viewMode === 'grid'
-                        ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4'
-                        : 'space-y-2'
-                  }
-               >
+               <div className={viewMode === 'grid' ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4' : 'space-y-2'}>
                   {mediaItems.map((item) => (
                      <div
                         key={item.id}
-                        className={`relative group cursor-pointer border-2 rounded-lg overflow-hidden transition-all ${
-                           selectedItems.has(String(item.id))
-                              ? 'border-blue-500 ring-2 ring-blue-200'
-                              : 'border-gray-200 hover:border-blue-300'
-                        } ${viewMode === 'list' ? 'flex items-center gap-4 p-3' : ''}`}
+                        className={`relative group cursor-pointer border-2 rounded-lg overflow-hidden transition-all ${selectedItems.has(String(item.id)) ? 'border-blue-500 ring-2 ring-blue-200' : 'border-gray-200 hover:border-blue-300'} ${
+                           viewMode === 'list' ? 'flex items-center gap-4 p-3' : ''
+                        }`}
                         onClick={() => handleMediaClick(item)}
                      >
                         {viewMode === 'grid' ? (
@@ -487,12 +438,7 @@ export default function MediaLibrary() {
                                     handleSelectItem(item.id);
                                  }}
                               >
-                                 <input
-                                    type="checkbox"
-                                    checked={selectedItems.has(String(item.id))}
-                                    onChange={() => {}}
-                                    className="rounded border-input w-5 h-5 cursor-pointer"
-                                 />
+                                 <input type="checkbox" checked={selectedItems.has(String(item.id))} onChange={() => {}} className="rounded border-input w-5 h-5 cursor-pointer" />
                               </div>
 
                               {/* Image */}
@@ -537,9 +483,7 @@ export default function MediaLibrary() {
                                  />
                               </div>
                               <div className="flex-1 min-w-0">
-                                 <p className="text-sm font-medium text-gray-900 truncate">
-                                    {item.name}
-                                 </p>
+                                 <p className="text-sm font-medium text-gray-900 truncate">{item.name}</p>
                                  <p className="text-xs text-gray-500">
                                     {formatFileSize(item.size)} • {formatDate(item.created_at)}
                                  </p>
@@ -548,6 +492,23 @@ export default function MediaLibrary() {
                         )}
                      </div>
                   ))}
+               </div>
+            )}
+
+            {/* Pagination */}
+            {total > pageSize && (
+               <div className="flex items-center justify-between mt-6 pt-4 border-t text-sm">
+                  <span className="text-gray-600">
+                     Menampilkan {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} dari {total} media
+                  </span>
+                  <div className="flex gap-2">
+                     <Button type="button" variant="outline" size="sm" disabled={page === 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+                        Sebelumnya
+                     </Button>
+                     <Button type="button" variant="outline" size="sm" disabled={page * pageSize >= total} onClick={() => setPage((p) => p + 1)}>
+                        Berikutnya
+                     </Button>
+                  </div>
                </div>
             )}
 
@@ -561,11 +522,7 @@ export default function MediaLibrary() {
                   {selectedMedia && (
                      <div className="space-y-4">
                         <div className="relative w-full bg-gray-100 rounded-lg overflow-hidden">
-                           <img
-                              src={selectedMedia.url}
-                              alt={selectedMedia.name}
-                              className="w-full h-auto max-h-96 object-contain mx-auto"
-                           />
+                           <img src={selectedMedia.url} alt={selectedMedia.name} className="w-full h-auto max-h-96 object-contain mx-auto" />
                         </div>
                         <div className="grid grid-cols-2 gap-4 text-sm">
                            <div>
@@ -584,9 +541,7 @@ export default function MediaLibrary() {
                               <p className="font-medium text-gray-700 mb-1">
                                  Alt Text <span className="text-xs text-gray-500 font-normal">(untuk aksesibilitas & SEO)</span>
                               </p>
-                              <p className="text-gray-600 text-sm">
-                                 {selectedMedia.alt_text || <span className="text-gray-400 italic">Belum diatur</span>}
-                              </p>
+                              <p className="text-gray-600 text-sm">{selectedMedia.alt_text || <span className="text-gray-400 italic">Belum diatur</span>}</p>
                            </div>
                            {selectedMedia.description && (
                               <div>
@@ -599,17 +554,8 @@ export default function MediaLibrary() {
                         <div>
                            <p className="font-medium text-gray-700 mb-2">URL</p>
                            <div className="flex gap-2">
-                              <Input
-                                 type="text"
-                                 value={selectedMedia.url}
-                                 readOnly
-                                 className="flex-1 font-mono text-xs"
-                              />
-                              <Button
-                                 variant="outline"
-                                 size="sm"
-                                 onClick={() => copyUrlToClipboard(selectedMedia.url)}
-                              >
+                              <Input type="text" value={selectedMedia.url} readOnly className="flex-1 font-mono text-xs" />
+                              <Button variant="outline" size="sm" onClick={() => copyUrlToClipboard(selectedMedia.url)}>
                                  Salin
                               </Button>
                            </div>
@@ -674,37 +620,19 @@ export default function MediaLibrary() {
                <DialogContent>
                   <DialogHeader>
                      <DialogTitle>Edit Metadata</DialogTitle>
-                     <DialogDescription>
-                        Tambahkan atau edit alt text dan deskripsi untuk gambar ini
-                     </DialogDescription>
+                     <DialogDescription>Tambahkan atau edit alt text dan deskripsi untuk gambar ini</DialogDescription>
                   </DialogHeader>
                   <div className="space-y-4 py-4">
                      <div className="space-y-2">
                         <Label htmlFor="edit_alt_text">
                            Alt Text <span className="text-xs text-gray-500 font-normal">(untuk aksesibilitas & SEO)</span>
                         </Label>
-                        <Input
-                           id="edit_alt_text"
-                           type="text"
-                           value={editAltText}
-                           onChange={(e) => setEditAltText(e.target.value)}
-                           placeholder="Contoh: Grafik pertumbuhan IHSG bulan November 2024"
-                           className="text-sm"
-                        />
-                        <p className="text-xs text-gray-500">
-                           Jelaskan apa yang ada di gambar untuk screen reader dan SEO
-                        </p>
+                        <Input id="edit_alt_text" type="text" value={editAltText} onChange={(e) => setEditAltText(e.target.value)} placeholder="Contoh: Grafik pertumbuhan IHSG bulan November 2024" className="text-sm" />
+                        <p className="text-xs text-gray-500">Jelaskan apa yang ada di gambar untuk screen reader dan SEO</p>
                      </div>
                      <div className="space-y-2">
                         <Label htmlFor="edit_description">Deskripsi (Opsional)</Label>
-                        <Textarea
-                           id="edit_description"
-                           value={editDescription}
-                           onChange={(e) => setEditDescription(e.target.value)}
-                           placeholder="Deskripsi tambahan tentang gambar ini"
-                           rows={3}
-                           className="text-sm"
-                        />
+                        <Textarea id="edit_description" value={editDescription} onChange={(e) => setEditDescription(e.target.value)} placeholder="Deskripsi tambahan tentang gambar ini" rows={3} className="text-sm" />
                      </div>
                   </div>
                   <DialogFooter>
@@ -731,9 +659,7 @@ export default function MediaLibrary() {
                <DialogContent>
                   <DialogHeader>
                      <DialogTitle>Upload Gambar</DialogTitle>
-                     <DialogDescription>
-                        Upload gambar baru ke media library
-                     </DialogDescription>
+                     <DialogDescription>Upload gambar baru ke media library</DialogDescription>
                   </DialogHeader>
                   <div className="space-y-4 py-4">
                      <div>
@@ -758,11 +684,7 @@ export default function MediaLibrary() {
                         />
                         {uploadPreview && (
                            <div className="mt-3">
-                              <img
-                                 src={uploadPreview}
-                                 alt="Preview"
-                                 className="max-w-full h-40 object-contain border border-gray-200 rounded-lg"
-                              />
+                              <img src={uploadPreview} alt="Preview" className="max-w-full h-40 object-contain border border-gray-200 rounded-lg" />
                               {uploadFile && (
                                  <p className="text-xs text-gray-500 mt-2">
                                     File: {uploadFile.name} ({(uploadFile.size / 1024).toFixed(2)} KB)
@@ -775,17 +697,8 @@ export default function MediaLibrary() {
                         <Label htmlFor="upload_alt_text">
                            Deskripsi Gambar (Alt Text) <span className="text-xs text-gray-500 font-normal">(Opsional)</span>
                         </Label>
-                        <Input
-                           id="upload_alt_text"
-                           type="text"
-                           value={uploadAltText}
-                           onChange={(e) => setUploadAltText(e.target.value)}
-                           placeholder="Contoh: Grafik pertumbuhan ekonomi Q4 2024"
-                           className="mt-2 text-sm"
-                        />
-                        <p className="text-xs text-gray-500 mt-1">
-                           Jelaskan gambar untuk aksesibilitas dan SEO
-                        </p>
+                        <Input id="upload_alt_text" type="text" value={uploadAltText} onChange={(e) => setUploadAltText(e.target.value)} placeholder="Contoh: Grafik pertumbuhan ekonomi Q4 2024" className="mt-2 text-sm" />
+                        <p className="text-xs text-gray-500 mt-1">Jelaskan gambar untuk aksesibilitas dan SEO</p>
                      </div>
                   </div>
                   <DialogFooter>
@@ -811,4 +724,3 @@ export default function MediaLibrary() {
       </Card>
    );
 }
-
