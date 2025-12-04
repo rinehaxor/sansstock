@@ -1,0 +1,354 @@
+---
+export const prerender = false;
+
+import Layout from '../layouts/Layout.astro';
+
+const siteUrl = import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321');
+const pageTitle = 'Syarat dan Ketentuan - EmitenHub';
+const pageDescription = 'Syarat dan ketentuan penggunaan layanan EmitenHub.com. Ketentuan hukum yang mengatur penggunaan platform, hak, dan kewajiban pengguna.';
+---
+
+<Layout 
+  title={pageTitle}
+  description={pageDescription}
+  keywords="syarat dan ketentuan, terms of service, ketentuan penggunaan, aturan pengguna, EmitenHub"
+>
+  <Fragment slot="head">
+    {/* Robots Meta */}
+    <meta name="robots" content="index, follow" />
+    
+    {/* Open Graph */}
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={pageDescription} />
+    <meta property="og:url" content={`${siteUrl}/syarat-ketentuan`} />
+    <meta property="og:site_name" content="EmitenHub" />
+    <meta property="og:locale" content="id_ID" />
+    
+    {/* Twitter Card */}
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={pageTitle} />
+    <meta property="twitter:description" content={pageDescription} />
+    
+    {/* Canonical URL */}
+    <link rel="canonical" href={`${siteUrl}/syarat-ketentuan`} />
+    
+    {/* Structured Data (JSON-LD) - WebPage */}
+    <script type="application/ld+json" set:html={JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      "name": "Syarat dan Ketentuan",
+      "description": pageDescription,
+      "url": `${siteUrl}/syarat-ketentuan`,
+      "breadcrumb": {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Beranda",
+            "item": siteUrl
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Syarat dan Ketentuan",
+            "item": `${siteUrl}/syarat-ketentuan`
+          }
+        ]
+      }
+    })} />
+  </Fragment>
+
+  <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+    {/* Breadcrumb */}
+    <nav class="mb-8 text-sm text-gray-600">
+      <a href="/" class="hover:text-gray-900">Beranda</a>
+      <span class="mx-2">/</span>
+      <span class="text-gray-900">Syarat dan Ketentuan</span>
+    </nav>
+
+    {/* Header */}
+    <div class="mb-8">
+      <h1 class="text-4xl font-bold text-gray-900 mb-4">Syarat dan Ketentuan</h1>
+      <p class="text-lg text-gray-600">Ketentuan hukum yang mengatur penggunaan layanan EmitenHub</p>
+    </div>
+
+    {/* Content */}
+    <div class="prose prose-lg max-w-none">
+      <div class="bg-blue-50 border-l-4 border-blue-400 p-6 mb-8">
+        <div class="flex items-start">
+          <svg class="w-6 h-6 text-blue-600 flex-shrink-0 mt-0.5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <div>
+            <h3 class="text-lg font-semibold text-blue-800 mb-2">Penting untuk Dibaca</h3>
+            <p class="text-blue-700">
+              Dengan mengakses dan menggunakan layanan EmitenHub.com, Anda dianggap telah membaca, memahami, 
+              dan menyetujui semua syarat dan ketentuan yang tercantum di halaman ini.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <section class="mb-8">
+        <h2 class="text-2xl font-bold text-gray-900 mb-4">1. Penerimaan Syarat</h2>
+        <p class="text-gray-700 mb-4">
+          Selamat datang di EmitenHub.com ("Situs", "Kami", "Kita"). Dengan mengakses atau menggunakan situs ini, 
+          Anda ("Pengguna", "Anda") menyetujui untuk terikat oleh Syarat dan Ketentuan ini. Jika Anda tidak setuju 
+          dengan syarat dan ketentuan ini, mohon untuk tidak menggunakan situs ini.
+        </p>
+        <p class="text-gray-700">
+          Syarat dan Ketentuan ini berlaku untuk semua pengguna, termasuk tetapi tidak terbatas pada pengunjung, 
+          pembaca, kontributor, dan pihak lain yang mengakses atau menggunakan layanan.
+        </p>
+      </section>
+
+      <section class="mb-8">
+        <h2 class="text-2xl font-bold text-gray-900 mb-4">2. Deskripsi Layanan</h2>
+        <p class="text-gray-700 mb-4">
+          EmitenHub.com adalah platform informasi pasar modal yang menyediakan:
+        </p>
+        <ul class="list-disc list-inside text-gray-700 space-y-2 mb-4">
+          <li>Berita dan artikel terkait pasar modal, IPO, dan investasi</li>
+          <li>Informasi perusahaan publik (emiten)</li>
+          <li>Data dan analisis pasar</li>
+          <li>Edukasi investasi</li>
+          <li>Konten edukatif lainnya</li>
+        </ul>
+        <p class="text-gray-700">
+          Kami berhak untuk mengubah, menghentikan, atau menambah layanan kapan saja tanpa pemberitahuan sebelumnya.
+        </p>
+      </section>
+
+      <section class="mb-8">
+        <h2 class="text-2xl font-bold text-gray-900 mb-4">3. Penggunaan yang Diizinkan</h2>
+        <p class="text-gray-700 mb-4">
+          Anda diperbolehkan untuk:
+        </p>
+        <ul class="list-disc list-inside text-gray-700 space-y-2">
+          <li>Mengakses dan membaca konten untuk keperluan personal dan non-komersial</li>
+          <li>Membagikan artikel dengan menyertakan sumber dan link ke EmitenHub.com</li>
+          <li>Mengutip sebagian kecil konten dengan atribusi yang tepat</li>
+          <li>Menggunakan informasi sebagai referensi untuk riset pribadi</li>
+        </ul>
+      </section>
+
+      <section class="mb-8">
+        <h2 class="text-2xl font-bold text-gray-900 mb-4">4. Penggunaan yang Dilarang</h2>
+        <p class="text-gray-700 mb-4">
+          Anda <strong>tidak diperbolehkan</strong> untuk:
+        </p>
+        <ul class="list-disc list-inside text-gray-700 space-y-2">
+          <li>Menyalin, mereproduksi, atau mendistribusikan konten secara komersial tanpa izin tertulis</li>
+          <li>Menggunakan bot, scraper, atau automated tools untuk mengakses konten</li>
+          <li>Memodifikasi, mengadaptasi, atau membuat karya turunan dari konten tanpa izin</li>
+          <li>Menggunakan situs untuk tujuan ilegal atau melanggar hukum yang berlaku</li>
+          <li>Menyebarkan malware, virus, atau kode berbahaya lainnya</li>
+          <li>Melakukan serangan terhadap infrastruktur situs (DDoS, hacking, dll)</li>
+          <li>Menggunakan informasi untuk tujuan penipuan atau manipulasi pasar</li>
+          <li>Mengganggu atau mencegah pengguna lain mengakses layanan</li>
+        </ul>
+      </section>
+
+      <section class="mb-8">
+        <h2 class="text-2xl font-bold text-gray-900 mb-4">5. Hak Kekayaan Intelektual</h2>
+        <p class="text-gray-700 mb-4">
+          Semua konten di EmitenHub.com, termasuk tetapi tidak terbatas pada:
+        </p>
+        <ul class="list-disc list-inside text-gray-700 space-y-2 mb-4">
+          <li>Teks, artikel, dan tulisan</li>
+          <li>Gambar, grafik, dan infografis</li>
+          <li>Logo, merek dagang, dan desain</li>
+          <li>Kode program dan software</li>
+          <li>Database dan kompilasi data</li>
+        </ul>
+        <p class="text-gray-700 mb-4">
+          adalah milik EmitenHub.com atau pemberi lisensi kami dan dilindungi oleh hak cipta, merek dagang, 
+          dan hukum kekayaan intelektual lainnya.
+        </p>
+        <p class="text-gray-700">
+          Penggunaan konten tanpa izin tertulis dapat mengakibatkan tuntutan hukum sesuai Undang-Undang Hak Cipta 
+          dan peraturan perundang-undangan yang berlaku di Indonesia.
+        </p>
+      </section>
+
+      <section class="mb-8">
+        <h2 class="text-2xl font-bold text-gray-900 mb-4">6. Akurasi Informasi dan Disclaimer</h2>
+        <p class="text-gray-700 mb-4">
+          Meskipun kami berusaha menyajikan informasi yang akurat dan terkini:
+        </p>
+        <ul class="list-disc list-inside text-gray-700 space-y-2 mb-4">
+          <li>Kami tidak menjamin keakuratan, kelengkapan, atau ketepatan waktu informasi</li>
+          <li>Informasi dapat berubah tanpa pemberitahuan</li>
+          <li>Kami tidak bertanggung jawab atas kesalahan atau kelalaian dalam konten</li>
+          <li>Informasi di situs ini <strong>bukan merupakan rekomendasi investasi</strong></li>
+        </ul>
+        <p class="text-gray-700">
+          Untuk disclaimer lengkap, silakan baca halaman <a href="/disclaimer" class="text-blue-600 hover:text-blue-700 underline">Disclaimer</a> kami.
+        </p>
+      </section>
+
+      <section class="mb-8">
+        <h2 class="text-2xl font-bold text-gray-900 mb-4">7. Tanggung Jawab Pengguna</h2>
+        <p class="text-gray-700 mb-4">
+          Sebagai pengguna, Anda bertanggung jawab untuk:
+        </p>
+        <ul class="list-disc list-inside text-gray-700 space-y-2">
+          <li>Memastikan keputusan investasi Anda sendiri berdasarkan riset independen</li>
+          <li>Memahami risiko investasi di pasar modal</li>
+          <li>Tidak mengandalkan informasi dari satu sumber saja</li>
+          <li>Berkonsultasi dengan penasihat keuangan profesional jika diperlukan</li>
+          <li>Mematuhi semua hukum dan peraturan yang berlaku</li>
+        </ul>
+      </section>
+
+      <section class="mb-8">
+        <h2 class="text-2xl font-bold text-gray-900 mb-4">8. Privasi dan Perlindungan Data</h2>
+        <p class="text-gray-700 mb-4">
+          Penggunaan informasi pribadi Anda diatur oleh <a href="/kebijakan-privasi" class="text-blue-600 hover:text-blue-700 underline">Kebijakan Privasi</a> kami. 
+          Dengan menggunakan situs ini, Anda menyetujui pengumpulan dan penggunaan informasi sesuai dengan kebijakan tersebut.
+        </p>
+        <p class="text-gray-700">
+          Kami berkomitmen untuk melindungi privasi Anda dan mematuhi peraturan perlindungan data yang berlaku di Indonesia.
+        </p>
+      </section>
+
+      <section class="mb-8">
+        <h2 class="text-2xl font-bold text-gray-900 mb-4">9. Link Eksternal</h2>
+        <p class="text-gray-700 mb-4">
+          Situs ini mungkin berisi link ke website pihak ketiga. Kami tidak bertanggung jawab atas:
+        </p>
+        <ul class="list-disc list-inside text-gray-700 space-y-2">
+          <li>Konten website pihak ketiga</li>
+          <li>Kebijakan privasi website eksternal</li>
+          <li>Praktik atau keamanan website lain</li>
+          <li>Kerugian yang timbul dari penggunaan website eksternal</li>
+        </ul>
+      </section>
+
+      <section class="mb-8">
+        <h2 class="text-2xl font-bold text-gray-900 mb-4">10. Pembatasan Tanggung Jawab</h2>
+        <p class="text-gray-700 mb-4">
+          <strong>Dalam batas maksimal yang diizinkan oleh hukum, EmitenHub.com tidak bertanggung jawab atas:</strong>
+        </p>
+        <ul class="list-disc list-inside text-gray-700 space-y-2">
+          <li>Kerugian langsung, tidak langsung, insidental, atau konsekuensial</li>
+          <li>Kehilangan keuntungan, data, atau peluang bisnis</li>
+          <li>Keputusan investasi yang diambil berdasarkan informasi di situs</li>
+          <li>Interupsi layanan, kesalahan teknis, atau kehilangan data</li>
+          <li>Virus, malware, atau ancaman keamanan lainnya</li>
+          <li>Tindakan atau kelalaian pihak ketiga</li>
+        </ul>
+      </section>
+
+      <section class="mb-8">
+        <h2 class="text-2xl font-bold text-gray-900 mb-4">11. Ganti Rugi</h2>
+        <p class="text-gray-700">
+          Anda setuju untuk mengganti rugi, membela, dan membebaskan EmitenHub.com, termasuk pemilik, karyawan, 
+          dan afiliasinya dari setiap klaim, tuntutan, kerugian, kewajiban, biaya, atau pengeluaran (termasuk biaya hukum) 
+          yang timbul dari:
+        </p>
+        <ul class="list-disc list-inside text-gray-700 space-y-2 mt-4">
+          <li>Pelanggaran Anda terhadap Syarat dan Ketentuan ini</li>
+          <li>Penggunaan layanan yang melanggar hukum</li>
+          <li>Pelanggaran hak pihak ketiga</li>
+          <li>Konten yang Anda kirimkan atau posting (jika ada fitur kontribusi)</li>
+        </ul>
+      </section>
+
+      <section class="mb-8">
+        <h2 class="text-2xl font-bold text-gray-900 mb-4">12. Perubahan Syarat dan Ketentuan</h2>
+        <p class="text-gray-700 mb-4">
+          EmitenHub.com berhak untuk mengubah, memodifikasi, menambah, atau menghapus bagian dari Syarat dan Ketentuan ini 
+          kapan saja tanpa pemberitahuan sebelumnya. Perubahan akan berlaku efektif sejak dipublikasikan di halaman ini.
+        </p>
+        <p class="text-gray-700">
+          Tanggung jawab Anda untuk memeriksa halaman ini secara berkala. Dengan terus menggunakan situs setelah perubahan 
+          dipublikasikan, Anda dianggap menerima perubahan tersebut.
+        </p>
+      </section>
+
+      <section class="mb-8">
+        <h2 class="text-2xl font-bold text-gray-900 mb-4">13. Pemutusan Akses</h2>
+        <p class="text-gray-700 mb-4">
+          Kami berhak untuk:
+        </p>
+        <ul class="list-disc list-inside text-gray-700 space-y-2">
+          <li>Memblokir, membatasi, atau menghentikan akses Anda ke situs tanpa pemberitahuan</li>
+          <li>Menonaktifkan akun (jika ada) yang melanggar ketentuan</li>
+          <li>Mengambil tindakan hukum jika diperlukan</li>
+        </ul>
+      </section>
+
+      <section class="mb-8">
+        <h2 class="text-2xl font-bold text-gray-900 mb-4">14. Hukum yang Berlaku dan Penyelesaian Sengketa</h2>
+        <p class="text-gray-700 mb-4">
+          Syarat dan Ketentuan ini diatur dan ditafsirkan sesuai dengan hukum Republik Indonesia. 
+        </p>
+        <p class="text-gray-700 mb-4">
+          Setiap sengketa, kontroversi, atau klaim yang timbul dari atau berkaitan dengan Syarat dan Ketentuan ini 
+          akan diselesaikan melalui:
+        </p>
+        <ol class="list-decimal list-inside text-gray-700 space-y-2">
+          <li>Musyawarah dan negosiasi secara damai</li>
+          <li>Jika tidak tercapai kesepakatan, akan diselesaikan melalui pengadilan yang berwenang di Indonesia</li>
+        </ol>
+      </section>
+
+      <section class="mb-8">
+        <h2 class="text-2xl font-bold text-gray-900 mb-4">15. Ketentuan Umum</h2>
+        <p class="text-gray-700 mb-4">
+          <strong>Pemisahan Klausul:</strong> Jika ada bagian dari Syarat dan Ketentuan ini yang dianggap tidak sah 
+          atau tidak dapat dilaksanakan, bagian tersebut akan dipisahkan dan tidak mempengaruhi keabsahan ketentuan lainnya.
+        </p>
+        <p class="text-gray-700 mb-4">
+          <strong>Keseluruhan Perjanjian:</strong> Syarat dan Ketentuan ini, bersama dengan Disclaimer dan Kebijakan Privasi, 
+          merupakan keseluruhan perjanjian antara Anda dan EmitenHub.com.
+        </p>
+        <p class="text-gray-700">
+          <strong>Tidak Ada Pengabaian:</strong> Kegagalan kami untuk menegakkan ketentuan tertentu tidak berarti 
+          pengabaian hak kami untuk menegakkan ketentuan tersebut di masa depan.
+        </p>
+      </section>
+
+      <section class="mb-8">
+        <h2 class="text-2xl font-bold text-gray-900 mb-4">16. Kontak</h2>
+        <p class="text-gray-700 mb-4">
+          Jika Anda memiliki pertanyaan tentang Syarat dan Ketentuan ini, silakan hubungi kami:
+        </p>
+        <ul class="list-none text-gray-700 space-y-2">
+          <li>📧 Email: <a href="mailto:info@emitenhub.com" class="text-blue-600 hover:text-blue-700 underline">info@emitenhub.com</a></li>
+          <li>📄 Halaman: <a href="/tentang-kami" class="text-blue-600 hover:text-blue-700 underline">Tentang Kami</a></li>
+        </ul>
+      </section>
+
+      <div class="bg-gray-100 border border-gray-300 rounded-lg p-6 mt-8">
+        <h3 class="text-lg font-semibold text-gray-900 mb-3">Halaman Terkait</h3>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <a href="/disclaimer" class="block p-3 bg-white rounded-lg border border-gray-200 hover:border-blue-400 hover:shadow-sm transition-all">
+            <h4 class="font-medium text-gray-900 mb-1">Disclaimer</h4>
+            <p class="text-sm text-gray-600">Peringatan penting terkait investasi</p>
+          </a>
+          <a href="/kebijakan-privasi" class="block p-3 bg-white rounded-lg border border-gray-200 hover:border-blue-400 hover:shadow-sm transition-all">
+            <h4 class="font-medium text-gray-900 mb-1">Kebijakan Privasi</h4>
+            <p class="text-sm text-gray-600">Perlindungan data pribadi Anda</p>
+          </a>
+          <a href="/faq" class="block p-3 bg-white rounded-lg border border-gray-200 hover:border-blue-400 hover:shadow-sm transition-all">
+            <h4 class="font-medium text-gray-900 mb-1">FAQ</h4>
+            <p class="text-sm text-gray-600">Pertanyaan yang sering diajukan</p>
+          </a>
+        </div>
+      </div>
+
+      <p class="text-sm text-gray-500 mt-8">
+        <strong>Terakhir diperbarui:</strong> {new Date().toLocaleDateString('id-ID', { 
+          year: 'numeric', 
+          month: 'long', 
+          day: 'numeric' 
+        })}
+      </p>
+    </div>
+  </div>
+</Layout>
+
