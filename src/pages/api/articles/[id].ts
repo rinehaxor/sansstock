@@ -137,6 +137,7 @@ export const PUT: APIRoute = async (context) => {
 			content,
 			thumbnail_url,
 			thumbnail_alt,
+			thumbnail_description,
 			category_id,
 			source_id,
 			status,
@@ -190,6 +191,7 @@ export const PUT: APIRoute = async (context) => {
 			updateData.thumbnail_url = thumbnail_url;
 		}
 		if (thumbnail_alt !== undefined) updateData.thumbnail_alt = thumbnail_alt || null;
+		// Note: thumbnail_description is saved to media_metadata table, not articles table
 		if (category_id) updateData.category_id = category_id;
 		if (source_id !== undefined) updateData.source_id = source_id;
 		if (status) {
@@ -236,12 +238,16 @@ export const PUT: APIRoute = async (context) => {
 			}
 		}
 
-		// Update media_metadata with thumbnail_alt if thumbnail_url and thumbnail_alt are provided
-		if (thumbnail_url && thumbnail_alt) {
+		// Update media_metadata with thumbnail_alt and thumbnail_description if provided
+		if (thumbnail_url && (thumbnail_alt !== undefined || thumbnail_description !== undefined)) {
 			try {
+				const updateMetadata: any = {};
+				if (thumbnail_alt !== undefined) updateMetadata.alt_text = thumbnail_alt;
+				if (thumbnail_description !== undefined) updateMetadata.description = thumbnail_description;
+				
 				await authenticatedClient
 					.from('media_metadata')
-					.update({ alt_text: thumbnail_alt })
+					.update(updateMetadata)
 					.eq('file_url', thumbnail_url);
 			} catch (metadataError) {
 				// Non-critical error, just log it

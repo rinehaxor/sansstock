@@ -595,11 +595,15 @@ export default function MediaLibrary() {
                                  onClick={() => {
                                     // Copy URL to clipboard and dispatch event for editor
                                     copyUrlToClipboard(selectedMedia.url);
-                                    // Dispatch event so editor can listen and insert image
+                                    // Dispatch event so editor can listen and insert image (with metadata)
                                     if (typeof window !== 'undefined') {
                                        window.dispatchEvent(
                                           new CustomEvent('mediaLibrarySelect', {
-                                             detail: { url: selectedMedia.url },
+                                             detail: { 
+                                                url: selectedMedia.url,
+                                                alt_text: selectedMedia.alt_text || '',
+                                                description: selectedMedia.description || '',
+                                             },
                                           })
                                        );
                                     }

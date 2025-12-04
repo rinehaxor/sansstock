@@ -114,6 +114,13 @@ export const articleSchema = z.object({
       .nullable()
       .optional(),
 
+   thumbnail_description: z
+      .string()
+      .max(500, 'Deskripsi gambar maksimal 500 karakter')
+      .transform((str) => (str.trim() || null))
+      .nullable()
+      .optional(),
+
    category_id: z.number().int().positive('Category harus dipilih'),
 
    source_id: z.number().int().positive().nullable().optional(),

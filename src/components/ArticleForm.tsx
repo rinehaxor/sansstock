@@ -260,15 +260,30 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
       }
    };
 
-   // Listen to MediaLibrary selection to set thumbnail
+   // Listen to MediaLibrary selection to set thumbnail (with metadata auto-populate)
    useEffect(() => {
       const handler = (e: Event) => {
-         const custom = e as CustomEvent<{ url: string }>;
-         const url = custom.detail?.url;
+         const custom = e as CustomEvent<{ url: string; alt_text?: string; description?: string }>;
+         const { url, alt_text, description } = custom.detail || {};
          if (!url) return;
+         
+         // Set thumbnail URL & preview
          setThumbnailUrl(url);
          setThumbnailPreview(url);
+         
+         // Auto-populate alt text & description from media library metadata
+         // User can edit these to override for this specific article
+         if (alt_text) setThumbnailAlt(alt_text);
+         if (description) setThumbnailDescription(description);
+         
          setShowMediaLibrary(false);
+         
+         // Show toast to inform user they can edit metadata
+         if (alt_text || description) {
+            toast.success('Gambar dipilih! Alt text & deskripsi sudah diisi otomatis. Anda bisa mengeditnya jika diperlukan.', {
+               duration: 4000,
+            });
+         }
       };
       if (typeof window !== 'undefined') {
          window.addEventListener('mediaLibrarySelect', handler as EventListener);
@@ -360,7 +375,8 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
          meta_keywords: data.meta_keywords || null,
          content: contentString,
          thumbnail_url: finalThumbnailUrl,
-         thumbnail_alt: data.thumbnail_alt?.trim() || null,
+         thumbnail_alt: data.thumbnail_alt?.trim() || thumbnailAlt?.trim() || null,
+         thumbnail_description: thumbnailDescription?.trim() || null,
          category_id: data.category_id,
          source_id: finalSourceId || null,
          status: data.status,
@@ -724,6 +740,7 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
                         <Card className="border border-gray-200">
                            <CardHeader className="pb-3">
                               <CardTitle className="text-base font-semibold">Featured Image</CardTitle>
+                              <p className="text-xs text-muted-foreground mt-1">Gambar utama artikel yang akan ditampilkan di preview dan detail artikel</p>
                            </CardHeader>
                            <CardContent className="space-y-3">
                               <Input type="file" id="thumbnail_file" accept="image/jpeg,image/jpg,image/png,image/webp,image/gif" onChange={handleThumbnailChange} className="cursor-pointer text-sm" />
@@ -745,32 +762,36 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
                               {/* Alt Text & Deskripsi Gambar */}
                               {(thumbnailPreview || thumbnailUrl) && (
                                  <>
+                                    <div className="border-t pt-3 mt-2">
+                                       <p className="text-xs font-medium text-gray-700 mb-3">📝 Metadata Gambar (Penting untuk SEO & UX)</p>
+                                    </div>
                                     <div className="space-y-2">
-                                       <Label htmlFor="thumbnail_alt" className="text-sm">
-                                          Alt Text <span className="text-muted-foreground text-xs font-normal">(SEO)</span>
+                                       <Label htmlFor="thumbnail_alt" className="text-sm font-medium">
+                                          Alt Text <span className="text-red-500">*</span> <span className="text-muted-foreground text-xs font-normal">(SEO)</span>
                                        </Label>
                                        <Input
                                           id="thumbnail_alt"
                                           type="text"
                                           value={thumbnailAlt}
                                           onChange={(e) => setThumbnailAlt(e.target.value)}
-                                          placeholder="Deskripsi singkat untuk SEO (mis. 'Pekerja tambang di area proyek')"
+                                          placeholder="Deskripsi singkat untuk SEO (mis. 'Grafik IHSG hari ini')"
                                           className="text-sm"
                                        />
+                                       <p className="text-xs text-muted-foreground">Wajib diisi untuk SEO dan aksesibilitas</p>
                                     </div>
                                     <div className="space-y-2">
-                                       <Label htmlFor="thumbnail_description" className="text-sm">
-                                          Deskripsi Gambar <span className="text-muted-foreground text-xs font-normal">(Metadata)</span>
+                                       <Label htmlFor="thumbnail_description" className="text-sm font-medium">
+                                          Deskripsi Gambar <span className="text-muted-foreground text-xs font-normal">(Ditampilkan di bawah gambar)</span>
                                        </Label>
                                        <Textarea
                                           id="thumbnail_description"
                                           value={thumbnailDescription}
                                           onChange={(e) => setThumbnailDescription(e.target.value)}
-                                          rows={3}
-                                          placeholder="Deskripsi lengkap gambar (tersimpan di Media Library)"
+                                          rows={2}
+                                          placeholder="Deskripsi yang akan ditampilkan di bawah gambar artikel (opsional)"
                                           className="text-sm"
                                        />
-                                       <p className="text-xs text-muted-foreground">Deskripsi ini disimpan di metadata gambar dan bisa membantu SEO serta tim lain memahami konteks gambar.</p>
+                                       <p className="text-xs text-muted-foreground">💡 Tip: Deskripsi akan muncul di bawah gambar di artikel. Kalau kosong, Alt Text akan ditampilkan.</p>
                                     </div>
                                  </>
                               )}

@@ -225,6 +225,7 @@ export const POST: APIRoute = async (context) => {
          content,
          thumbnail_url,
          thumbnail_alt,
+         thumbnail_description,
          category_id,
          source_id,
          status = 'draft',
@@ -290,12 +291,16 @@ export const POST: APIRoute = async (context) => {
          await authenticatedClient.from('article_tags').insert(articleTags);
       }
 
-      // Update media_metadata with thumbnail_alt if thumbnail_url and thumbnail_alt are provided
-      if (thumbnail_url && thumbnail_alt) {
+      // Update media_metadata with thumbnail_alt and thumbnail_description if provided
+      if (thumbnail_url && (thumbnail_alt || thumbnail_description)) {
          try {
+            const updateData: any = {};
+            if (thumbnail_alt) updateData.alt_text = thumbnail_alt;
+            if (thumbnail_description) updateData.description = thumbnail_description;
+            
             await authenticatedClient
                .from('media_metadata')
-               .update({ alt_text: thumbnail_alt })
+               .update(updateData)
                .eq('file_url', thumbnail_url);
          } catch (metadataError) {
             // Non-critical error, just log it

@@ -5,11 +5,14 @@ import Placeholder from '@tiptap/extension-placeholder';
 import Image from '@tiptap/extension-image';
 import Link from '@tiptap/extension-link';
 import { Dropcursor } from '@tiptap/extension-dropcursor';
+import { Node as TiptapNode } from '@tiptap/core';
+import type { Editor } from '@tiptap/react';
 import MenuBar from './MenuBar';
 import MediaLibrary from './MediaLibrary';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog';
 import { Input } from './ui/Input';
 import { Button } from './ui/Button';
+import { Textarea } from './ui/textarea';
 
 interface ArticleEditorProps {
    content: string;
@@ -18,9 +21,64 @@ interface ArticleEditorProps {
    className?: string;
 }
 
+// Custom Iframe Extension for TipTap
+const Iframe = TiptapNode.create({
+   name: 'iframe',
+   group: 'block',
+   atom: true,
+
+   addAttributes() {
+      return {
+         src: {
+            default: null,
+         },
+         width: {
+            default: '100%',
+         },
+         height: {
+            default: '500',
+         },
+         frameborder: {
+            default: '0',
+         },
+         allowfullscreen: {
+            default: true,
+         },
+         title: {
+            default: 'Embedded content',
+         },
+      };
+   },
+
+   parseHTML() {
+      return [
+         {
+            tag: 'iframe',
+         },
+      ];
+   },
+
+   renderHTML({ HTMLAttributes }) {
+      return ['iframe', HTMLAttributes];
+   },
+
+   addCommands() {
+      return {
+         setIframe:
+            (options: { src: string; width?: string; height?: string; title?: string }) =>
+            ({ commands }: any) => {
+               return commands.insertContent({
+                  type: this.name,
+                  attrs: options,
+               });
+            },
+      } as any;
+   },
+});
+
 export default function ArticleEditor({ content = '', onChange, placeholder = 'Mulai menulis artikel Anda di sini...', className = '' }: ArticleEditorProps) {
    // Ensure content is always a string
-   const normalizedContent = typeof content === 'string' ? content : (content ? String(content) : '');
+   const normalizedContent = typeof content === 'string' ? content : content ? String(content) : '';
    const [showImageDialog, setShowImageDialog] = useState(false);
    const [showMediaLibrary, setShowMediaLibrary] = useState(false);
    const [isEditingImage, setIsEditingImage] = useState(false);
@@ -33,6 +91,12 @@ export default function ArticleEditor({ content = '', onChange, placeholder = 'M
    const [showLinkDialog, setShowLinkDialog] = useState(false);
    const [linkUrl, setLinkUrl] = useState('');
    const [linkText, setLinkText] = useState('');
+   const [showIframeDialog, setShowIframeDialog] = useState(false);
+   const [iframeCode, setIframeCode] = useState('');
+   const [iframeUrl, setIframeUrl] = useState('');
+   const [iframeWidth, setIframeWidth] = useState('100%');
+   const [iframeHeight, setIframeHeight] = useState('500');
+   const [iframeTitle, setIframeTitle] = useState('Embedded content');
 
    const editor = useEditor({
       immediatelyRender: false, // Required for SSR compatibility (Astro)
@@ -53,6 +117,7 @@ export default function ArticleEditor({ content = '', onChange, placeholder = 'M
          Placeholder.configure({
             placeholder,
          }),
+         Iframe, // Add Iframe extension
          Image.configure({
             inline: false, // Images as block elements (not inline)
             allowBase64: true,
@@ -127,7 +192,7 @@ export default function ArticleEditor({ content = '', onChange, placeholder = 'M
          if (normalizedContent) {
             try {
                // Use setContent to parse HTML
-               editor.commands.setContent(normalizedContent, false);
+               editor.commands.setContent(normalizedContent, { emitUpdate: false });
             } catch (error) {
                // Silently handle error
             }
@@ -227,31 +292,31 @@ export default function ArticleEditor({ content = '', onChange, placeholder = 'M
    // Update editor content when prop changes
    useEffect(() => {
       if (!editor) return;
-      
+
       // Wait a bit to ensure editor is fully initialized
       const timer = setTimeout(() => {
          try {
             const currentContent = editor.getHTML();
-            
+
             // Only update if content is actually different
             if (normalizedContent === currentContent) {
                return;
             }
-            
+
             // If both are empty, skip
             if (!normalizedContent && !currentContent) return;
-            
+
             // Set content - TipTap will parse HTML automatically
             if (normalizedContent) {
-               editor.commands.setContent(normalizedContent, false);
+               editor.commands.setContent(normalizedContent, { emitUpdate: false });
             } else {
-               editor.commands.clearContent(false);
+               editor.commands.clearContent(true);
             }
          } catch (error) {
             // Silently handle error
          }
       }, 300); // Wait for editor to be ready
-      
+
       return () => clearTimeout(timer);
    }, [normalizedContent, editor]);
 
@@ -294,7 +359,7 @@ export default function ArticleEditor({ content = '', onChange, placeholder = 'M
 
             // Insert after image (remove any whitespace)
             const nextSibling = imgElement.nextSibling;
-            if (nextSibling && nextSibling.nodeType === Node.TEXT_NODE && nextSibling.textContent?.trim() === '') {
+            if (nextSibling && nextSibling.nodeType === 3 && nextSibling.textContent?.trim() === '') {
                imgElement.parentNode?.removeChild(nextSibling);
             }
             imgElement.parentNode?.insertBefore(descElement, imgElement.nextSibling);
@@ -365,6 +430,15 @@ export default function ArticleEditor({ content = '', onChange, placeholder = 'M
                         setLinkUrl(attrs.href || '');
                      }
                      setShowLinkDialog(true);
+                  }}
+                  onEmbedClick={() => {
+                     // Reset iframe dialog state
+                     setIframeCode('');
+                     setIframeUrl('');
+                     setIframeWidth('100%');
+                     setIframeHeight('500');
+                     setIframeTitle('Embedded content');
+                     setShowIframeDialog(true);
                   }}
                />
             )}
@@ -737,6 +811,19 @@ export default function ArticleEditor({ content = '', onChange, placeholder = 'M
          .tiptap-editor .ProseMirror a:hover {
             color: #1d4ed8;
          }
+         
+         /* Iframe Styles */
+         .tiptap-editor .ProseMirror iframe {
+            display: block;
+            margin: 1rem 0;
+            border-radius: 0.5rem;
+            max-width: 100%;
+         }
+         
+         .tiptap-editor .ProseMirror iframe:focus {
+            outline: 2px solid #3b82f6;
+            outline-offset: 2px;
+         }
       `}</style>
 
          {/* Image Insert Dialog */}
@@ -1043,6 +1130,171 @@ export default function ArticleEditor({ content = '', onChange, placeholder = 'M
                      }}
                   >
                      {editor.isActive('link') ? 'Update' : 'Insert'}
+                  </Button>
+               </DialogFooter>
+            </DialogContent>
+         </Dialog>
+
+         {/* Iframe/Embed Insert Dialog */}
+         <Dialog open={showIframeDialog} onOpenChange={setShowIframeDialog}>
+            <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+               <DialogHeader>
+                  <DialogTitle>Insert Embed (iframe)</DialogTitle>
+                  <DialogDescription>Paste embed code from TradingView, YouTube, or other platforms</DialogDescription>
+               </DialogHeader>
+               <div className="space-y-4 py-4">
+                  {/* Paste Embed Code */}
+                  <div>
+                     <label className="block text-sm font-medium text-gray-700 mb-2">Paste Embed Code (iframe or script)</label>
+                     <Textarea
+                        value={iframeCode}
+                        onChange={(e) => {
+                           const code = e.target.value;
+                           setIframeCode(code);
+
+                           // Try to extract iframe attributes from pasted code
+                           const srcMatch = code.match(/src=["']([^"']+)["']/);
+                           const widthMatch = code.match(/width=["']?([^"'\s>]+)["']?/);
+                           const heightMatch = code.match(/height=["']?([^"'\s>]+)["']?/);
+                           const titleMatch = code.match(/title=["']([^"']+)["']/);
+
+                           // Check if it's a TradingView widget with script tag
+                           const isTradingViewWidget = code.includes('tradingview') && code.includes('<script');
+
+                           if (isTradingViewWidget) {
+                              // Extract symbol from TradingView widget code
+                              const symbolMatch = code.match(/"symbol"\s*:\s*"([^"]+)"/);
+                              const intervalMatch = code.match(/"interval"\s*:\s*"([^"]+)"/);
+                              const widgetTypeMatch = code.match(/s3\.tradingview\.com\/(external-embedding\/)?embed-widget-([^\/\."]+)/);
+
+                              if (symbolMatch) {
+                                 const symbol = symbolMatch[1];
+                                 const interval = intervalMatch ? intervalMatch[1] : 'D';
+                                 const widgetType = widgetTypeMatch && widgetTypeMatch[2] ? widgetTypeMatch[2] : 'advanced-chart';
+
+                                 // Convert to iframe URL
+                                 let iframeUrl = '';
+
+                                 if (widgetType === 'advanced-chart' || widgetType === 'chart') {
+                                    // Use symbol overview widget (simpler and more reliable)
+                                    iframeUrl = `https://s.tradingview.com/widgetembed/?frameElementId=tradingview_${Date.now()}&symbol=${encodeURIComponent(
+                                       symbol
+                                    )}&interval=${interval}&hidesidetoolbar=0&symboledit=1&saveimage=1&toolbarbg=f1f3f6&theme=light&style=1&timezone=Asia%2FJakarta&withdateranges=1&locale=id`;
+                                 } else if (widgetType === 'symbol-overview') {
+                                    iframeUrl = `https://s.tradingview.com/widgetembed/?frameElementId=tradingview_${Date.now()}&symbol=${encodeURIComponent(
+                                       symbol
+                                    )}&interval=${interval}&hidesidetoolbar=0&symboledit=1&saveimage=1&toolbarbg=f1f3f6&theme=light&style=1&timezone=Asia%2FJakarta`;
+                                 } else {
+                                    // Fallback: use mini-symbol-overview
+                                    iframeUrl = `https://s.tradingview.com/embed-widget/mini-symbol-overview/?symbol=${encodeURIComponent(
+                                       symbol
+                                    )}&interval=${interval}&width=100%25&height=400&locale=id&dateRange=12M&colorTheme=light&isTransparent=false&autosize=false`;
+                                 }
+
+                                 setIframeUrl(iframeUrl);
+                                 setIframeWidth('100%');
+                                 setIframeHeight('500');
+                                 setIframeTitle(`TradingView Chart - ${symbol}`);
+                                 return;
+                              }
+                           }
+
+                           // Standard iframe extraction
+                           if (srcMatch) setIframeUrl(srcMatch[1]);
+                           if (widthMatch) setIframeWidth(widthMatch[1]);
+                           if (heightMatch) setIframeHeight(heightMatch[1]);
+                           if (titleMatch) setIframeTitle(titleMatch[1]);
+                        }}
+                        rows={3}
+                        placeholder='<iframe src="https://..." width="100%" height="500"></iframe>'
+                        className="font-mono text-sm"
+                     />
+                     <p className="text-xs text-gray-500 mt-1">Paste kode embed dari TradingView (termasuk yang pakai script tag) atau platform lain</p>
+                  </div>
+
+                  <div className="border-t pt-4">
+                     <p className="text-sm font-medium text-gray-700 mb-3">Atau isi manual:</p>
+
+                     {/* Manual URL Input */}
+                     <div className="space-y-3">
+                        <div>
+                           <label className="block text-sm font-medium text-gray-700 mb-2">Iframe URL</label>
+                           <Input type="url" value={iframeUrl} onChange={(e) => setIframeUrl(e.target.value)} placeholder="https://www.tradingview.com/..." />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                           <div>
+                              <label className="block text-sm font-medium text-gray-700 mb-2">Width</label>
+                              <Input type="text" value={iframeWidth} onChange={(e) => setIframeWidth(e.target.value)} placeholder="100%" />
+                           </div>
+                           <div>
+                              <label className="block text-sm font-medium text-gray-700 mb-2">Height (px)</label>
+                              <Input type="text" value={iframeHeight} onChange={(e) => setIframeHeight(e.target.value)} placeholder="500" />
+                           </div>
+                        </div>
+
+                        <div>
+                           <label className="block text-sm font-medium text-gray-700 mb-2">Title (for accessibility)</label>
+                           <Input type="text" value={iframeTitle} onChange={(e) => setIframeTitle(e.target.value)} placeholder="TradingView Chart" />
+                        </div>
+                     </div>
+                  </div>
+
+                  {/* Preview */}
+                  {iframeUrl && (
+                     <div className="border-t pt-4">
+                        <p className="text-sm font-medium text-gray-700 mb-2">Preview:</p>
+                        <div className="border rounded-lg p-2 bg-gray-50 max-h-[300px] overflow-hidden">
+                           <iframe src={iframeUrl} width="100%" height="280" title={iframeTitle} frameBorder="0" allowFullScreen className="w-full" />
+                        </div>
+                        <p className="text-xs text-gray-500 mt-1">Preview mungkin tidak sempurna, chart akan tampil penuh di artikel</p>
+                     </div>
+                  )}
+               </div>
+               <DialogFooter>
+                  <Button
+                     type="button"
+                     variant="outline"
+                     onClick={() => {
+                        setShowIframeDialog(false);
+                        setIframeCode('');
+                        setIframeUrl('');
+                        setIframeWidth('100%');
+                        setIframeHeight('500');
+                        setIframeTitle('Embedded content');
+                     }}
+                  >
+                     Cancel
+                  </Button>
+                  <Button
+                     type="button"
+                     onClick={() => {
+                        if (iframeUrl.trim()) {
+                           // Insert iframe using insertContent
+                           (editor as any)
+                              .chain()
+                              .focus()
+                              .insertContent({
+                                 type: 'iframe',
+                                 attrs: {
+                                    src: iframeUrl,
+                                    width: iframeWidth,
+                                    height: iframeHeight,
+                                    title: iframeTitle,
+                                 },
+                              })
+                              .run();
+                           setShowIframeDialog(false);
+                           setIframeCode('');
+                           setIframeUrl('');
+                           setIframeWidth('100%');
+                           setIframeHeight('500');
+                           setIframeTitle('Embedded content');
+                        }
+                     }}
+                     disabled={!iframeUrl.trim()}
+                  >
+                     Insert Embed
                   </Button>
                </DialogFooter>
             </DialogContent>
