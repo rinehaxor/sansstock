@@ -325,23 +325,23 @@ if (article.thumbnail_url) {
   }
   
   // Get metadata from media_metadata table (for both alt_text and description)
-  try {
-    const { data: mediaMetadata } = await supabase
-      .from('media_metadata')
+    try {
+      const { data: mediaMetadata } = await supabase
+        .from('media_metadata')
       .select('alt_text, description')
-      .eq('file_url', article.thumbnail_url)
-      .single();
-    
+        .eq('file_url', article.thumbnail_url)
+        .single();
+      
     // Use alt_text from media_metadata if not set in articles table
     if (!thumbnailAltText && mediaMetadata?.alt_text) {
-      thumbnailAltText = mediaMetadata.alt_text;
-    }
+        thumbnailAltText = mediaMetadata.alt_text;
+      }
     
     // Get description from media_metadata
     if (mediaMetadata?.description) {
       thumbnailDescription = mediaMetadata.description;
     }
-  } catch (e) {
+    } catch (e) {
     // If no metadata found, will fallback to article.title in the Image component
   }
 }
@@ -533,8 +533,8 @@ const tags = allKeywords.join(', ') || '';
               <li class="flex items-center shrink-0">
                 <a href="/artikel" class="text-gray-600 hover:text-gray-900 transition-colors whitespace-nowrap">Artikel</a>
               </li>
-              {article.categories && (
-                <>
+            {article.categories && (
+              <>
                   <li class="flex items-center shrink-0 text-gray-400" aria-hidden="true">
                     <span class="mx-1">/</span>
                   </li>
@@ -543,8 +543,8 @@ const tags = allKeywords.join(', ') || '';
                       {article.categories.name}
                     </a>
                   </li>
-                </>
-              )}
+              </>
+            )}
               <li class="flex items-center shrink-0 text-gray-400" aria-hidden="true">
                 <span class="mx-1">/</span>
               </li>
@@ -613,16 +613,16 @@ const tags = allKeywords.join(', ') || '';
             {article.thumbnail_url && (
               <div class="mb-8">
                 <div class="rounded-xl overflow-hidden bg-gray-100">
-                  <img 
-                    src={article.thumbnail_url} 
-                    alt={thumbnailAltText || article.title}
-                    class="w-full h-auto object-cover"
-                    loading="eager"
-                    decoding="async"
-                    fetchpriority="high"
-                    style="aspect-ratio: 1200 / 675; display: block;"
-                    onerror="this.style.display='none'; this.parentElement.innerHTML='<div class=\\'w-full aspect-[1200/675] flex items-center justify-center bg-gray-200 text-gray-500\\'><p>Gambar tidak dapat dimuat</p></div>';"
-                  />
+                <img 
+                  src={article.thumbnail_url} 
+                  alt={thumbnailAltText || article.title}
+                  class="w-full h-auto object-cover"
+                  loading="eager"
+                  decoding="async"
+                  fetchpriority="high"
+                  style="aspect-ratio: 1200 / 675; display: block;"
+                  onerror="this.style.display='none'; this.parentElement.innerHTML='<div class=\\'w-full aspect-[1200/675] flex items-center justify-center bg-gray-200 text-gray-500\\'><p>Gambar tidak dapat dimuat</p></div>';"
+                />
                 </div>
                 {thumbnailDescription && (
                   <p class="mt-3 text-sm text-gray-600 italic text-center leading-relaxed">

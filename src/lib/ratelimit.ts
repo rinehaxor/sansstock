@@ -51,6 +51,11 @@ const rateLimitConfigs: Record<string, RateLimitConfig> = {
       windowMs: 60 * 1000, // 1 minute
       maxRequests: 10, // 10 view requests per minute per IP (prevents rapid spam)
    },
+   // AI Chat endpoint - strict limit to prevent AI budget abuse
+   aiChat: {
+      windowMs: 60 * 1000, // 1 minute
+      maxRequests: 10, // 10 AI chat requests per minute per IP
+   },
 };
 
 /**
@@ -201,5 +206,13 @@ export function publicRateLimit(context: APIContext): Response | null {
  */
 export function viewRateLimit(context: APIContext): Response | null {
    return rateLimitMiddleware(context, 'view');
+}
+
+/**
+ * Rate limit for AI chat endpoints (prevents AI budget abuse)
+ * Limit: 10 requests per minute per IP
+ */
+export function aiChatRateLimit(context: APIContext): Response | null {
+   return rateLimitMiddleware(context, 'aiChat');
 }
 

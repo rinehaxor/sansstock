@@ -53,6 +53,9 @@ const {
 		<!-- TradingView Widget - Preconnect untuk performa -->
 		<link rel="preconnect" href="https://s3.tradingview.com" crossorigin>
 		<link rel="dns-prefetch" href="https://s3.tradingview.com" />
+		<!-- Cloudflare Turnstile - Preconnect untuk anti-spam -->
+		<link rel="preconnect" href="https://challenges.cloudflare.com" crossorigin>
+		<link rel="dns-prefetch" href="https://challenges.cloudflare.com" />
 		<!-- Jangan preconnect ke pintu.co.id - akan di-load lazy -->
 		
 		<!-- Preload critical font files untuk LCP improvement -->
@@ -220,6 +223,10 @@ const {
 		<link rel="sitemap" type="application/xml" href="/sitemap-index.xml" />
 		
 		<link rel="manifest" href="/site.webmanifest" />
+		
+		<!-- Cloudflare Turnstile Script -->
+		<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+		
 		<slot name="head" />
 	</head>
 	<body class="bg-gray-50 text-gray-900 antialiased">
