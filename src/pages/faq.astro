@@ -59,6 +59,78 @@ const pageImage = `${siteUrl}/logo.png`;
         }
       ]
     })} />
+    
+    {/* Structured Data (JSON-LD) - FAQPage - For Google Rich Snippets */}
+    <script type="application/ld+json" set:html={JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Apa itu investasi saham?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Investasi saham adalah kegiatan membeli sebagian kepemilikan (saham) dari suatu perusahaan yang terdaftar di bursa efek. Dengan membeli saham, Anda menjadi pemegang saham dan berhak atas dividen serta potensi capital gain jika harga saham naik."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Bagaimana cara mulai investasi saham di Indonesia?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Untuk mulai investasi saham di Indonesia, Anda perlu membuka rekening efek di perusahaan sekuritas yang terdaftar di OJK. Setelah itu, deposit dana ke rekening efek, lalu Anda bisa mulai membeli saham melalui aplikasi trading atau platform online yang disediakan sekuritas."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Apa perbedaan antara saham dan reksa dana?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Saham adalah kepemilikan langsung di perusahaan tertentu, sedangkan reksa dana adalah wadah yang mengumpulkan dana dari investor untuk dikelola oleh manajer investasi ke berbagai instrumen seperti saham, obligasi, atau pasar uang. Reksa dana lebih cocok untuk investor pemula karena dikelola profesional."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Apa itu IHSG (Indeks Harga Saham Gabungan)?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "IHSG adalah indeks yang mengukur performa keseluruhan pasar saham Indonesia. IHSG dihitung berdasarkan harga saham-saham yang terdaftar di Bursa Efek Indonesia (BEI). Kenaikan IHSG menunjukkan kondisi pasar saham yang positif secara umum."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Bagaimana cara membaca laporan keuangan perusahaan?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Laporan keuangan terdiri dari Neraca (posisi keuangan), Laporan Laba Rugi (kinerja operasional), dan Laporan Arus Kas. Fokus pada rasio-rasio penting seperti ROE (Return on Equity), Debt to Equity Ratio, dan pertumbuhan pendapatan untuk menilai kesehatan finansial perusahaan."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Apa risiko investasi saham?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Risiko utama investasi saham adalah capital loss (kerugian modal) jika harga saham turun, risiko likuiditas (sulit menjual saham), dan risiko perusahaan (kebangkrutan atau penurunan kinerja). Diversifikasi portofolio dan investasi jangka panjang dapat membantu mengurangi risiko."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Kapan waktu terbaik untuk membeli saham?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Tidak ada waktu 'terbaik' yang pasti. Prinsip investasi value adalah membeli saat harga di bawah nilai intrinsik. Namun, untuk investor jangka panjang, strategi dollar-cost averaging (investasi rutin) lebih efektif daripada timing the market."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Apa itu dividen?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Dividen adalah pembagian keuntungan perusahaan kepada pemegang saham. Dividen biasanya dibayarkan secara berkala (tahunan atau triwulanan) dari laba bersih perusahaan. Tidak semua perusahaan membagikan dividen, beberapa memilih untuk menginvestasikan kembali laba untuk pertumbuhan."
+          }
+        }
+      ]
+    })} />
   </Fragment>
 
   <main class="min-h-screen bg-gray-50">

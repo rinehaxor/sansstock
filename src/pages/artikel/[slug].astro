@@ -366,6 +366,7 @@ const tags = allKeywords.join(', ') || '';
   title={`${metaTitle} - EmitenHub`}
   description={metaDescription}
   keywords={tags}
+  image={articleImage}
 >
   <Fragment slot="head">
     {/* Robots Meta */}
@@ -376,7 +377,6 @@ const tags = allKeywords.join(', ') || '';
     <meta property="og:type" content="article" />
     <meta property="og:title" content={metaTitle} />
     <meta property="og:description" content={metaDescription} />
-    <meta property="og:image" content={articleImage} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="675" />
     {thumbnailAltText && <meta property="og:image:alt" content={thumbnailAltText} />}
@@ -397,7 +397,6 @@ const tags = allKeywords.join(', ') || '';
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={metaTitle} />
     <meta name="twitter:description" content={metaDescription} />
-    <meta name="twitter:image" content={articleImage} />
     {thumbnailAltText && <meta name="twitter:image:alt" content={thumbnailAltText} />}
     
     {/* Canonical URL */}

@@ -194,6 +194,7 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 	title={pageTitle}
 	description={pageDescription}
 	keywords="berita ekonomi, saham, pasar modal, analisis finansial, investasi, IHSG, rupiah, ekonomi Indonesia"
+	image={pageImage}
 >
 	<Fragment slot="head">
 		{/* Preload LCP image for faster rendering */}
@@ -214,7 +215,6 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 		<meta property="og:type" content="website" />
 		<meta property="og:title" content={pageTitle} />
 		<meta property="og:description" content={pageDescription} />
-		<meta property="og:image" content={pageImage} />
 		<meta property="og:image:width" content="1200" />
 		<meta property="og:image:height" content="630" />
 		<meta property="og:url" content={siteUrl} />
@@ -225,7 +225,6 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 		<meta name="twitter:card" content="summary_large_image" />
 		<meta name="twitter:title" content={pageTitle} />
 		<meta name="twitter:description" content={pageDescription} />
-		<meta name="twitter:image" content={pageImage} />
 		
 		{/* Canonical URL */}
 		<link rel="canonical" href={siteUrl} />
@@ -235,7 +234,7 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 		<meta name="publisher" content="EmitenHub" />
 		
 		{/* Structured Data (JSON-LD) - Organization */}
-		{false && (() => {
+		{true && (() => {
 			const orgData = {
 				"@context": "https://schema.org",
 				"@type": "Organization",
@@ -253,7 +252,7 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 		})()}
 		
 		{/* Structured Data (JSON-LD) - WebSite */}
-		{false && (() => {
+		{true && (() => {
 			const categoryNavItems = availableCategories && availableCategories.length > 0 
 				? availableCategories.slice(0, 5).map((category: any) => ({
 					"@type": "SiteNavigationElement",
@@ -299,7 +298,7 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 		})()}
 		
 		{/* Structured Data (JSON-LD) - BreadcrumbList for Homepage */}
-		{false && (() => {
+		{true && (() => {
 			const breadcrumbData = {
 				"@context": "https://schema.org",
 				"@type": "BreadcrumbList",

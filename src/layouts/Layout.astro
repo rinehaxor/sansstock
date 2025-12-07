@@ -9,13 +9,19 @@ interface Props {
 	title?: string;
 	description?: string;
 	keywords?: string;
+	image?: string;
 }
 
 const { 
 	title = 'EmitenHub - Berita Ekonomi & Analisis Pasar',
 	description = 'EmitenHub.com - Portal berita ekonomi, saham, dan analisis pasar terpercaya',
-	keywords = 'berita ekonomi, saham, pasar modal, analisis finansial, investasi'
+	keywords = 'berita ekonomi, saham, pasar modal, analisis finansial, investasi',
+	image = '/logo.png'
 } = Astro.props;
+
+// Ensure image is absolute URL
+const startUrl = Astro.site ? Astro.site.href : Astro.url.origin;
+const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href;
 ---
 
 <!doctype html>
@@ -37,6 +43,13 @@ const {
 		<meta name="author" content="EmitenHub" />
 		<meta name="publisher" content="EmitenHub" />
 		<meta name="theme-color" content="#2563eb" />
+		
+		<!-- Open Graph / Facebook -->
+		<meta property="og:image" content={ogImage} />
+		
+		<!-- Twitter -->
+		<meta name="twitter:image" content={ogImage} />
+
 		<title>{title}</title>
 		
 		<!-- Preconnect to external domains for better performance (early connection) -->
@@ -47,7 +60,10 @@ const {
 		<link rel="dns-prefetch" href="https://aitfpijkletoyuxujmnc.supabase.co" />
 		<link rel="dns-prefetch" href="https://supabase.co" />
 		<link rel="dns-prefetch" href="https://connect.facebook.net" />
+		<link rel="preconnect" href="https://www.google-analytics.com" crossorigin>
 		<link rel="dns-prefetch" href="https://www.google-analytics.com" />
+		<link rel="preconnect" href="https://www.googletagmanager.com" crossorigin>
+		<link rel="dns-prefetch" href="https://www.googletagmanager.com" />
 		<link rel="dns-prefetch" href="https://static.hotjar.com" />
 		<link rel="dns-prefetch" href="https://static.cloudflareinsights.com" />
 		<!-- TradingView Widget - Preconnect untuk performa -->
@@ -226,6 +242,36 @@ const {
 		
 		<!-- Cloudflare Turnstile Script -->
 		<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+		
+		<!-- Google Analytics 4 (GA4) -->
+		<!-- Google tag (gtag.js) - EmitenHub Analytics -->
+		<script is:inline>
+			// Google Analytics configuration
+			const GA_MEASUREMENT_ID = 'G-M0VGR5DQEL';
+			const isProduction = window.location.hostname !== 'localhost' && !window.location.hostname.includes('127.0.0.1');
+			
+			// Only load GA in production (optional: remove isProduction check to track localhost too)
+			if (isProduction) {
+				// Load gtag.js
+				var gtagScript = document.createElement('script');
+				gtagScript.async = true;
+				gtagScript.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA_MEASUREMENT_ID;
+				document.head.appendChild(gtagScript);
+				
+				// Initialize dataLayer and gtag
+				window.dataLayer = window.dataLayer || [];
+				function gtag(){dataLayer.push(arguments);}
+				gtag('js', new Date());
+				gtag('config', GA_MEASUREMENT_ID, {
+					'anonymize_ip': true, // GDPR compliance - anonymize IP
+					'send_page_view': true,
+					'cookie_flags': 'SameSite=None;Secure' // Security flags
+				});
+				
+				// Make gtag available globally for custom event tracking
+				window.gtag = gtag;
+			}
+		</script>
 		
 		<slot name="head" />
 	</head>
