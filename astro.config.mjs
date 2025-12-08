@@ -1,17 +1,23 @@
 import { defineConfig } from 'astro/config';
 import tailwind from '@astrojs/tailwind';
 import react from '@astrojs/react';
+import node from '@astrojs/node';
 import cloudflare from '@astrojs/cloudflare';
 import sitemap from '@astrojs/sitemap';
 
 const siteUrl = process.env.SITE_URL || 'https://emitenhub.com';
 
+// Auto-detect environment: Cloudflare Pages vs VPS/Local
+// Cloudflare Pages sets CF_PAGES=1 automatically
+const isCloudflarePages = process.env.CF_PAGES === '1';
+const adapter = isCloudflarePages ? cloudflare() : node({ mode: 'standalone' });
+
 // https://astro.build/config
 export default defineConfig({
    // Site URL diperlukan untuk sitemap dan SEO metadata
    site: siteUrl,
-   output: 'server', // Server mode untuk SSR di Cloudflare Pages
-   adapter: cloudflare(),
+   output: 'server',
+   adapter: adapter, // Auto-switch based on environment
    security: {
       checkOrigin: false,
    },
