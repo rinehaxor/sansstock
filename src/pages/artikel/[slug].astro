@@ -16,30 +16,10 @@ if (!slug) {
   return Astro.redirect('/artikel');
 }
 
-// Fetch article by slug
+// Fetch article by slug to get ID for redirect
 const { data: article, error: articleError } = await supabase
   .from('articles')
-  .select(`
-    *,
-    categories:category_id (
-      id,
-      name,
-      slug,
-      description
-    ),
-    sources:source_id (
-      id,
-      name,
-      slug
-    ),
-    article_tags (
-      tags:tag_id (
-        id,
-        name,
-        slug
-      )
-    )
-  `)
+  .select('id, slug')
   .eq('slug', slug)
   .eq('status', 'published')
   .single();
@@ -47,6 +27,10 @@ const { data: article, error: articleError } = await supabase
 if (articleError || !article) {
   return Astro.redirect('/artikel');
 }
+
+// 301 Permanent Redirect to new ID-based URL structure
+// This preserves SEO and ensures old URLs (indexed in Google) still work
+return Astro.redirect(`/artikel/${article.id}/${article.slug}`, 301);
 
 // Helper function to format date
 function formatDate(dateString: string): string {

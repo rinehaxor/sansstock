@@ -1,5 +1,6 @@
 ---
 import { supabase } from '../db/supabase';
+import { getOptimizedImageUrl } from '../lib/utils';
 
 // Fetch featured/main articles (latest published, exclude current article if provided)
 const currentArticleId = Astro.props.currentArticleId || null;
@@ -81,17 +82,19 @@ function getTimeAgo(dateString: string): string {
    
    {articlesWithAltText && articlesWithAltText.length > 0 ? (
       <div class="space-y-3">
-         {articlesWithAltText.map((article: any, index: number) => (
-            <a href={`/artikel/${article.slug}`} class="block group">
+		{articlesWithAltText.map((article: any, index: number) => (
+			<a href={`/artikel/${article.id}/${article.slug}`} class="block group">
                {index === 0 && article.thumbnail_url ? (
                   <!-- Featured Article - Large Card -->
                   <div class="mb-3">
                      <div class="relative rounded-lg overflow-hidden mb-2">
                         <img 
-                           src={article.thumbnail_url} 
+                           src={getOptimizedImageUrl(article.thumbnail_url, 320, 96) || article.thumbnail_url} 
                            alt={article.thumbnail_alt || article.title}
                            class="w-full h-24 object-cover group-hover:scale-105 transition-transform duration-300"
                            loading="eager"
+                           width="320"
+                           height="96"
                         />
                         {article.categories && (
                            <div class="absolute top-2 left-2">
@@ -121,10 +124,12 @@ function getTimeAgo(dateString: string): string {
                      {article.thumbnail_url ? (
                         <div class="flex-shrink-0">
                            <img 
-                              src={article.thumbnail_url} 
+                              src={getOptimizedImageUrl(article.thumbnail_url, 64, 64) || article.thumbnail_url} 
                               alt={article.thumbnail_alt || article.title}
                               class="w-16 h-16 rounded-lg object-cover"
                               loading="lazy"
+                              width="64"
+                              height="64"
                            />
                         </div>
                      ) : (

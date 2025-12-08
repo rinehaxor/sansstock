@@ -107,7 +107,7 @@ const uniqueRelatedArticles = relatedArticles.slice(0, 3);
     <div class="space-y-3">
       {uniqueRelatedArticles.map((article: any) => (
         <a 
-          href={`/artikel/${article.slug}`}
+          href={`/artikel/${article.id}/${article.slug}`}
           class="block text-sm text-gray-900 hover:text-blue-600 transition-colors leading-relaxed"
         >
           {article.title}

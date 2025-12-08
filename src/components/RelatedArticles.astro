@@ -1,6 +1,7 @@
 ---
 import { Image } from 'astro:assets';
 import { supabase } from '../db/supabase';
+import { getOptimizedImageUrl } from '../lib/utils';
 
 
 const currentArticleId = Astro.props.currentArticleId || null;
@@ -180,16 +181,18 @@ function getTimeAgo(dateString: string): string {
     
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 max-w-6xl items-stretch">
       {articlesWithAltText.map((article: any) => (
-        <a href={`/artikel/${article.slug}`} class="group block h-full">
+        <a href={`/artikel/${article.id}/${article.slug}`} class="group block h-full">
           <div class="bg-white rounded-lg overflow-hidden hover:shadow-md transition-shadow duration-200 h-full flex flex-col">
             {/* Image */}
             {article.thumbnail_url ? (
               <div class="w-full aspect-[4/3] overflow-hidden flex-shrink-0">
                 <img 
-                  src={article.thumbnail_url} 
+                  src={getOptimizedImageUrl(article.thumbnail_url, 400, 300) || article.thumbnail_url} 
                   alt={article.thumbnail_alt || article.title}
                   class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   loading="lazy"
+                  width="400"
+                  height="300"
                 />
               </div>
             ) : (

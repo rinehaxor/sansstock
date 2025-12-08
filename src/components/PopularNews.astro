@@ -1,6 +1,6 @@
 ---
 import { supabase } from '../db/supabase';
-import { batchGetAltText } from '../lib/utils';
+import { batchGetAltText, getOptimizedImageUrl } from '../lib/utils';
 
 // Fetch popular articles - most viewed articles that are still relevant
 // Since we track total views_count (not per day), we'll prioritize:
@@ -159,16 +159,18 @@ function getTimeAgo(dateString: string): string {
 	
 	{articlesWithAltText && articlesWithAltText.length > 0 ? (
 		<div class="space-y-3">
-			{articlesWithAltText.map((article: any) => (
-				<a href={`/artikel/${article.slug}`} class="block group">
+		{articlesWithAltText.map((article: any) => (
+				<a href={`/artikel/${article.id}/${article.slug}`} class="block group">
 					<div class="flex gap-3">
 						{article.thumbnail_url ? (
 							<div class="flex-shrink-0">
 								<img 
-									src={article.thumbnail_url} 
+									src={getOptimizedImageUrl(article.thumbnail_url, 64, 48) || article.thumbnail_url} 
 									alt={article.thumbnail_alt || article.title}
 									class="w-16 h-12 rounded-lg object-cover"
 									loading="lazy"
+									width="64"
+									height="48"
 								/>
 							</div>
 						) : (
