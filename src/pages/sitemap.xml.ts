@@ -16,8 +16,8 @@ export const GET: APIRoute = async ({ site, url }) => {
    };
 
    try {
-      // Fetch all published articles
-      const { data: articles, error: articlesError } = await supabase.from('articles').select('slug, updated_at, published_at').eq('status', 'published').order('published_at', { ascending: false });
+      // Fetch all published articles (with ID for new URL structure)
+      const { data: articles, error: articlesError } = await supabase.from('articles').select('id, slug, updated_at, published_at').eq('status', 'published').order('published_at', { ascending: false });
 
       if (articlesError) {
          console.error('Error fetching articles:', articlesError);
@@ -88,12 +88,12 @@ export const GET: APIRoute = async ({ site, url }) => {
     <priority>0.5</priority>
   </url>`);
 
-      // Published articles
+      // Published articles (with ID-based URL structure)
       if (articles && articles.length > 0) {
          articles.forEach((article: any) => {
             const lastmod = article.updated_at || article.published_at || currentDate;
             urls.push(`  <url>
-    <loc>${escapeXml(siteUrl)}/artikel/${escapeXml(article.slug)}</loc>
+    <loc>${escapeXml(siteUrl)}/artikel/${article.id}/${escapeXml(article.slug)}</loc>
     <lastmod>${lastmod}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
@@ -152,10 +152,7 @@ export const GET: APIRoute = async ({ site, url }) => {
   </url>`);
 
       // Underwriter detail pages
-      const { data: underwriters, error: underwritersError } = await supabase
-         .from('underwriters')
-         .select('name, created_at, updated_at')
-         .order('name');
+      const { data: underwriters, error: underwritersError } = await supabase.from('underwriters').select('name, created_at, updated_at').order('name');
 
       if (!underwritersError && underwriters && underwriters.length > 0) {
          underwriters.forEach((underwriter: any) => {
