@@ -1,4 +1,6 @@
 ---
+import { getOptimizedImageUrl } from '../lib/utils';
+
 interface Props {
    title: string;
    excerpt: string;
@@ -30,15 +32,47 @@ const {
    eagerLoad = false,
    fetchPriority = 'auto',
 } = Astro.props;
+
+// Optimize images dengan Astro's built-in _image endpoint
+// Auto: resize, compress, convert to WebP
+const optimizedSizes = {
+   small: isLarge ? 400 : 200,
+   medium: isLarge ? 800 : 400,
+   large: isLarge ? 1200 : 600,
+};
+
+const optimizedThumbnail = thumbnailUrl 
+   ? getOptimizedImageUrl(thumbnailUrl, optimizedSizes.medium, isLarge ? 343 : 225)
+   : null;
+
+// Generate responsive srcset untuk different screen sizes
+const generateSrcset = (url: string | null) => {
+   if (!url) return undefined;
+   
+   const srcsetParts = [
+      `${getOptimizedImageUrl(url, optimizedSizes.small)} ${optimizedSizes.small}w`,
+      `${getOptimizedImageUrl(url, optimizedSizes.medium)} ${optimizedSizes.medium}w`,
+      `${getOptimizedImageUrl(url, optimizedSizes.large)} ${optimizedSizes.large}w`,
+   ];
+   
+   return srcsetParts.join(', ');
+};
+
+const srcset = thumbnailUrl ? generateSrcset(thumbnailUrl) : undefined;
+const sizes = isLarge 
+   ? "(min-width: 1024px) 800px, (min-width: 640px) 600px, 400px"
+   : "(min-width: 640px) 400px, 200px";
 ---
 
 <article class={`rounded-lg border bg-white text-card-foreground shadow-md ${isLarge ? 'lg:col-span-2' : ''} group hover:shadow-lg transition-all duration-300 hover:-translate-y-1 overflow-hidden flex flex-col`}>
    {/* Image Header */}
    <div class={`w-full ${isLarge ? 'aspect-[16/9] sm:aspect-[21/9] lg:aspect-[23/14]' : 'aspect-[4/3] sm:aspect-[16/9]'} bg-gradient-to-br ${categoryColor} relative overflow-hidden flex-shrink-0`}>
-      {thumbnailUrl ? (
+      {optimizedThumbnail ? (
          <>
             <img 
-               src={thumbnailUrl}
+               src={optimizedThumbnail}
+               srcset={srcset}
+               sizes={sizes}
                alt={thumbnailAlt || title}
                class="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
                loading={isLarge || eagerLoad ? 'eager' : 'lazy'}

@@ -1,7 +1,7 @@
 import { defineConfig } from 'astro/config';
 import tailwind from '@astrojs/tailwind';
 import react from '@astrojs/react';
-import node from '@astrojs/node';
+import cloudflare from '@astrojs/cloudflare';
 import sitemap from '@astrojs/sitemap';
 
 const siteUrl = process.env.SITE_URL || 'https://emitenhub.com';
@@ -10,10 +10,8 @@ const siteUrl = process.env.SITE_URL || 'https://emitenhub.com';
 export default defineConfig({
    // Site URL diperlukan untuk sitemap dan SEO metadata
    site: siteUrl,
-   output: 'server', // Server mode (hybrid tidak support dengan node adapter)
-   adapter: node({
-      mode: 'standalone',
-   }),
+   output: 'server', // Server mode untuk SSR di Cloudflare Pages
+   adapter: cloudflare(),
    security: {
       checkOrigin: false,
    },
