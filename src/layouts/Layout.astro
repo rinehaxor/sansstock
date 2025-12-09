@@ -31,10 +31,12 @@ const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		
 		<!-- Favicons - Multiple formats for better browser and search engine support -->
-		<link rel="icon" type="image/svg+xml" href="/logofavico.svg" />
-		<link rel="icon" type="image/png" sizes="32x32" href="/logo.png" />
-		<link rel="icon" type="image/png" sizes="16x16" href="/logo.png" />
-		<link rel="apple-touch-icon" sizes="180x180" href="/logo.png" />
+		<!-- Primary favicon for all browsers and search engines -->
+		<link rel="icon" href="/favico.ico" sizes="any" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<!-- Apple Touch Icon for iOS devices -->
+		<link rel="apple-touch-icon" href="/favico.ico" />
+		<!-- Web App Manifest for PWA support -->
 		<link rel="manifest" href="/site.webmanifest" />
 		
 		<meta name="generator" content={Astro.generator} />
@@ -45,9 +47,18 @@ const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href
 		<meta name="theme-color" content="#2563eb" />
 		
 		<!-- Open Graph / Facebook -->
+		<meta property="og:type" content="website" />
+		<meta property="og:url" content={Astro.url.href} />
+		<meta property="og:title" content={title} />
+		<meta property="og:description" content={description} />
 		<meta property="og:image" content={ogImage} />
+		<meta property="og:site_name" content="EmitenHub" />
 		
 		<!-- Twitter -->
+		<meta name="twitter:card" content="summary_large_image" />
+		<meta name="twitter:url" content={Astro.url.href} />
+		<meta name="twitter:title" content={title} />
+		<meta name="twitter:description" content={description} />
 		<meta name="twitter:image" content={ogImage} />
 
 		<title>{title}</title>
