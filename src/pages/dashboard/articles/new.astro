@@ -4,34 +4,16 @@ export const prerender = false;
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { supabase } from '../../../db/supabase';
 import ArticleForm from '../../../components/ArticleForm.tsx';
+import { validateAndRefreshSession } from '../../../lib/auth-session';
 
-const accessToken = Astro.cookies.get('sb-access-token');
-const refreshToken = Astro.cookies.get('sb-refresh-token');
+// Validate session and auto-refresh if needed
+const sessionResult = await validateAndRefreshSession(Astro);
 
-if (!accessToken || !refreshToken) {
+if (!sessionResult.isValid) {
   return Astro.redirect('/portal/access');
 }
 
-let session;
-
-try {
-  session = await supabase.auth.setSession({
-    refresh_token: refreshToken.value,
-    access_token: accessToken.value,
-  });
-
-  if (session.error) {
-    Astro.cookies.delete('sb-access-token', { path: '/' });
-    Astro.cookies.delete('sb-refresh-token', { path: '/' });
-    return Astro.redirect('/portal/access');
-  }
-} catch (error) {
-  Astro.cookies.delete('sb-access-token', { path: '/' });
-  Astro.cookies.delete('sb-refresh-token', { path: '/' });
-  return Astro.redirect('/portal/access');
-}
-
-const email = session.data.user?.email;
+const email = sessionResult.email;
 
 // Fetch categories and tags
 const { data: categories } = await supabase

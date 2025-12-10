@@ -171,6 +171,12 @@ const { title = 'Dashboard', email = '' } = Astro.props;
 				</main>
 			</div>
 		<Toaster client:only="react" />
+		
+		<!-- Session Monitor - Auto-refresh tokens before expiry -->
+		<script>
+			import '../lib/session-monitor.ts';
+		</script>
+
 		<script type="module" is:inline>
 			if (typeof window !== 'undefined') {
 				(() => {
