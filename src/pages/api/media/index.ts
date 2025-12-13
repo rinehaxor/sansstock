@@ -31,13 +31,11 @@ export const GET: APIRoute = async (context) => {
       const offset = parseInt(searchParams.get('offset') || '0');
 
       // List all files in the thumbnails folder (get all, then filter/paginate)
-      const { data: files, error } = await authenticatedClient.storage
-         .from('article-thumbnails')
-         .list('thumbnails', {
-            limit: 1000, // Get all files (Supabase default limit)
-            offset: 0,
-            sortBy: { column: 'created_at', order: 'desc' },
-         });
+      const { data: files, error } = await authenticatedClient.storage.from('article-thumbnails').list('thumbnails', {
+         limit: 1000, // Get all files (Supabase default limit)
+         offset: 0,
+         sortBy: { column: 'created_at', order: 'desc' },
+      });
 
       if (error) {
          return createErrorResponse(error, 500, 'GET /api/media - list storage');
@@ -46,36 +44,45 @@ export const GET: APIRoute = async (context) => {
       // Filter out folders
       const allFiles = (files || []).filter((file) => !file.name.endsWith('/'));
 
-      // Filter by search term if provided
-      let filteredFiles = allFiles;
-      if (search) {
-         filteredFiles = allFiles.filter((file) =>
-            file.name.toLowerCase().includes(search.toLowerCase())
-         );
-      }
+      // Get metadata from database first (for search by alt_text and description)
+      const allFilePaths = allFiles.map((file) => `thumbnails/${file.name}`);
 
-      // Get metadata from database
-      const filePaths = filteredFiles.map((file) => `thumbnails/${file.name}`);
-      
-      const { data: metadataRecords } = await authenticatedClient
-         .from('media_metadata')
-         .select('*')
-         .in('file_path', filePaths);
+      const { data: metadataRecords } = await authenticatedClient.from('media_metadata').select('*').in('file_path', allFilePaths);
 
       // Create a map of file_path -> metadata for quick lookup
-      const metadataMap = new Map(
-         (metadataRecords || []).map((meta) => [meta.file_path, meta])
-      );
+      const metadataMap = new Map((metadataRecords || []).map((meta) => [meta.file_path, meta]));
+
+      // Filter by search term if provided (search in name, alt_text, and description)
+      let filteredFiles = allFiles;
+      if (search) {
+         const searchLower = search.toLowerCase();
+         filteredFiles = allFiles.filter((file) => {
+            const filePath = `thumbnails/${file.name}`;
+            const metadata = metadataMap.get(filePath);
+
+            // Search in file name
+            const nameMatch = file.name.toLowerCase().includes(searchLower);
+
+            // Search in alt_text
+            const altTextMatch = metadata?.alt_text?.toLowerCase().includes(searchLower);
+
+            // Search in description
+            const descMatch = metadata?.description?.toLowerCase().includes(searchLower);
+
+            return nameMatch || altTextMatch || descMatch;
+         });
+      }
+
+      // Apply pagination
+      const paginatedFiles = filteredFiles.slice(offset, offset + limit);
 
       // Get public URLs for all files and merge with metadata
       const mediaItems = await Promise.all(
-         filteredFiles.map(async (file) => {
+         paginatedFiles.map(async (file) => {
             // All files in thumbnails folder, path is "thumbnails/filename"
             const filePath = `thumbnails/${file.name}`;
-            
-            const { data: urlData } = authenticatedClient.storage
-               .from('article-thumbnails')
-               .getPublicUrl(filePath);
+
+            const { data: urlData } = authenticatedClient.storage.from('article-thumbnails').getPublicUrl(filePath);
 
             const metadata = metadataMap.get(filePath);
 
@@ -103,7 +110,7 @@ export const GET: APIRoute = async (context) => {
       return new Response(
          JSON.stringify({
             data: mediaItems,
-            total: filteredFiles.length,
+            total: filteredFiles.length, // Total after search filter
             limit,
             offset,
          }),
@@ -116,4 +123,3 @@ export const GET: APIRoute = async (context) => {
       return createErrorResponse(error, 500, 'GET /api/media');
    }
 };
-

@@ -25,7 +25,7 @@ export default function MediaLibrary() {
    const [search, setSearch] = useState('');
    const [page, setPage] = useState(1);
    const [total, setTotal] = useState(0);
-   const pageSize = 24;
+   const pageSize = 10; // Reduced to 10 per page for better mobile performance
    const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
    const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
    const [selectedMedia, setSelectedMedia] = useState<MediaItem | null>(null);
@@ -41,9 +41,22 @@ export default function MediaLibrary() {
    const [uploading, setUploading] = useState(false);
    const [deleting, setDeleting] = useState(false);
 
+   // Debounce search dan fetch media
+   useEffect(() => {
+      setPage(1); // Reset to first page on search change
+      const timeoutId = setTimeout(() => {
+         fetchMedia(1);
+      }, 300); // 300ms debounce
+
+      return () => clearTimeout(timeoutId);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [search]);
+
+   // Fetch media when page changes
    useEffect(() => {
       fetchMedia(page);
-   }, [search, page]);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [page]);
 
    const fetchMedia = async (pageToLoad: number) => {
       setLoading(true);
@@ -119,6 +132,23 @@ export default function MediaLibrary() {
       setShowPreview(true);
       setEditAltText(item.alt_text || '');
       setEditDescription(item.description || '');
+   };
+
+   // Handle double-click untuk langsung menggunakan gambar
+   const handleMediaDoubleClick = (item: MediaItem) => {
+      // Langsung dispatch event untuk menggunakan gambar
+      if (typeof window !== 'undefined') {
+         window.dispatchEvent(
+            new CustomEvent('mediaLibrarySelect', {
+               detail: {
+                  url: item.url,
+                  alt_text: item.alt_text || '',
+                  description: item.description || '',
+               },
+            })
+         );
+      }
+      toast.success('Gambar dipilih!');
    };
 
    const handleSaveMetadata = async () => {
@@ -368,27 +398,42 @@ export default function MediaLibrary() {
 
    return (
       <Card>
-         <CardContent className="p-6">
-            {/* Toolbar */}
-            <div className="flex flex-col sm:flex-row gap-4 mb-6">
-               <div className="flex-1">
-                  <Input type="text" placeholder="Cari media..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full" />
+         <CardContent className="p-3 sm:p-4 md:p-6">
+            {/* Toolbar - Responsive untuk mobile */}
+            <div className="flex flex-col gap-3 sm:gap-4 mb-4 sm:mb-6">
+               {/* Search Bar */}
+               <div className="w-full">
+                  <Input
+                     type="text"
+                     placeholder="Cari berdasarkan nama, alt text, atau deskripsi..."
+                     value={search}
+                     onChange={(e) => {
+                        setSearch(e.target.value);
+                        setPage(1); // Reset to first page on search
+                     }}
+                     className="w-full text-sm sm:text-base"
+                  />
                </div>
-               <div className="flex gap-2">
-                  <Button variant="default" size="sm" onClick={() => setShowUploadDialog(true)}>
-                     Upload Gambar
+
+               {/* Action Buttons - Responsive */}
+               <div className="flex flex-wrap gap-2">
+                  <Button variant="default" size="sm" onClick={() => setShowUploadDialog(true)} className="flex-1 sm:flex-none text-xs sm:text-sm">
+                     <span className="hidden sm:inline">Upload Gambar</span>
+                     <span className="sm:hidden">Upload</span>
                   </Button>
                   {selectedItems.size > 0 && (
-                     <Button variant="destructive" size="sm" onClick={handleBulkDelete} disabled={deleting}>
+                     <Button variant="destructive" size="sm" onClick={handleBulkDelete} disabled={deleting} className="flex-1 sm:flex-none text-xs sm:text-sm">
                         Hapus ({selectedItems.size})
                      </Button>
                   )}
-                  <Button variant={viewMode === 'grid' ? 'default' : 'outline'} size="sm" onClick={() => setViewMode('grid')}>
-                     Grid
-                  </Button>
-                  <Button variant={viewMode === 'list' ? 'default' : 'outline'} size="sm" onClick={() => setViewMode('list')}>
-                     List
-                  </Button>
+                  <div className="flex gap-2 flex-1 sm:flex-none">
+                     <Button variant={viewMode === 'grid' ? 'default' : 'outline'} size="sm" onClick={() => setViewMode('grid')} className="flex-1 sm:flex-none text-xs sm:text-sm">
+                        Grid
+                     </Button>
+                     <Button variant={viewMode === 'list' ? 'default' : 'outline'} size="sm" onClick={() => setViewMode('list')} className="flex-1 sm:flex-none text-xs sm:text-sm">
+                        List
+                     </Button>
+                  </div>
                </div>
             </div>
 
@@ -419,7 +464,7 @@ export default function MediaLibrary() {
                   <p className="text-gray-400 text-sm mt-1">Upload gambar pertama Anda melalui form artikel</p>
                </div>
             ) : (
-               <div className={viewMode === 'grid' ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4' : 'space-y-2'}>
+               <div className={viewMode === 'grid' ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2 sm:gap-3 md:gap-4' : 'space-y-2'}>
                   {mediaItems.map((item) => (
                      <div
                         key={item.id}
@@ -427,6 +472,8 @@ export default function MediaLibrary() {
                            viewMode === 'list' ? 'flex items-center gap-4 p-3' : ''
                         }`}
                         onClick={() => handleMediaClick(item)}
+                        onDoubleClick={() => handleMediaDoubleClick(item)}
+                        title="Klik untuk preview, double-click untuk langsung gunakan"
                      >
                         {viewMode === 'grid' ? (
                            <>
@@ -495,26 +542,32 @@ export default function MediaLibrary() {
                </div>
             )}
 
-            {/* Pagination */}
+            {/* Pagination - Responsive untuk mobile */}
             {total > pageSize && (
-               <div className="flex items-center justify-between mt-6 pt-4 border-t text-sm">
-                  <span className="text-gray-600">
-                     Menampilkan {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} dari {total} media
+               <div className="flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-0 mt-4 sm:mt-6 pt-4 border-t text-xs sm:text-sm">
+                  <span className="text-gray-600 text-center sm:text-left">
+                     Menampilkan{' '}
+                     <span className="font-semibold">
+                        {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)}
+                     </span>{' '}
+                     dari <span className="font-semibold">{total}</span> media
                   </span>
-                  <div className="flex gap-2">
-                     <Button type="button" variant="outline" size="sm" disabled={page === 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-                        Sebelumnya
+                  <div className="flex gap-2 w-full sm:w-auto">
+                     <Button type="button" variant="outline" size="sm" disabled={page === 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="flex-1 sm:flex-none text-xs sm:text-sm">
+                        <span className="hidden sm:inline">Sebelumnya</span>
+                        <span className="sm:hidden">Prev</span>
                      </Button>
-                     <Button type="button" variant="outline" size="sm" disabled={page * pageSize >= total} onClick={() => setPage((p) => p + 1)}>
-                        Berikutnya
+                     <Button type="button" variant="outline" size="sm" disabled={page * pageSize >= total} onClick={() => setPage((p) => p + 1)} className="flex-1 sm:flex-none text-xs sm:text-sm">
+                        <span className="hidden sm:inline">Berikutnya</span>
+                        <span className="sm:hidden">Next</span>
                      </Button>
                   </div>
                </div>
             )}
 
-            {/* Preview Dialog */}
+            {/* Preview Dialog - Responsive untuk mobile */}
             <Dialog open={showPreview} onOpenChange={setShowPreview}>
-               <DialogContent className="max-w-4xl">
+               <DialogContent className="w-[95vw] sm:w-full max-w-4xl max-h-[90vh] overflow-y-auto">
                   <DialogHeader>
                      <DialogTitle>{selectedMedia?.name}</DialogTitle>
                      <DialogDescription>Detail Media</DialogDescription>
@@ -582,24 +635,23 @@ export default function MediaLibrary() {
                                  Hapus
                               </Button>
                            </div>
-                           <div className="flex gap-2">
+                           <div className="flex flex-col sm:flex-row gap-2">
                               <Button
                                  variant="outline"
                                  onClick={() => {
                                     copyUrlToClipboard(selectedMedia.url);
                                  }}
+                                 className="w-full sm:w-auto text-xs sm:text-sm"
                               >
                                  Salin URL
                               </Button>
                               <Button
                                  onClick={() => {
-                                    // Copy URL to clipboard and dispatch event for editor
-                                    copyUrlToClipboard(selectedMedia.url);
-                                    // Dispatch event so editor can listen and insert image (with metadata)
+                                    // Dispatch event untuk langsung menggunakan gambar (tanpa copy URL)
                                     if (typeof window !== 'undefined') {
                                        window.dispatchEvent(
                                           new CustomEvent('mediaLibrarySelect', {
-                                             detail: { 
+                                             detail: {
                                                 url: selectedMedia.url,
                                                 alt_text: selectedMedia.alt_text || '',
                                                 description: selectedMedia.description || '',
@@ -608,7 +660,9 @@ export default function MediaLibrary() {
                                        );
                                     }
                                     setShowPreview(false);
+                                    toast.success('Gambar dipilih!');
                                  }}
+                                 className="w-full sm:w-auto text-xs sm:text-sm"
                               >
                                  Gunakan Gambar
                               </Button>
@@ -619,9 +673,9 @@ export default function MediaLibrary() {
                </DialogContent>
             </Dialog>
 
-            {/* Edit Metadata Dialog */}
+            {/* Edit Metadata Dialog - Responsive untuk mobile */}
             <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
-               <DialogContent>
+               <DialogContent className="w-[95vw] sm:w-full max-w-2xl">
                   <DialogHeader>
                      <DialogTitle>Edit Metadata</DialogTitle>
                      <DialogDescription>Tambahkan atau edit alt text dan deskripsi untuk gambar ini</DialogDescription>
@@ -658,9 +712,9 @@ export default function MediaLibrary() {
                </DialogContent>
             </Dialog>
 
-            {/* Upload Dialog */}
+            {/* Upload Dialog - Responsive untuk mobile */}
             <Dialog open={showUploadDialog} onOpenChange={setShowUploadDialog}>
-               <DialogContent>
+               <DialogContent className="w-[95vw] sm:w-full max-w-2xl">
                   <DialogHeader>
                      <DialogTitle>Upload Gambar</DialogTitle>
                      <DialogDescription>Upload gambar baru ke media library</DialogDescription>

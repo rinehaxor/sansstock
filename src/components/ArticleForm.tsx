@@ -266,18 +266,18 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
          const custom = e as CustomEvent<{ url: string; alt_text?: string; description?: string }>;
          const { url, alt_text, description } = custom.detail || {};
          if (!url) return;
-         
+
          // Set thumbnail URL & preview
          setThumbnailUrl(url);
          setThumbnailPreview(url);
-         
+
          // Auto-populate alt text & description from media library metadata
          // User can edit these to override for this specific article
          if (alt_text) setThumbnailAlt(alt_text);
          if (description) setThumbnailDescription(description);
-         
+
          setShowMediaLibrary(false);
-         
+
          // Show toast to inform user they can edit metadata
          if (alt_text || description) {
             toast.success('Gambar dipilih! Alt text & deskripsi sudah diisi otomatis. Anda bisa mengeditnya jika diperlukan.', {
@@ -858,16 +858,16 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
 
          {/* Media Library Modal for Thumbnail selection */}
          <Dialog open={showMediaLibrary} onOpenChange={setShowMediaLibrary}>
-            <DialogContent className="w-[95vw] max-w-4xl max-h-[90vh] overflow-y-auto">
+            <DialogContent className="w-[95vw] sm:w-full max-w-4xl max-h-[90vh] overflow-y-auto p-3 sm:p-6">
                <DialogHeader>
-                  <DialogTitle>Pilih Thumbnail dari Media Library</DialogTitle>
-                  <DialogDescription>Gunakan gambar yang sudah diupload atau upload baru</DialogDescription>
+                  <DialogTitle className="text-base sm:text-lg">Pilih Thumbnail dari Media Library</DialogTitle>
+                  <DialogDescription className="text-xs sm:text-sm">Gunakan gambar yang sudah diupload atau upload baru</DialogDescription>
                </DialogHeader>
-               <div className="mt-2">
+               <div className="mt-2 -mx-3 sm:-mx-6">
                   <MediaLibrary />
                </div>
-               <DialogFooter>
-                  <Button type="button" variant="outline" onClick={() => setShowMediaLibrary(false)}>
+               <DialogFooter className="mt-4 sm:mt-6">
+                  <Button type="button" variant="outline" onClick={() => setShowMediaLibrary(false)} className="w-full sm:w-auto text-xs sm:text-sm">
                      Tutup
                   </Button>
                </DialogFooter>
