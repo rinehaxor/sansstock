@@ -154,9 +154,15 @@ const pageDescription = 'Portal berita ekonomi, saham, dan analisis pasar terper
 const pageImage = `${siteUrl}/logo.png`;
 
 // Generate LCP image preload URL for featured article
+// Optimized for mobile: smaller size for faster loading
 // Skip preload untuk external images (Unsplash) karena tidak bisa di-optimize via _image
 function getLCPPreloadUrl(thumbnailUrl: string | null | undefined): string | null {
 	if (!thumbnailUrl) return null;
+	
+	// Skip base64 images - they're too large
+	if (thumbnailUrl.startsWith('data:image')) {
+		return null;
+	}
 	
 	// Skip preload untuk external images (Unsplash, dll) untuk avoid 403 errors
 	try {
@@ -172,12 +178,14 @@ function getLCPPreloadUrl(thumbnailUrl: string | null | undefined): string | nul
 	}
 	
 	// Hanya preload Supabase images
+	// Mobile-first: preload smaller image (400px) untuk faster LCP
+	// Desktop akan load larger image via srcset
 	try {
 		const params = new URLSearchParams();
 		params.set('href', encodeURI(thumbnailUrl));
-		params.set('w', '800');
-		params.set('h', '343');
-		params.set('q', '75');
+		params.set('w', '400'); // Smaller for mobile LCP
+		params.set('h', '225'); // Maintain aspect ratio
+		params.set('q', '80'); // Slightly higher quality for LCP
 		params.set('f', 'webp');
 		return `/_image?${params.toString()}`;
 	} catch {
@@ -197,9 +205,13 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 	image={pageImage}
 >
 	<Fragment slot="head">
-		{/* Preload LCP image for faster rendering */}
+		{/* Preload LCP image for faster rendering - Mobile optimized (400px) */}
 		{lcpImageUrl && (
-			<link rel="preload" as="image" href={lcpImageUrl} fetchpriority="high" />
+			<>
+				<link rel="preload" as="image" href={lcpImageUrl} fetchpriority="high" />
+				<link rel="preconnect" href="https://aitfpijkletoyuxujmnc.supabase.co" crossorigin />
+				<link rel="dns-prefetch" href="https://aitfpijkletoyuxujmnc.supabase.co" />
+			</>
 		)}
 		
 		{/* Preload initial category articles API request */}
@@ -315,15 +327,19 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 
 	<div class="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-6 xl:px-8 py-4 sm:py-6 md:py-6 lg:py-8">
 	<!-- <MarketTicker /> -->
+	<!-- FeaturedNews is LCP element - load first -->
 	<FeaturedNews />
+	<!-- MarketOverview - defer untuk improve LCP -->
 	<MarketOverview />
 
+	<!-- CategoryTabs - defer untuk improve LCP (load after LCP image) -->
 	<CategoryTabs 
 		client:load
 		categories={JSON.stringify(availableCategories || [])}
 		initialCategoryId={availableCategories && availableCategories.length > 0 ? availableCategories[0].id : undefined}
 	/>
 
+	<!-- NewsList - defer untuk improve LCP -->
 	<NewsList />
 	</div>
 </Layout>

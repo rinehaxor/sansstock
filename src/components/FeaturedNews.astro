@@ -65,6 +65,7 @@ function getCategoryColor(categoryName: string): string {
 }
 
 // Generate preload URL for LCP image
+// Mobile-first: smaller image for faster LCP
 function getPreloadUrl(thumbnailUrl: string | null | undefined): string | null {
   if (!thumbnailUrl) return null;
   
@@ -78,18 +79,20 @@ function getPreloadUrl(thumbnailUrl: string | null | undefined): string | null {
     // Only optimize Supabase images
     const isSupabase = url.hostname.includes('supabase.co') || url.hostname.includes('supabase.storage');
     if (!isSupabase) {
-      return thumbnailUrl; // Return original URL for non-Supabase images
+      return null; // Don't preload non-Supabase images
     }
     
+    // Mobile-first: preload smaller image (400px) untuk faster LCP
+    // Desktop akan load larger image via srcset
     const params = new URLSearchParams();
     params.set('href', encodeURI(thumbnailUrl));
-    params.set('w', '800');
-    params.set('h', '343');
-    params.set('q', '75');
+    params.set('w', '400'); // Smaller for mobile LCP
+    params.set('h', '225'); // Maintain aspect ratio
+    params.set('q', '80'); // Slightly higher quality for LCP
     params.set('f', 'webp');
     return `/_image?${params.toString()}`;
   } catch {
-    return thumbnailUrl; // Return original URL if parsing fails
+    return null; // Return null if parsing fails
   }
 }
 
@@ -103,7 +106,7 @@ const supabaseImageUrl = articlesWithAltText && articlesWithAltText.length > 0
   : null;
 ---
 
-{/* Preload LCP image in head for faster loading - reduce resource load delay */}
+{/* Preload LCP image in head for faster loading - Mobile optimized (400px) */}
 {lcpImageUrl && (
   <link slot="head" rel="preload" as="image" href={lcpImageUrl} fetchpriority="high" />
 )}

@@ -63,8 +63,47 @@ async function fetchYahooFinanceData(symbol: string): Promise<MarketData | null>
       const change = regularMarketPrice - previousClose;
       const changePercent = (change / previousClose) * 100;
 
+      // Clean name: remove date/expiry info untuk futures contracts
+      // Contoh: "GOLD FEB 26" -> "GOLD", "CRUDE OIL MAR 25" -> "CRUDE OIL"
+      function cleanMarketName(name: string, symbol: string): string {
+         if (!name) return symbol;
+
+         // Mapping khusus untuk symbol tertentu
+         const nameMapping: Record<string, string> = {
+            'GC=F': 'Emas',
+            'CL=F': 'Minyak Mentah',
+            'SI=F': 'Perak',
+            'BTC-USD': 'Bitcoin',
+            '^JKSE': 'IHSG',
+            'IDR=X': 'USD/IDR',
+         };
+
+         if (nameMapping[symbol]) {
+            return nameMapping[symbol];
+         }
+
+         // Remove date patterns seperti "FEB 26", "MAR 25", "2024", etc.
+         // Pattern: bulan 3 huruf + angka (FEB 26, MAR 25, dll)
+         let cleaned = name.replace(/\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+\d{1,2}\b/gi, '').trim();
+
+         // Remove tahun 4 digit
+         cleaned = cleaned.replace(/\b(19|20)\d{2}\b/g, '').trim();
+
+         // Remove extra spaces
+         cleaned = cleaned.replace(/\s+/g, ' ').trim();
+
+         // Jika hasil kosong atau terlalu pendek, gunakan original name
+         if (!cleaned || cleaned.length < 2) {
+            return name;
+         }
+
+         return cleaned;
+      }
+
+      const cleanedName = cleanMarketName(meta.shortName || meta.longName || symbol, symbol);
+
       return {
-         name: meta.shortName || symbol,
+         name: cleanedName,
          symbol: symbol,
          value: regularMarketPrice.toLocaleString('id-ID', {
             minimumFractionDigits: 2,

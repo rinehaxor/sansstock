@@ -117,19 +117,21 @@ export default function CategoryTabs({ categories: categoriesProp, initialCatego
    return (
       <section className="mb-16">
          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-            {/* Tabs Navigation */}
-            <div className="border-b border-gray-200 mb-6 overflow-x-auto -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8">
-               <TabsList className="inline-flex h-auto w-full justify-start bg-transparent p-0 space-x-1">
-                  {categories.map((category) => (
-                     <TabsTrigger
-                        key={category.id}
-                        value={category.slug}
-                        className="px-3 py-2 sm:px-4 sm:py-3 text-xs sm:text-sm font-medium whitespace-nowrap border-b-2 rounded-none data-[state=active]:bg-transparent data-[state=active]:border-blue-600 data-[state=active]:text-blue-600 data-[state=active]:shadow-none border-transparent text-gray-600 hover:text-gray-900 hover:border-gray-300"
-                     >
-                        {category.name}
-                     </TabsTrigger>
-                  ))}
-               </TabsList>
+            {/* Tabs Navigation - Scrollable untuk mobile */}
+            <div className="border-b border-gray-200 mb-6 overflow-x-auto scrollbar-hide" style={{ WebkitOverflowScrolling: 'touch' }}>
+               <div className="px-4 sm:px-6 lg:px-8">
+                  <TabsList className="inline-flex h-auto min-w-max justify-start bg-transparent p-0 gap-1 sm:gap-2">
+                     {categories.map((category) => (
+                        <TabsTrigger
+                           key={category.id}
+                           value={category.slug}
+                           className="px-3 py-2 sm:px-4 sm:py-3 text-xs sm:text-sm font-medium whitespace-nowrap border-b-2 rounded-none data-[state=active]:bg-transparent data-[state=active]:border-blue-600 data-[state=active]:text-blue-600 data-[state=active]:shadow-none border-transparent text-gray-600 hover:text-gray-900 hover:border-gray-300 flex-shrink-0"
+                        >
+                           {category.name}
+                        </TabsTrigger>
+                     ))}
+                  </TabsList>
+               </div>
             </div>
 
             {/* Articles Grid - One TabsContent per category */}

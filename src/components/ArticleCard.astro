@@ -34,25 +34,29 @@ const {
 } = Astro.props;
 
 // Optimize images dengan Astro's built-in _image endpoint
+// Mobile-first: smaller sizes untuk faster LCP
 // Auto: resize, compress, convert to WebP
 const optimizedSizes = {
-   small: isLarge ? 400 : 200,
-   medium: isLarge ? 800 : 400,
-   large: isLarge ? 1200 : 600,
+   small: isLarge ? 400 : 200,      // Mobile (LCP target)
+   medium: isLarge ? 800 : 400,     // Tablet
+   large: isLarge ? 1200 : 800,     // Desktop
 };
 
+// Mobile-first: use medium size as default (400px untuk mobile, 800px untuk desktop)
+// This matches the preload size untuk consistency
 const optimizedThumbnail = thumbnailUrl 
-   ? getOptimizedImageUrl(thumbnailUrl, optimizedSizes.medium, isLarge ? 343 : 225)
+   ? getOptimizedImageUrl(thumbnailUrl, optimizedSizes.small, isLarge ? 225 : 150)
    : null;
 
 // Generate responsive srcset untuk different screen sizes
+// Mobile-first: smaller images untuk faster LCP
 const generateSrcset = (url: string | null) => {
    if (!url) return undefined;
    
    const srcsetParts = [
-      `${getOptimizedImageUrl(url, optimizedSizes.small)} ${optimizedSizes.small}w`,
-      `${getOptimizedImageUrl(url, optimizedSizes.medium)} ${optimizedSizes.medium}w`,
-      `${getOptimizedImageUrl(url, optimizedSizes.large)} ${optimizedSizes.large}w`,
+      `${getOptimizedImageUrl(url, optimizedSizes.small, isLarge ? 225 : 150)} ${optimizedSizes.small}w`,
+      `${getOptimizedImageUrl(url, optimizedSizes.medium, isLarge ? 338 : 225)} ${optimizedSizes.medium}w`,
+      `${getOptimizedImageUrl(url, optimizedSizes.large, isLarge ? 675 : 450)} ${optimizedSizes.large}w`,
    ];
    
    return srcsetParts.join(', ');
@@ -60,8 +64,8 @@ const generateSrcset = (url: string | null) => {
 
 const srcset = thumbnailUrl ? generateSrcset(thumbnailUrl) : undefined;
 const sizes = isLarge 
-   ? "(min-width: 1024px) 800px, (min-width: 640px) 600px, 400px"
-   : "(min-width: 640px) 400px, 200px";
+   ? "(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 66vw"
+   : "(max-width: 639px) 100vw, 400px";
 ---
 
 <article class={`rounded-lg border bg-white text-card-foreground shadow-md ${isLarge ? 'lg:col-span-2' : ''} group hover:shadow-lg transition-all duration-300 hover:-translate-y-1 overflow-hidden flex flex-col`}>
@@ -78,7 +82,9 @@ const sizes = isLarge
                loading={isLarge || eagerLoad ? 'eager' : 'lazy'}
                fetchpriority={fetchPriority}
                decoding={isLarge && fetchPriority === 'high' ? 'sync' : 'async'}
-               style={isLarge ? "aspect-ratio: 800 / 343;" : "aspect-ratio: 400 / 225;"}
+               width={isLarge ? 800 : 400}
+               height={isLarge ? 450 : 225}
+               style="aspect-ratio: 16 / 9;"
             />
             <div class="absolute inset-0 bg-black/20"></div>
          </>
