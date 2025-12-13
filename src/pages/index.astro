@@ -332,9 +332,10 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 	<!-- MarketOverview - defer untuk improve LCP -->
 	<MarketOverview />
 
-	<!-- CategoryTabs - defer untuk improve LCP (load after LCP image) -->
+	<!-- CategoryTabs - defer hydration untuk improve main-thread work di mobile -->
+	<!-- client:idle akan load setelah browser idle, tidak block LCP -->
 	<CategoryTabs 
-		client:load
+		client:idle
 		categories={JSON.stringify(availableCategories || [])}
 		initialCategoryId={availableCategories && availableCategories.length > 0 ? availableCategories[0].id : undefined}
 	/>

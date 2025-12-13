@@ -57,10 +57,11 @@ export default defineConfig({
          maxRequestHeaderSize: 32 * 1024, // 32KB
       },
       build: {
-         minify: false,
+         minify: 'esbuild', // Enable minification untuk reduce JS size dan improve mobile performance
+         cssMinify: true, // Minify CSS juga
       },
    },
    ssr: {
-      minify: false,
+      minify: 'esbuild', // Enable SSR minification untuk reduce response size (improve TTFB)
    },
 });

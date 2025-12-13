@@ -154,7 +154,7 @@ const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href
 			}
 		</style>
 		
-		<!-- Defer non-critical CSS and JS loading untuk mengurangi render blocking -->
+		<!-- Defer non-critical CSS and JS loading untuk mengurangi render blocking dan main-thread work -->
 		<script is:inline>
 			// Defer CSS loading untuk non-critical CSS
 			// Defer JS loading untuk non-critical scripts (audit, a11y, etc)
@@ -175,13 +175,16 @@ const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href
 					}
 				}
 				
-				// Function to defer a script
+				// Function to defer a script (improve main-thread work)
 				function deferScript(script) {
 					if (script.hasAttribute('data-deferred')) return;
-					// Defer non-critical scripts (audit, a11y, aria-query)
 					const src = script.getAttribute('src') || '';
-					if (src.includes('audit') || src.includes('a11y') || src.includes('aria-query') || src.includes('axobject-query')) {
+					// Defer non-critical scripts (audit, a11y, aria-query, analytics, tracking)
+					if (src.includes('audit') || src.includes('a11y') || src.includes('aria-query') || 
+					    src.includes('axobject-query') || src.includes('analytics') || src.includes('gtag') ||
+					    src.includes('googletagmanager') || src.includes('hotjar') || src.includes('cloudflareinsights')) {
 						script.setAttribute('defer', '');
+						script.setAttribute('fetchpriority', 'low');
 						script.setAttribute('data-deferred', 'true');
 					}
 				}
@@ -250,37 +253,54 @@ const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href
 		
 		<link rel="manifest" href="/site.webmanifest" />
 		
-		<!-- Cloudflare Turnstile Script -->
-		<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+		<!-- Cloudflare Turnstile Script - Defer untuk improve LCP (hanya load saat diperlukan) -->
+		<!-- Script akan di-load on-demand saat form yang memerlukan Turnstile di-render -->
 		
-		<!-- Google Analytics 4 (GA4) -->
-		<!-- Google tag (gtag.js) - EmitenHub Analytics -->
+		<!-- Google Analytics 4 (GA4) - Defer untuk improve LCP dan main-thread work -->
+		<!-- Load setelah LCP untuk tidak block rendering -->
 		<script is:inline>
-			// Google Analytics configuration
-			const GA_MEASUREMENT_ID = 'G-M0VGR5DQEL';
-			const isProduction = window.location.hostname !== 'localhost' && !window.location.hostname.includes('127.0.0.1');
-			
-			// Only load GA in production (optional: remove isProduction check to track localhost too)
-			if (isProduction) {
-				// Load gtag.js
-				var gtagScript = document.createElement('script');
-				gtagScript.async = true;
-				gtagScript.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA_MEASUREMENT_ID;
-				document.head.appendChild(gtagScript);
+			// Google Analytics configuration - Defer untuk improve mobile performance
+			// Load setelah LCP untuk tidak block main-thread
+			(function() {
+				const GA_MEASUREMENT_ID = 'G-M0VGR5DQEL';
+				const isProduction = window.location.hostname !== 'localhost' && !window.location.hostname.includes('127.0.0.1');
 				
-				// Initialize dataLayer and gtag
-				window.dataLayer = window.dataLayer || [];
-				function gtag(){dataLayer.push(arguments);}
-				gtag('js', new Date());
-				gtag('config', GA_MEASUREMENT_ID, {
-					'anonymize_ip': true, // GDPR compliance - anonymize IP
-					'send_page_view': true,
-					'cookie_flags': 'SameSite=None;Secure' // Security flags
-				});
+				// Defer GA loading sampai setelah LCP (requestIdleCallback atau setTimeout)
+				function loadGA() {
+					if (!isProduction) return;
+					
+					// Initialize dataLayer first (non-blocking)
+					window.dataLayer = window.dataLayer || [];
+					function gtag(){dataLayer.push(arguments);}
+					window.gtag = gtag;
+					
+					// Load gtag.js script dengan defer
+					var gtagScript = document.createElement('script');
+					gtagScript.async = true;
+					gtagScript.defer = true;
+					gtagScript.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA_MEASUREMENT_ID;
+					gtagScript.setAttribute('fetchpriority', 'low'); // Low priority untuk tidak block LCP
+					document.head.appendChild(gtagScript);
+					
+					// Initialize config setelah script load
+					gtagScript.onload = function() {
+						gtag('js', new Date());
+						gtag('config', GA_MEASUREMENT_ID, {
+							'anonymize_ip': true,
+							'send_page_view': true,
+							'cookie_flags': 'SameSite=None;Secure'
+						});
+					};
+				}
 				
-				// Make gtag available globally for custom event tracking
-				window.gtag = gtag;
-			}
+				// Load GA setelah LCP (requestIdleCallback untuk better performance)
+				if ('requestIdleCallback' in window) {
+					requestIdleCallback(loadGA, { timeout: 2000 });
+				} else {
+					// Fallback untuk browsers tanpa requestIdleCallback
+					setTimeout(loadGA, 2000);
+				}
+			})();
 		</script>
 		
 		<slot name="head" />
