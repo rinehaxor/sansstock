@@ -40,9 +40,9 @@ const articlesWithAltText = (articles || []).map((article: any) => ({
 }));
 ---
 
-<section class="mb-8 sm:mb-16">
-	<div class="flex items-center justify-between mb-4 sm:mb-8">
-		<h2 class="text-2xl sm:text-3xl font-bold text-gray-900">Terkini</h2>
+<section class="mb-6 sm:mb-8 md:mb-12 lg:mb-16">
+	<div class="flex items-center justify-between mb-4 sm:mb-6 md:mb-8">
+		<h2 class="text-xl sm:text-2xl md:text-3xl font-bold text-gray-900">Terkini</h2>
 		<!-- <a href="/artikel" class="text-blue-600 hover:text-blue-700 font-medium flex items-center group text-sm sm:text-base">
 			<span class="hidden sm:inline">Lihat Semua</span>
 			<span class="sm:hidden">Semua</span>
@@ -52,9 +52,9 @@ const articlesWithAltText = (articles || []).map((article: any) => ({
 		</a> -->
 	</div>
 	
-	<div class="grid lg:grid-cols-3 gap-4 sm:gap-8">
+	<div class="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 lg:gap-8">
 		<!-- Main News Content -->
-		<div class="lg:col-span-2">
+		<div class="lg:col-span-2 order-1">
 			<NewsListClient 
 				client:load
 				articles={JSON.stringify(articlesWithAltText || [])}
@@ -62,7 +62,7 @@ const articlesWithAltText = (articles || []).map((article: any) => ({
 		</div>
 		
 		<!-- Popular News Sidebar -->
-		<div class="lg:col-span-1">
+		<div class="lg:col-span-1 order-2 space-y-4 sm:space-y-6">
 			<PopularNews />
 			<AdsWidget />
 			<TrendingTags />

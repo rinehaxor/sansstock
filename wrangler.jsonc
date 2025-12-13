@@ -1,0 +1,8 @@
+{
+   "name": "sansstocks",
+   // Update to today's date
+   "compatibility_date": "2025-01-13",
+   "compatibility_flags": ["nodejs_compat", "disable_nodejs_process_v2"],
+   "pages_build_output_dir": "./dist"
+}
+

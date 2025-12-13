@@ -52,8 +52,20 @@ export default function NewsPagination({ initialPage = 1, initialArticles = [], 
    const [currentPage, setCurrentPage] = useState(initialPage);
    const [totalPages, setTotalPages] = useState(initialTotalPages);
    const [loading, setLoading] = useState(false);
+   const [isMobile, setIsMobile] = useState(false);
 
    const limit = 10;
+
+   // Detect mobile on client-side
+   useEffect(() => {
+      const checkMobile = () => {
+         setIsMobile(window.innerWidth < 640);
+      };
+
+      checkMobile();
+      window.addEventListener('resize', checkMobile);
+      return () => window.removeEventListener('resize', checkMobile);
+   }, []);
 
    const fetchArticles = async (page: number) => {
       setLoading(true);
@@ -115,77 +127,159 @@ export default function NewsPagination({ initialPage = 1, initialArticles = [], 
 
    const generatePaginationItems = () => {
       const items: React.ReactNode[] = [];
-      const maxVisible = 5;
-      let startPage = Math.max(1, currentPage - Math.floor(maxVisible / 2));
-      let endPage = Math.min(totalPages, startPage + maxVisible - 1);
+      const maxVisible = isMobile ? 3 : 5;
 
-      if (endPage - startPage < maxVisible - 1) {
-         startPage = Math.max(1, endPage - maxVisible + 1);
-      }
-
-      if (startPage > 1) {
-         items.push(
-            <PaginationItem key="1">
-               <PaginationLink
-                  href={`?page=1`}
-                  onClick={(e) => {
-                     e.preventDefault();
-                     handlePageChange(1);
-                  }}
-                  isActive={currentPage === 1}
-               >
-                  1
-               </PaginationLink>
-            </PaginationItem>
-         );
-         if (startPage > 2) {
+      // For mobile, show simpler pagination
+      if (isMobile && totalPages > 5) {
+         // Show: [1] ... [current-1] [current] [current+1] ... [last]
+         if (currentPage > 2) {
             items.push(
-               <PaginationItem key="ellipsis-start">
-                  <PaginationEllipsis />
+               <PaginationItem key="1">
+                  <PaginationLink
+                     href={`?page=1`}
+                     onClick={(e) => {
+                        e.preventDefault();
+                        handlePageChange(1);
+                     }}
+                     isActive={currentPage === 1}
+                     className="min-w-[2.25rem]"
+                  >
+                     1
+                  </PaginationLink>
+               </PaginationItem>
+            );
+            if (currentPage > 3) {
+               items.push(
+                  <PaginationItem key="ellipsis-start">
+                     <PaginationEllipsis />
+                  </PaginationItem>
+               );
+            }
+         }
+
+         // Show current page and neighbors
+         const start = Math.max(1, currentPage - 1);
+         const end = Math.min(totalPages, currentPage + 1);
+
+         for (let i = start; i <= end; i++) {
+            if (i === 1 && currentPage > 2) continue; // Already added
+            items.push(
+               <PaginationItem key={i}>
+                  <PaginationLink
+                     href={`?page=${i}`}
+                     onClick={(e) => {
+                        e.preventDefault();
+                        handlePageChange(i);
+                     }}
+                     isActive={currentPage === i}
+                     className="min-w-[2.25rem]"
+                  >
+                     {i}
+                  </PaginationLink>
                </PaginationItem>
             );
          }
-      }
 
-      for (let i = startPage; i <= endPage; i++) {
-         items.push(
-            <PaginationItem key={i}>
-               <PaginationLink
-                  href={`?page=${i}`}
-                  onClick={(e) => {
-                     e.preventDefault();
-                     handlePageChange(i);
-                  }}
-                  isActive={currentPage === i}
-               >
-                  {i}
-               </PaginationLink>
-            </PaginationItem>
-         );
-      }
-
-      if (endPage < totalPages) {
-         if (endPage < totalPages - 1) {
+         if (currentPage < totalPages - 1) {
+            if (currentPage < totalPages - 2) {
+               items.push(
+                  <PaginationItem key="ellipsis-end">
+                     <PaginationEllipsis />
+                  </PaginationItem>
+               );
+            }
             items.push(
-               <PaginationItem key="ellipsis-end">
-                  <PaginationEllipsis />
+               <PaginationItem key={totalPages}>
+                  <PaginationLink
+                     href={`?page=${totalPages}`}
+                     onClick={(e) => {
+                        e.preventDefault();
+                        handlePageChange(totalPages);
+                     }}
+                     isActive={currentPage === totalPages}
+                     className="min-w-[2.25rem]"
+                  >
+                     {totalPages}
+                  </PaginationLink>
                </PaginationItem>
             );
          }
-         items.push(
-            <PaginationItem key={totalPages}>
-               <PaginationLink
-                  href={`?page=${totalPages}`}
-                  onClick={(e) => {
-                     e.preventDefault();
-                     handlePageChange(totalPages);
-                  }}
-                  isActive={currentPage === totalPages}
-               >
-                  {totalPages}
-               </PaginationLink>
-            </PaginationItem>
-         );
+      } else {
+         // Desktop: show more pages
+         let startPage = Math.max(1, currentPage - Math.floor(maxVisible / 2));
+         let endPage = Math.min(totalPages, startPage + maxVisible - 1);
+
+         if (endPage - startPage < maxVisible - 1) {
+            startPage = Math.max(1, endPage - maxVisible + 1);
+         }
+
+         if (startPage > 1) {
+            items.push(
+               <PaginationItem key="1">
+                  <PaginationLink
+                     href={`?page=1`}
+                     onClick={(e) => {
+                        e.preventDefault();
+                        handlePageChange(1);
+                     }}
+                     isActive={currentPage === 1}
+                     className="min-w-[2.25rem]"
+                  >
+                     1
+                  </PaginationLink>
+               </PaginationItem>
+            );
+            if (startPage > 2) {
+               items.push(
+                  <PaginationItem key="ellipsis-start">
+                     <PaginationEllipsis />
+                  </PaginationItem>
+               );
+            }
+         }
+
+         for (let i = startPage; i <= endPage; i++) {
+            items.push(
+               <PaginationItem key={i}>
+                  <PaginationLink
+                     href={`?page=${i}`}
+                     onClick={(e) => {
+                        e.preventDefault();
+                        handlePageChange(i);
+                     }}
+                     isActive={currentPage === i}
+                     className="min-w-[2.25rem]"
+                  >
+                     {i}
+                  </PaginationLink>
+               </PaginationItem>
+            );
+         }
+
+         if (endPage < totalPages) {
+            if (endPage < totalPages - 1) {
+               items.push(
+                  <PaginationItem key="ellipsis-end">
+                     <PaginationEllipsis />
+                  </PaginationItem>
+               );
+            }
+            items.push(
+               <PaginationItem key={totalPages}>
+                  <PaginationLink
+                     href={`?page=${totalPages}`}
+                     onClick={(e) => {
+                        e.preventDefault();
+                        handlePageChange(totalPages);
+                     }}
+                     isActive={currentPage === totalPages}
+                     className="min-w-[2.25rem]"
+                  >
+                     {totalPages}
+                  </PaginationLink>
+               </PaginationItem>
+            );
+         }
       }
 
       return items;
@@ -267,9 +361,9 @@ export default function NewsPagination({ initialPage = 1, initialArticles = [], 
          </div>
 
          {/* Pagination */}
-         <div className="mt-4 sm:mt-8">
-            <Pagination>
-               <PaginationContent>
+         <div className="mt-4 sm:mt-8 w-full overflow-x-auto">
+            <Pagination className="w-full max-w-full">
+               <PaginationContent className="w-full max-w-full justify-center flex-wrap">
                   <PaginationItem>
                      <PaginationPrevious
                         href={currentPage > 1 ? `?page=${currentPage - 1}` : undefined}

@@ -1,7 +1,7 @@
 // Wrapper component for NewsCard in React components
 // Uses proper img attributes to minimize Astro warnings about Image component
 
-import { getOptimizedImageUrl } from '../lib/utils';
+import { getOptimizedImageUrl, truncateText } from '../lib/utils';
 
 interface NewsCardWrapperProps {
    id: number;
@@ -69,7 +69,7 @@ export default function NewsCardWrapper({ id, title, slug, summary, thumbnail_ur
             <div className="flex-1 min-w-0">
                <a href={articleUrl} className="block">
                   <h3 className="text-lg sm:text-xl font-bold text-gray-900 group-hover:text-blue-600 mb-2 leading-tight">{title}</h3>
-                  <p className="text-sm text-gray-600 mb-3 line-clamp-2 sm:line-clamp-2">{summary || 'Tidak ada ringkasan tersedia...'}</p>
+                  <p className="text-sm text-gray-600 mb-3">{truncateText(summary, 150)}</p>
                </a>
                <p className="text-xs sm:text-sm text-blue-600 font-medium">
                   {categories?.slug ? (

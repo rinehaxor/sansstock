@@ -8,11 +8,7 @@ Disallow: /portal/
 Disallow: /api/
 
 # Sitemap location
-# Update this URL to match your actual domain
 Sitemap: https://emitenhub.com/sitemap.xml
-
-# Crawl-delay (optional, uncomment if needed)
-# Crawl-delay: 1
 
 # Specific rules for major search engines
 User-agent: Googlebot
@@ -26,4 +22,3 @@ Allow: /
 Disallow: /dashboard/
 Disallow: /portal/
 Disallow: /api/
-

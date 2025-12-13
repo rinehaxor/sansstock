@@ -1,9 +1,9 @@
 'use client';
 
 import * as React from 'react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from './ui/pagination';
-import { getOptimizedImageUrl } from '../lib/utils';
+import { getOptimizedImageUrl, truncateText } from '../lib/utils';
 
 interface Article {
    id: number;
@@ -58,7 +58,19 @@ export default function NewsList({ articles: articlesJson, initialPage = 1 }: Ne
    }, [articlesJson]);
 
    const [currentPage, setCurrentPage] = useState(initialPage);
+   const [isMobile, setIsMobile] = useState(false);
    const itemsPerPage = 10;
+
+   // Detect mobile on client-side
+   useEffect(() => {
+      const checkMobile = () => {
+         setIsMobile(window.innerWidth < 640);
+      };
+
+      checkMobile();
+      window.addEventListener('resize', checkMobile);
+      return () => window.removeEventListener('resize', checkMobile);
+   }, []);
 
    // Pagination logic
    const totalPages = Math.ceil(allArticles.length / itemsPerPage);
@@ -67,35 +79,56 @@ export default function NewsList({ articles: articlesJson, initialPage = 1 }: Ne
    const paginatedArticles = allArticles.slice(startIndex, endIndex);
 
    // Generate page numbers for pagination
+   // Responsive: show fewer pages on mobile
    const getPageNumbers = () => {
       const pages: (number | 'ellipsis')[] = [];
-      const maxVisible = 5;
+      const maxVisible = isMobile ? 3 : 5;
 
       if (totalPages <= maxVisible) {
          for (let i = 1; i <= totalPages; i++) {
             pages.push(i);
          }
       } else {
-         if (currentPage <= 3) {
-            for (let i = 1; i <= 4; i++) {
+         if (currentPage <= 2) {
+            // Show first pages
+            for (let i = 1; i <= (isMobile ? 2 : 3); i++) {
                pages.push(i);
             }
-            pages.push('ellipsis');
-            pages.push(totalPages);
-         } else if (currentPage >= totalPages - 2) {
-            pages.push(1);
-            pages.push('ellipsis');
-            for (let i = totalPages - 3; i <= totalPages; i++) {
+            if (!isMobile) {
+               pages.push('ellipsis');
+               pages.push(totalPages);
+            } else {
+               // On mobile, just show current and last
+               if (currentPage < totalPages) {
+                  pages.push('ellipsis');
+                  pages.push(totalPages);
+               }
+            }
+         } else if (currentPage >= totalPages - 1) {
+            // Show last pages
+            if (!isMobile) {
+               pages.push(1);
+               pages.push('ellipsis');
+            }
+            for (let i = isMobile ? totalPages - 1 : totalPages - 2; i <= totalPages; i++) {
                pages.push(i);
             }
          } else {
-            pages.push(1);
-            pages.push('ellipsis');
-            for (let i = currentPage - 1; i <= currentPage + 1; i++) {
+            // Show middle pages
+            if (!isMobile) {
+               pages.push(1);
+               pages.push('ellipsis');
+            }
+            for (let i = currentPage - (isMobile ? 0 : 1); i <= currentPage + (isMobile ? 0 : 1); i++) {
                pages.push(i);
             }
-            pages.push('ellipsis');
-            pages.push(totalPages);
+            if (!isMobile) {
+               pages.push('ellipsis');
+               pages.push(totalPages);
+            } else {
+               pages.push('ellipsis');
+               pages.push(totalPages);
+            }
          }
       }
 
@@ -103,7 +136,7 @@ export default function NewsList({ articles: articlesJson, initialPage = 1 }: Ne
    };
 
    return (
-      <div className="space-y-4 sm:space-y-8">
+      <div className="space-y-4 sm:space-y-6 md:space-y-8">
          {paginatedArticles.length > 0 ? (
             paginatedArticles.map((article) => {
                const timeAgo = formatTimeAgo(article.published_at || article.created_at);
@@ -113,24 +146,23 @@ export default function NewsList({ articles: articlesJson, initialPage = 1 }: Ne
                const categoryUrl = categorySlug ? `/categories/${categorySlug}` : '';
 
                return (
-                  <article key={article.id} className="group bg-white rounded-xl border border-gray-200 p-4 sm:p-6 hover:shadow-md transition-shadow">
-                     <div className="flex flex-col sm:flex-row gap-4 sm:gap-6">
-                        <a href={articleUrl} className="flex-shrink-0 w-full sm:w-48">
+                  <article key={article.id} className="group bg-white rounded-xl border border-gray-200 p-3 sm:p-4 md:p-6 hover:shadow-md transition-shadow w-full">
+                     <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 md:gap-6">
+                        <a href={articleUrl} className="flex-shrink-0 w-full sm:w-48 md:w-48">
                            {article.thumbnail_url ? (
                               <img
                                  src={getOptimizedImageUrl(article.thumbnail_url, 192, 128) || article.thumbnail_url}
                                  alt={article.thumbnail_alt || article.title || 'Article thumbnail'}
-                                 className="w-full sm:w-48 h-48 sm:h-32 rounded-lg object-cover"
+                                 className="w-full sm:w-48 md:w-48 h-auto sm:h-32 md:h-32 rounded-lg object-cover aspect-[16/9] sm:aspect-auto"
                                  loading="lazy"
                                  width={192}
                                  height={128}
                                  decoding="async"
                                  fetchPriority="low"
                                  sizes="(max-width: 640px) 100vw, 192px"
-                                 style={{ aspectRatio: '192/128' }}
                               />
                            ) : (
-                              <div className="w-full sm:w-48 h-48 sm:h-32 rounded-lg bg-gradient-to-br from-gray-400 to-gray-500 flex items-center justify-center">
+                              <div className="w-full sm:w-48 md:w-48 h-[180px] sm:h-32 md:h-32 rounded-lg bg-gradient-to-br from-gray-400 to-gray-500 flex items-center justify-center">
                                  <svg className="w-12 h-12 text-white opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path
                                        strokeLinecap="round"
@@ -142,12 +174,12 @@ export default function NewsList({ articles: articlesJson, initialPage = 1 }: Ne
                               </div>
                            )}
                         </a>
-                        <div className="flex-1 min-w-0">
-                           <a href={articleUrl} className="block">
-                              <h3 className="text-lg sm:text-xl font-bold text-gray-900 group-hover:text-blue-600 mb-2 leading-tight">{article.title}</h3>
-                              <p className="text-sm text-gray-600 mb-3 line-clamp-2">{article.summary || 'Tidak ada ringkasan tersedia...'}</p>
+                        <div className="flex-1 min-w-0 flex flex-col">
+                           <a href={articleUrl} className="block flex-1">
+                              <h3 className="text-base sm:text-lg md:text-xl font-bold text-gray-900 group-hover:text-blue-600 mb-2 leading-tight line-clamp-2 sm:line-clamp-3">{article.title}</h3>
+                              <p className="text-xs sm:text-sm text-gray-600 mb-2 sm:mb-3 hidden sm:block">{truncateText(article.summary, 150)}</p>
                            </a>
-                           <p className="text-xs sm:text-sm text-blue-600 font-medium">
+                           <p className="text-xs sm:text-sm text-blue-600 font-medium mt-auto">
                               {categorySlug ? (
                                  <>
                                     <a href={categoryUrl} className="hover:underline">
@@ -173,9 +205,9 @@ export default function NewsList({ articles: articlesJson, initialPage = 1 }: Ne
 
          {/* Pagination */}
          {totalPages > 1 && (
-            <div className="flex justify-center pt-4 sm:pt-8">
-               <Pagination>
-                  <PaginationContent>
+            <div className="flex justify-center pt-4 sm:pt-8 w-full overflow-x-auto">
+               <Pagination className="w-full max-w-full">
+                  <PaginationContent className="w-full max-w-full justify-center flex-wrap">
                      <PaginationItem>
                         <PaginationPrevious
                            href="#"
@@ -209,6 +241,7 @@ export default function NewsList({ articles: articlesJson, initialPage = 1 }: Ne
                                     window.scrollTo({ top: 0, behavior: 'smooth' });
                                  }}
                                  isActive={currentPage === page}
+                                 className="min-w-[2.25rem]"
                               >
                                  {page}
                               </PaginationLink>

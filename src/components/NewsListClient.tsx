@@ -91,10 +91,10 @@ export default function NewsListClient({ initialPage = 1, initialArticles = [], 
    // Hide server-rendered content when paginated (client-side only)
    useEffect(() => {
       if (!isClient) return;
-      
+
       const newsSection = document.getElementById('news-list-section');
       const clientSection = document.getElementById('news-list-section-client');
-      
+
       if (!newsSection) return;
 
       // Hide server-rendered content when page changes (React will render new content)
@@ -120,10 +120,10 @@ export default function NewsListClient({ initialPage = 1, initialArticles = [], 
                <p className="text-gray-500 text-lg mt-4">Memuat artikel...</p>
             </div>
          )}
-         
+
          {/* Client-side rendered articles when paginated (only render if page changed and on client) */}
          {isClient && currentPage !== initialPage && articles.length > 0 && !loading && (
-            <div id="news-list-section-client" className="space-y-6">
+            <div id="news-list-section-client" className="space-y-4 sm:space-y-6">
                {articles.map((article) => (
                   <NewsCard
                      key={article.id}
@@ -143,30 +143,39 @@ export default function NewsListClient({ initialPage = 1, initialArticles = [], 
 
          {/* Pagination Controls */}
          {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-2 mt-8">
+            <div className="flex items-center justify-center gap-2 sm:gap-3 mt-6 sm:mt-8 flex-wrap px-2">
                {/* Previous Button */}
                <button
                   onClick={() => handlePageChange(currentPage - 1)}
                   disabled={currentPage <= 1 || loading}
-                  className={`px-4 py-2 rounded-lg border transition-colors ${currentPage > 1 && !loading ? 'border-gray-300 text-gray-700 hover:bg-gray-50' : 'border-gray-300 text-gray-500 bg-gray-100 cursor-not-allowed'}`}
+                  className={`px-3 sm:px-4 py-2 rounded-lg border transition-colors text-sm sm:text-base ${
+                     currentPage > 1 && !loading ? 'border-gray-300 text-gray-700 hover:bg-gray-50' : 'border-gray-300 text-gray-500 bg-gray-100 cursor-not-allowed'
+                  }`}
+                  aria-label="Previous page"
                >
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
                   </svg>
                </button>
 
                {/* Page Info */}
-               <span className="px-4 py-2 text-sm text-gray-700">
-                  Halaman {currentPage} dari {totalPages}
+               <span className="px-2 sm:px-4 py-2 text-xs sm:text-sm text-gray-700 whitespace-nowrap">
+                  <span className="hidden sm:inline">Halaman </span>
+                  <span className="font-semibold">{currentPage}</span>
+                  <span className="hidden sm:inline"> dari {totalPages}</span>
+                  <span className="sm:hidden">/{totalPages}</span>
                </span>
 
                {/* Next Button */}
                <button
                   onClick={() => handlePageChange(currentPage + 1)}
                   disabled={currentPage >= totalPages || loading}
-                  className={`px-4 py-2 rounded-lg border transition-colors ${currentPage < totalPages && !loading ? 'border-gray-300 text-gray-700 hover:bg-gray-50' : 'border-gray-300 text-gray-500 bg-gray-100 cursor-not-allowed'}`}
+                  className={`px-3 sm:px-4 py-2 rounded-lg border transition-colors text-sm sm:text-base ${
+                     currentPage < totalPages && !loading ? 'border-gray-300 text-gray-700 hover:bg-gray-50' : 'border-gray-300 text-gray-500 bg-gray-100 cursor-not-allowed'
+                  }`}
+                  aria-label="Next page"
                >
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
                   </svg>
                </button>
