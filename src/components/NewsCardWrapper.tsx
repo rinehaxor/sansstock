@@ -2,6 +2,7 @@
 // Uses proper img attributes to minimize Astro warnings about Image component
 
 import { getOptimizedImageUrl, truncateText } from '../lib/utils';
+import { useEffect, useRef } from 'react';
 
 interface NewsCardWrapperProps {
    id: number;
@@ -23,6 +24,18 @@ interface NewsCardWrapperProps {
 // For now, we'll render it with proper img attributes to minimize warnings
 export default function NewsCardWrapper({ id, title, slug, summary, thumbnail_url, thumbnail_alt, published_at, created_at, categories }: NewsCardWrapperProps) {
    const category = categories?.name || 'Umum';
+   const prefetchedRef = useRef(false);
+
+   // Prefetch article page on hover for better perceived performance
+   const handleMouseEnter = () => {
+      if (!prefetchedRef.current) {
+         const link = document.createElement('link');
+         link.rel = 'prefetch';
+         link.href = `/artikel/${id}/${slug}`;
+         document.head.appendChild(link);
+         prefetchedRef.current = true;
+      }
+   };
 
    function getTimeAgo(dateString: string | null): string {
       if (!dateString) return 'Baru saja';
@@ -41,7 +54,7 @@ export default function NewsCardWrapper({ id, title, slug, summary, thumbnail_ur
    const articleUrl = `/artikel/${id}/${slug}`;
 
    return (
-      <article className="group bg-white rounded-xl border border-gray-200 p-4 sm:p-6 hover:shadow-md transition-shadow">
+      <article className="group bg-white rounded-xl border border-gray-200 p-4 sm:p-6 hover:shadow-md transition-shadow" onMouseEnter={handleMouseEnter}>
          <div className="flex flex-col sm:flex-row gap-4 sm:gap-6">
             <a href={articleUrl} className="flex-shrink-0 w-full sm:w-48">
                {thumbnail_url ? (
