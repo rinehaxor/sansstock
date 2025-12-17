@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import NewsCard from './NewsCardWrapper';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from './ui/tabs';
+import { browserCache, BROWSER_CACHE_KEYS } from '../lib/browser-cache';
 
 interface Category {
    id: number;
@@ -77,20 +78,28 @@ export default function CategoryTabs({ categories: categoriesProp, initialCatego
       setLoading(true);
       setError(null);
 
-      fetch(`/api/articles?category_id=${activeCategoryId}&status=published&limit=2`)
-         .then((response) => {
-            if (!response.ok) {
-               throw new Error(`HTTP ${response.status}`);
-            }
-            return response.json();
-         })
-         .then((result) => {
-            const articlesData = result.data || result.articles || [];
-            if (Array.isArray(articlesData)) {
-               setArticles(articlesData);
-            } else {
-               setArticles([]);
-            }
+      // Use browser cache to reduce API calls
+      const cacheKey = BROWSER_CACHE_KEYS.ARTICLES_BY_CATEGORY(activeCategoryId, 2);
+
+      browserCache
+         .getOrFetch(
+            cacheKey,
+            () =>
+               fetch(`/api/articles?category_id=${activeCategoryId}&status=published&limit=2`)
+                  .then((response) => {
+                     if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}`);
+                     }
+                     return response.json();
+                  })
+                  .then((result) => {
+                     const articlesData = result.data || result.articles || [];
+                     return Array.isArray(articlesData) ? articlesData : [];
+                  }),
+            5 * 60 * 1000 // Cache for 5 minutes
+         )
+         .then((articlesData) => {
+            setArticles(articlesData);
          })
          .catch((err) => {
             console.error('Error fetching articles:', err);

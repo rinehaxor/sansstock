@@ -214,6 +214,10 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 			</>
 		)}
 		
+		{/* Additional resource hints for performance */}
+		<link rel="preconnect" href="https://aitfpijkletoyuxujmnc.supabase.co" crossorigin />
+		<link rel="dns-prefetch" href="https://aitfpijkletoyuxujmnc.supabase.co" />
+		
 		{/* Preload initial category articles API request */}
 		{availableCategories && availableCategories.length > 0 && (
 			<link rel="prefetch" href={`/api/articles?category_id=${availableCategories[0].id}&status=published&limit=4`} as="fetch" crossorigin="anonymous" />
@@ -326,6 +330,7 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 	</Fragment>
 
 	<div class="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-6 xl:px-8 py-4 sm:py-6 md:py-6 lg:py-8">
+	<!-- MarketTicker DISABLED for performance - causing 10+ requests and 500ms overhead -->
 	<!-- <MarketTicker /> -->
 	<!-- FeaturedNews is LCP element - load first -->
 	<FeaturedNews />
@@ -333,9 +338,9 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 	<MarketOverview />
 
 	<!-- CategoryTabs - defer hydration untuk improve main-thread work di mobile -->
-	<!-- client:idle akan load setelah browser idle, tidak block LCP -->
+	<!-- client:visible akan load hanya saat component visible di viewport -->
 	<CategoryTabs 
-		client:idle
+		client:visible
 		categories={JSON.stringify(availableCategories || [])}
 		initialCategoryId={availableCategories && availableCategories.length > 0 ? availableCategories[0].id : undefined}
 	/>

@@ -1,0 +1,71 @@
+# Cloudflare Cache Headers for Performance Optimization
+# This file configures caching for HTML pages and static assets
+
+# ============================================
+# HTML Pages - Cache for better performance
+# ============================================
+
+# Homepage - Cache for 5 minutes
+/
+  Cache-Control: public, max-age=300, s-maxage=300
+  CDN-Cache-Control: max-age=300
+
+# Article pages - Cache for 10 minutes
+/artikel/*
+  Cache-Control: public, max-age=600, s-maxage=600
+  CDN-Cache-Control: max-age=600
+
+# Category pages - Cache for 5 minutes
+/categories/*
+  Cache-Control: public, max-age=300, s-maxage=300
+  CDN-Cache-Control: max-age=300
+
+# Tag pages - Cache for 5 minutes
+/tags/*
+  Cache-Control: public, max-age=300, s-maxage=300
+  CDN-Cache-Control: max-age=300
+
+# ============================================
+# Static Assets - Long-term cache (1 year)
+# ============================================
+
+# JavaScript files
+/*.js
+  Cache-Control: public, max-age=31536000, immutable
+
+# CSS files
+/*.css
+  Cache-Control: public, max-age=31536000, immutable
+
+# Font files
+/*.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/*.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+# Image files
+/*.svg
+  Cache-Control: public, max-age=31536000, immutable
+
+/*.png
+  Cache-Control: public, max-age=31536000, immutable
+
+/*.jpg
+  Cache-Control: public, max-age=31536000, immutable
+
+/*.jpeg
+  Cache-Control: public, max-age=31536000, immutable
+
+/*.webp
+  Cache-Control: public, max-age=31536000, immutable
+
+/*.ico
+  Cache-Control: public, max-age=31536000, immutable
+
+# ============================================
+# API Routes - No cache (dynamic content)
+# ============================================
+
+/api/*
+  Cache-Control: no-cache, no-store, must-revalidate
