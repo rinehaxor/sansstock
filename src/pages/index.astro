@@ -267,6 +267,69 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 			return <script type="application/ld+json" set:html={JSON.stringify(orgData)} />;
 		})()}
 		
+		{/* Structured Data (JSON-LD) - FinancialService */}
+		{true && (() => {
+			const financialServiceData = {
+				"@context": "https://schema.org",
+				"@type": "FinancialService",
+				"name": "EmitenHub",
+				"alternateName": "EmitenHub - Portal Berita Ekonomi & Saham Indonesia",
+				"url": siteUrl,
+				"description": "Portal berita ekonomi, saham, dan analisis pasar terpercaya di Indonesia. Menyediakan informasi terkini tentang pasar modal, analisis saham, dan berita ekonomi untuk investor.",
+				"areaServed": {
+					"@type": "Country",
+					"name": "Indonesia"
+				},
+				"serviceType": [
+					"Berita Ekonomi",
+					"Analisis Pasar Saham",
+					"Informasi Investasi",
+					"Analisis Fundamental",
+					"Analisis Teknikal"
+				],
+				"hasOfferCatalog": {
+					"@type": "OfferCatalog",
+					"name": "Layanan Informasi Keuangan",
+					"itemListElement": [
+						{
+							"@type": "Offer",
+							"itemOffered": {
+								"@type": "Service",
+								"name": "Berita Pasar Saham",
+								"description": "Berita terkini seputar pasar saham Indonesia dan global"
+							}
+						},
+						{
+							"@type": "Offer",
+							"itemOffered": {
+								"@type": "Service",
+								"name": "Analisis Saham",
+								"description": "Analisis fundamental dan teknikal saham-saham Indonesia"
+							}
+						},
+						{
+							"@type": "Offer",
+							"itemOffered": {
+								"@type": "Service",
+								"name": "Berita Ekonomi",
+								"description": "Informasi terkini tentang ekonomi makro Indonesia dan global"
+							}
+						}
+					]
+				},
+				"provider": {
+					"@type": "Organization",
+					"name": "EmitenHub",
+					"url": siteUrl
+				},
+				"audience": {
+					"@type": "Audience",
+					"audienceType": "Investor, Trader, dan Masyarakat Umum yang Tertarik dengan Pasar Modal"
+				}
+			};
+			return <script type="application/ld+json" set:html={JSON.stringify(financialServiceData)} />;
+		})()}
+		
 		{/* Structured Data (JSON-LD) - WebSite */}
 		{true && (() => {
 			const categoryNavItems = availableCategories && availableCategories.length > 0 

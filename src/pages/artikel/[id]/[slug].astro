@@ -431,9 +431,23 @@ const tags = allKeywords.join(', ') || '';
         "datePublished": article.published_at || article.created_at,
         "dateModified": article.updated_at || article.created_at,
         "author": {
-          "@type": "Organization",
-          "name": "EmitenHub",
-          "url": siteUrl
+          "@type": "Person",
+          "name": "Tim Redaksi EmitenHub",
+          "url": `${siteUrl}/tentang-kami`,
+          "jobTitle": "Financial Analyst & Editor",
+          "description": "Tim redaksi EmitenHub terdiri dari analis keuangan berpengalaman yang fokus pada pasar modal Indonesia, dengan keahlian dalam analisis fundamental, teknikal, dan berita ekonomi.",
+          "knowsAbout": [
+            "Pasar Modal Indonesia",
+            "Analisis Saham",
+            "Ekonomi Makro",
+            "Investasi",
+            "Laporan Keuangan"
+          ],
+          "worksFor": {
+            "@type": "Organization",
+            "name": "EmitenHub",
+            "url": siteUrl
+          }
         },
         "publisher": {
           "@type": "Organization",

@@ -253,6 +253,36 @@ const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href
 		
 		<link rel="manifest" href="/site.webmanifest" />
 		
+		<!-- Structured Data (JSON-LD) - WebSite with SearchAction -->
+		<!-- This enables the Google search box in search results -->
+		<script type="application/ld+json" set:html={JSON.stringify({
+			"@context": "https://schema.org",
+			"@type": "WebSite",
+			"name": "EmitenHub",
+			"alternateName": "EmitenHub - Portal Berita Ekonomi & Saham Indonesia",
+			"url": startUrl,
+			"description": "Portal berita ekonomi, saham, dan analisis pasar terpercaya di Indonesia",
+			"potentialAction": {
+				"@type": "SearchAction",
+				"target": {
+					"@type": "EntryPoint",
+					"urlTemplate": `${startUrl}search?q={search_term_string}`
+				},
+				"query-input": "required name=search_term_string"
+			},
+			"publisher": {
+				"@type": "Organization",
+				"name": "EmitenHub",
+				"url": startUrl,
+				"logo": {
+					"@type": "ImageObject",
+					"url": `${startUrl}logo.png`,
+					"width": 200,
+					"height": 200
+				}
+			}
+		})} />
+		
 		<!-- Cloudflare Turnstile Script - Defer untuk improve LCP (hanya load saat diperlukan) -->
 		<!-- Script akan di-load on-demand saat form yang memerlukan Turnstile di-render -->
 		

@@ -34,6 +34,7 @@ Disallow: /
 
 # Sitemap location
 Sitemap: https://emitenhub.com/sitemap.xml
+Sitemap: https://emitenhub.com/news-sitemap.xml
 
 # Specific rules for major search engines
 User-agent: Googlebot
