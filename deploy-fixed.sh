@@ -39,8 +39,8 @@ server {
     add_header X-Cache-Status $upstream_cache_status;
     access_log off;
     
-    # IPv6 fix - Astro listens on ::1 (IPv6 localhost)
-    proxy_pass http://[::1]:4321;
+    # Astro listens on 127.0.0.1 (IPv4 localhost)
+    proxy_pass http://127.0.0.1:4321;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
@@ -55,8 +55,7 @@ server {
     add_header X-Cache-Status $upstream_cache_status;
     access_log off;
     
-    # IPv6 fix
-    proxy_pass http://[::1]:4321;
+    proxy_pass http://127.0.0.1:4321;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
@@ -66,8 +65,7 @@ server {
 
   # API routes - NO CACHE
   location /api/ {
-    # IPv6 fix
-    proxy_pass http://[::1]:4321;
+    proxy_pass http://127.0.0.1:4321;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
@@ -80,8 +78,7 @@ server {
 
   # Dashboard - NO CACHE
   location /dashboard/ {
-    # IPv6 fix
-    proxy_pass http://[::1]:4321;
+    proxy_pass http://127.0.0.1:4321;
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
@@ -96,8 +93,7 @@ server {
 
   # Homepage - Cache 3 minutes (balance speed & freshness for news)
   location = / {
-    # IPv6 fix
-    proxy_pass http://[::1]:4321;
+    proxy_pass http://127.0.0.1:4321;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
@@ -118,8 +114,7 @@ server {
 
   # Artikel pages - Cache 30 minutes (articles rarely change after publish)
   location ~* ^/artikel/ {
-    # IPv6 fix
-    proxy_pass http://[::1]:4321;
+    proxy_pass http://127.0.0.1:4321;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
@@ -141,8 +136,7 @@ server {
 
   # Category pages - Cache 5 minutes
   location ~* ^/categories/ {
-    # IPv6 fix
-    proxy_pass http://[::1]:4321;
+    proxy_pass http://127.0.0.1:4321;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
@@ -163,8 +157,7 @@ server {
 
   # Tag pages - Cache 5 minutes
   location ~* ^/tags/ {
-    # IPv6 fix
-    proxy_pass http://[::1]:4321;
+    proxy_pass http://127.0.0.1:4321;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
@@ -185,8 +178,7 @@ server {
 
   # All other routes
   location / {
-    # IPv6 fix
-    proxy_pass http://[::1]:4321;
+    proxy_pass http://127.0.0.1:4321;
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
