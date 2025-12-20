@@ -61,7 +61,7 @@ echo ""
 
 echo "📁 Setting up application directory..."
 
-APP_DIR="/var/www/emitenhub"
+APP_DIR="/var/www/sansstock"
 APP_USER=$(whoami)
 
 # Create directory if not exists
@@ -101,10 +101,10 @@ if [ ! -f "package.json" ]; then
     echo ""
     echo "📋 Please upload your project files first:"
     echo "   From your local machine, run:"
-    echo "   scp -r /path/to/sansstocks/* user@your-vps:/var/www/emitenhub/"
+    echo "   scp -r /path/to/sansstock/* user@your-vps:/var/www/sansstock/"
     echo ""
     echo "   Or use Git:"
-    echo "   cd /var/www/emitenhub"
+    echo "   cd /var/www/sansstock"
     echo "   git clone https://github.com/rinehaxor/sansstock.git ."
     echo "   # or if already cloned:"
     echo "   git pull origin main"

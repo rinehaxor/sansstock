@@ -20,11 +20,11 @@ Ada 2 cara untuk upload project:
 ssh user@your-vps-ip
 
 # Buat direktori jika belum ada
-sudo mkdir -p /var/www/emitenhub
-sudo chown -R $(whoami):$(whoami) /var/www/emitenhub
+sudo mkdir -p /var/www/sansstock
+sudo chown -R $(whoami):$(whoami) /var/www/sansstock
 
 # Clone atau pull project
-cd /var/www/emitenhub
+cd /var/www/sansstock
 
 # Jika belum pernah clone:
 git clone https://github.com/rinehaxor/sansstock.git .
@@ -37,7 +37,7 @@ git pull origin main
 
 ```bash
 # Dari komputer lokal (Windows PowerShell)
-scp -r d:/ProjekGabut/sansstocks/sansstocks/* user@your-vps-ip:/var/www/emitenhub/
+scp -r d:/ProjekGabut/sansstocks/sansstocks/* user@your-vps-ip:/var/www/sansstock/
 ```
 
 ### 2. Upload File .env
@@ -46,14 +46,14 @@ scp -r d:/ProjekGabut/sansstocks/sansstocks/* user@your-vps-ip:/var/www/emitenhu
 
 ```bash
 # Dari komputer lokal
-scp d:/ProjekGabut/sansstocks/sansstocks/.env user@your-vps-ip:/var/www/emitenhub/
+scp d:/ProjekGabut/sansstocks/sansstocks/.env user@your-vps-ip:/var/www/sansstock/
 ```
 
 Atau edit langsung di VPS:
 
 ```bash
 # Di VPS
-cd /var/www/emitenhub
+cd /var/www/sansstock
 nano .env
 # Paste isi .env Anda, lalu Ctrl+X, Y, Enter
 ```
@@ -62,7 +62,7 @@ nano .env
 
 ```bash
 # Di VPS, cek apakah file-file penting ada
-cd /var/www/emitenhub
+cd /var/www/sansstock
 ls -la
 
 # Pastikan ada:
@@ -78,7 +78,7 @@ ls -la
 ### 1. Jalankan Script Deployment
 
 ```bash
-cd /var/www/emitenhub
+cd /var/www/sansstock
 chmod +x redeploy-vps.sh
 ./redeploy-vps.sh
 ```
@@ -139,7 +139,7 @@ sudo certbot --nginx -d emitenhub.com -d www.emitenhub.com
 
 ```bash
 # Di VPS
-cd /var/www/emitenhub
+cd /var/www/sansstock
 git pull origin main
 # atau clone jika belum pernah
 git clone https://github.com/rinehaxor/sansstock.git .
