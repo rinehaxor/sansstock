@@ -91,12 +91,30 @@ echo ""
 
 echo "🏗️  Building application..."
 
-# Navigate to project directory (adjust this path as needed)
+# Navigate to project directory
 cd "$APP_DIR"
+
+# Check if package.json exists
+if [ ! -f "package.json" ]; then
+    echo ""
+    echo "❌ ERROR: package.json not found!"
+    echo ""
+    echo "📋 Please upload your project files first:"
+    echo "   From your local machine, run:"
+    echo "   scp -r /path/to/sansstocks/* user@your-vps:/var/www/emitenhub/"
+    echo ""
+    echo "   Or use Git:"
+    echo "   cd /var/www/emitenhub"
+    echo "   git clone https://github.com/rinehaxor/sansstock.git ."
+    echo "   # or if already cloned:"
+    echo "   git pull origin main"
+    echo ""
+    exit 1
+fi
 
 # Install dependencies
 echo "📦 Installing dependencies..."
-npm install --production
+npm install
 
 # Build the application
 echo "🔨 Building Astro application..."
