@@ -281,13 +281,15 @@ const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href
 					"height": 200
 				},
 				"address": {
-					"@type": "PostalAddress",
-					"addressLocality": "Jakarta",
-					"addressRegion": "DKI Jakarta",
-					"addressCountry": "ID"
-				}
+				"@type": "PostalAddress",
+				"streetAddress": "Jl. Sudirman Kav. 52-53",
+				"addressLocality": "Jakarta",
+				"addressRegion": "DKI Jakarta",
+				"postalCode": "12190",
+				"addressCountry": "ID"
 			}
-		})} />
+		}
+	})} />
 		
 		<!-- Cloudflare Turnstile Script - Defer untuk improve LCP (hanya load saat diperlukan) -->
 		<!-- Script akan di-load on-demand saat form yang memerlukan Turnstile di-render -->
