@@ -80,9 +80,15 @@ export function getSiteUrl(site?: URL | string, requestUrl?: URL | string): stri
  * @param imageUrl - Original image URL (Supabase storage URL)
  * @param width - Target width (default: 192 for thumbnails, 800 for featured)
  * @param height - Target height (optional)
+ * @param quality - Image quality 1-100 (default: 60 for thumbnails, 75 for hero)
  * @returns Optimized image URL via _image endpoint
  */
-export function getOptimizedImageUrl(imageUrl: string | null | undefined, width: number = 192, height?: number): string | null {
+export function getOptimizedImageUrl(
+   imageUrl: string | null | undefined,
+   width: number = 192,
+   height?: number,
+   quality: number = 60 // Lower default quality to save egress
+): string | null {
    if (!imageUrl) return null;
 
    // Reject base64 data URIs - they're too large and cause 431 errors
@@ -124,7 +130,9 @@ export function getOptimizedImageUrl(imageUrl: string | null | undefined, width:
    if (height) {
       params.set('h', String(height));
    }
-   params.set('q', '75');
+   // Clamp quality between 1-100
+   const clampedQuality = Math.max(1, Math.min(100, quality));
+   params.set('q', String(clampedQuality));
    params.set('f', 'webp');
 
    return `/_image?${params.toString()}`;
