@@ -269,6 +269,12 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 					"contactType": "customer service",
 					"availableLanguage": ["Indonesian", "English"]
 				},
+				"address": {
+					"@type": "PostalAddress",
+					"addressLocality": "Jakarta",
+					"addressRegion": "DKI Jakarta",
+					"addressCountry": "ID"
+				},
 				"sameAs": []
 			};
 			return <script type="application/ld+json" set:html={JSON.stringify(orgData)} />;
@@ -327,7 +333,13 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 				"provider": {
 					"@type": "Organization",
 					"name": "EmitenHub",
-					"url": siteUrl
+					"url": siteUrl,
+					"address": {
+						"@type": "PostalAddress",
+						"addressLocality": "Jakarta",
+						"addressRegion": "DKI Jakarta",
+						"addressCountry": "ID"
+					}
 				},
 				"audience": {
 					"@type": "Audience",
@@ -356,7 +368,13 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 				"description": pageDescription,
 				"publisher": {
 					"@type": "Organization",
-					"name": "EmitenHub"
+					"name": "EmitenHub",
+					"address": {
+						"@type": "PostalAddress",
+						"addressLocality": "Jakarta",
+						"addressRegion": "DKI Jakarta",
+						"addressCountry": "ID"
+					}
 				},
 				"potentialAction": {
 					"@type": "SearchAction",

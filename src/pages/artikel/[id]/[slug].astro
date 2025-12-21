@@ -446,7 +446,13 @@ const tags = allKeywords.join(', ') || '';
           "worksFor": {
             "@type": "Organization",
             "name": "EmitenHub",
-            "url": siteUrl
+            "url": siteUrl,
+            "address": {
+              "@type": "PostalAddress",
+              "addressLocality": "Jakarta",
+              "addressRegion": "DKI Jakarta",
+              "addressCountry": "ID"
+            }
           }
         },
         "publisher": {
@@ -457,6 +463,12 @@ const tags = allKeywords.join(', ') || '';
             "url": `${siteUrl}/logo.png`,
             "width": 200,
             "height": 200
+          },
+          "address": {
+            "@type": "PostalAddress",
+            "addressLocality": "Jakarta",
+            "addressRegion": "DKI Jakarta",
+            "addressCountry": "ID"
           }
         },
         "mainEntityOfPage": {

@@ -195,7 +195,13 @@ const pageImage = `${siteUrl}/logo.png`;
 			"url": pageUrl,
 			"provider": {
 				"@type": "Organization",
-				"name": underwriter.name
+				"name": underwriter.name,
+				"address": {
+					"@type": "PostalAddress",
+					"addressLocality": "Jakarta",
+					"addressRegion": "DKI Jakarta",
+					"addressCountry": "ID"
+				}
 			},
 			"areaServed": {
 				"@type": "Country",
