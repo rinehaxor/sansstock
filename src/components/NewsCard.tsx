@@ -35,7 +35,7 @@ function getTimeAgo(dateString: string | null): string {
 export default function NewsCard({ id, title, slug, summary, thumbnail_url, thumbnail_alt, published_at, created_at, categories }: NewsCardProps) {
    const category = categories?.name || 'Umum';
    const timeAgo = getTimeAgo(published_at || created_at);
-   const articleUrl = `/artikel/${id}/${slug}`;
+   const articleUrl = `/${categories?.slug || 'artikel'}/${id}/${slug}`;
 
    return (
       <article className="group bg-white rounded-xl border border-gray-200 p-3 sm:p-4 md:p-6 hover:shadow-md transition-shadow w-full">

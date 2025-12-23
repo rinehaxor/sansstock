@@ -21,7 +21,7 @@ export const GET: APIRoute = async ({ site, url }) => {
 
       const { data: articles, error: articlesError } = await supabase
          .from('articles')
-         .select('id, slug, title, published_at, updated_at')
+         .select('id, slug, title, published_at, updated_at, categories:category_id(slug)')
          .eq('status', 'published')
          .gte('published_at', twoDaysAgoISO)
          .order('published_at', { ascending: false });
@@ -41,8 +41,10 @@ export const GET: APIRoute = async ({ site, url }) => {
             // Google News requires ISO 8601 format (YYYY-MM-DDTHH:MM:SSZ)
             const formattedDate = new Date(publicationDate).toISOString();
 
+            const categorySlug = article.categories?.slug || 'artikel';
+
             urls.push(`  <url>
-    <loc>${escapeXml(siteUrl)}/artikel/${article.id}/${escapeXml(article.slug)}</loc>
+    <loc>${escapeXml(siteUrl)}/${escapeXml(categorySlug)}/${article.id}/${escapeXml(article.slug)}</loc>
     <news:news>
       <news:publication>
         <news:name>EmitenHub</news:name>

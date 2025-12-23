@@ -223,9 +223,9 @@ function getCategoryColor(categoryName: string): string {
                "position": index + 1,
                "item": {
                   "@type": "Article",
-                  "@id": `${siteUrl}/artikel/${article.slug}`,
+                  "@id": `${siteUrl}/${article.categories?.slug || 'artikel'}/${article.id}/${article.slug}`,
                   "headline": article.title,
-                  "url": `${siteUrl}/artikel/${article.slug}`
+                  "url": `${siteUrl}/${article.categories?.slug || 'artikel'}/${article.id}/${article.slug}`
                }
             }))
          }
@@ -307,7 +307,7 @@ function getCategoryColor(categoryName: string): string {
                            timeAgo={getTimeAgo(article.published_at)}
                            author="Tim Editorial"
                            authorInitials="TE"
-                           link={`/artikel/${article.slug}`}
+                           link={`/${article.categories?.slug || 'artikel'}/${article.id}/${article.slug}`}
                            thumbnailUrl={article.thumbnail_url}
                            thumbnailAlt={article.thumbnail_alt}
                            eagerLoad={true}

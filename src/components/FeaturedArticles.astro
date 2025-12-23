@@ -83,7 +83,7 @@ function getTimeAgo(dateString: string): string {
    {articlesWithAltText && articlesWithAltText.length > 0 ? (
       <div class="space-y-3">
 		{articlesWithAltText.map((article: any, index: number) => (
-			<a href={`/artikel/${article.id}/${article.slug}`} class="block group">
+			<a href={`/${article.categories?.slug || 'artikel'}/${article.id}/${article.slug}`} class="block group">
                {index === 0 && article.thumbnail_url ? (
                   <!-- Featured Article - Large Card -->
                   <div class="mb-3">

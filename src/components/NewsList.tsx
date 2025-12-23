@@ -142,7 +142,7 @@ export default function NewsList({ articles: articlesJson, initialPage = 1 }: Ne
                const timeAgo = formatTimeAgo(article.published_at || article.created_at);
                const categoryName = article.categories?.name || 'Umum';
                const categorySlug = article.categories?.slug || '';
-               const articleUrl = `/artikel/${article.slug}`;
+               const articleUrl = `/${article.categories?.slug || 'artikel'}/${article.id}/${article.slug}`;
                const categoryUrl = categorySlug ? `/categories/${categorySlug}` : '';
 
                return (

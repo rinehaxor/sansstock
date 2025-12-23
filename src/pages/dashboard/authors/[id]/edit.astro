@@ -1,0 +1,313 @@
+---
+export const prerender = false;
+
+import AdminLayout from '../../../../layouts/AdminLayout.astro';
+import { supabase } from '../../../../db/supabase';
+import { validateAndRefreshSession } from '../../../../lib/auth-session';
+
+// Validate session
+const sessionResult = await validateAndRefreshSession(Astro);
+
+if (!sessionResult.isValid) {
+  return Astro.redirect('/portal/access');
+}
+
+const email = sessionResult.email;
+const { id } = Astro.params;
+
+// Fetch author data
+const { data: author, error } = await supabase
+  .from('authors')
+  .select('*')
+  .eq('id', id)
+  .single();
+
+if (error || !author) {
+  return Astro.redirect('/dashboard/authors');
+}
+
+// Parse arrays and JSON for form display
+const credentialsStr = author.credentials ? author.credentials.join(', ') : '';
+const expertiseStr = author.expertise_areas ? author.expertise_areas.join(', ') : '';
+const linkedin = author.social_links?.linkedin || '';
+const twitter = author.social_links?.twitter || '';
+const facebook = author.social_links?.facebook || '';
+---
+
+<AdminLayout title={`Edit ${author.name}`} email={email}>
+  <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <!-- Header -->
+    <div class="mb-8">
+      <div class="flex items-center gap-4 mb-4">
+        <a 
+          href="/dashboard/authors"
+          class="text-gray-600 hover:text-gray-900 transition-colors"
+        >
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
+          </svg>
+        </a>
+        <div>
+          <h1 class="text-3xl font-bold text-gray-900">Edit Penulis</h1>
+          <p class="mt-2 text-sm text-gray-600">Update profil penulis</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Form -->
+    <div class="bg-white shadow-sm rounded-xl border border-gray-200 p-6">
+      <form id="authorForm" method="POST" class="space-y-6">
+        <!-- Name -->
+        <div>
+          <label for="name" class="block text-sm font-medium text-gray-700 mb-2">
+            Nama Lengkap <span class="text-red-500">*</span>
+          </label>
+          <input
+            type="text"
+            id="name"
+            name="name"
+            required
+            value={author.name}
+            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          />
+        </div>
+
+        <!-- Slug -->
+        <div>
+          <label for="slug" class="block text-sm font-medium text-gray-700 mb-2">
+            Slug (URL) <span class="text-red-500">*</span>
+          </label>
+          <input
+            type="text"
+            id="slug"
+            name="slug"
+            required
+            value={author.slug}
+            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          />
+          <p class="mt-1 text-sm text-gray-500">URL: /author/{author.slug}</p>
+        </div>
+
+        <!-- Email -->
+        <div>
+          <label for="email" class="block text-sm font-medium text-gray-700 mb-2">
+            Email
+          </label>
+          <input
+            type="email"
+            id="email"
+            name="email"
+            value={author.email || ''}
+            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          />
+        </div>
+
+        <!-- Job Title -->
+        <div>
+          <label for="job_title" class="block text-sm font-medium text-gray-700 mb-2">
+            Job Title
+          </label>
+          <input
+            type="text"
+            id="job_title"
+            name="job_title"
+            value={author.job_title || ''}
+            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          />
+        </div>
+
+        <!-- Bio -->
+        <div>
+          <label for="bio" class="block text-sm font-medium text-gray-700 mb-2">
+            Bio
+          </label>
+          <textarea
+            id="bio"
+            name="bio"
+            rows="4"
+            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          >{author.bio || ''}</textarea>
+        </div>
+
+        <!-- Photo URL -->
+        <div>
+          <label for="photo_url" class="block text-sm font-medium text-gray-700 mb-2">
+            Photo URL
+          </label>
+          <input
+            type="url"
+            id="photo_url"
+            name="photo_url"
+            value={author.photo_url || ''}
+            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          />
+          {author.photo_url && (
+            <img src={author.photo_url} alt={author.name} class="mt-2 w-20 h-20 rounded-full object-cover" />
+          )}
+        </div>
+
+        <!-- Credentials -->
+        <div>
+          <label for="credentials" class="block text-sm font-medium text-gray-700 mb-2">
+            Credentials (pisahkan dengan koma)
+          </label>
+          <input
+            type="text"
+            id="credentials"
+            name="credentials"
+            value={credentialsStr}
+            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            placeholder="CFA, CFP, MBA Finance"
+          />
+        </div>
+
+        <!-- Expertise Areas -->
+        <div>
+          <label for="expertise_areas" class="block text-sm font-medium text-gray-700 mb-2">
+            Expertise Areas (pisahkan dengan koma)
+          </label>
+          <input
+            type="text"
+            id="expertise_areas"
+            name="expertise_areas"
+            value={expertiseStr}
+            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            placeholder="Saham, IPO, Analisis Fundamental"
+          />
+        </div>
+
+        <!-- Social Links -->
+        <div class="border-t border-gray-200 pt-6">
+          <h3 class="text-lg font-medium text-gray-900 mb-4">Social Media Links</h3>
+          
+          <div class="space-y-4">
+            <div>
+              <label for="linkedin" class="block text-sm font-medium text-gray-700 mb-2">
+                LinkedIn
+              </label>
+              <input
+                type="url"
+                id="linkedin"
+                name="linkedin"
+                value={linkedin}
+                class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              />
+            </div>
+
+            <div>
+              <label for="twitter" class="block text-sm font-medium text-gray-700 mb-2">
+                Twitter/X
+              </label>
+              <input
+                type="url"
+                id="twitter"
+                name="twitter"
+                value={twitter}
+                class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              />
+            </div>
+
+            <div>
+              <label for="facebook" class="block text-sm font-medium text-gray-700 mb-2">
+                Facebook
+              </label>
+              <input
+                type="url"
+                id="facebook"
+                name="facebook"
+                value={facebook}
+                class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              />
+            </div>
+          </div>
+        </div>
+
+        <!-- Active Status -->
+        <div class="flex items-center">
+          <input
+            type="checkbox"
+            id="is_active"
+            name="is_active"
+            checked={author.is_active}
+            class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+          />
+          <label for="is_active" class="ml-2 text-sm text-gray-700">
+            Active (penulis akan muncul di website)
+          </label>
+        </div>
+
+        <!-- Submit Buttons -->
+        <div class="flex items-center justify-end gap-4 pt-6 border-t border-gray-200">
+          <a
+            href="/dashboard/authors"
+            class="px-4 py-2 text-sm font-medium text-gray-700 hover:text-gray-900 transition-colors"
+          >
+            Batal
+          </a>
+          <button
+            type="submit"
+            class="inline-flex items-center px-6 py-2 border border-transparent text-sm font-medium rounded-lg text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors"
+          >
+            <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+            </svg>
+            Update Penulis
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</AdminLayout>
+
+<script define:vars={{ authorId: author.id }}>
+  const form = document.getElementById('authorForm');
+  
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const formData = new FormData(form);
+    
+    // Parse credentials and expertise_areas
+    const credentials = formData.get('credentials')?.toString().split(',').map(s => s.trim()).filter(Boolean) || [];
+    const expertise_areas = formData.get('expertise_areas')?.toString().split(',').map(s => s.trim()).filter(Boolean) || [];
+    
+    // Build social_links object
+    const social_links = {};
+    if (formData.get('linkedin')) social_links.linkedin = formData.get('linkedin');
+    if (formData.get('twitter')) social_links.twitter = formData.get('twitter');
+    if (formData.get('facebook')) social_links.facebook = formData.get('facebook');
+    
+    const authorData = {
+      name: formData.get('name'),
+      slug: formData.get('slug'),
+      email: formData.get('email') || null,
+      bio: formData.get('bio') || null,
+      job_title: formData.get('job_title') || null,
+      photo_url: formData.get('photo_url') || null,
+      credentials: credentials.length > 0 ? credentials : null,
+      expertise_areas: expertise_areas.length > 0 ? expertise_areas : null,
+      social_links: Object.keys(social_links).length > 0 ? social_links : null,
+      is_active: formData.get('is_active') === 'on'
+    };
+
+    try {
+      const response = await fetch(`/api/authors/${authorId}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(authorData),
+      });
+
+      if (response.ok) {
+        window.location.href = '/dashboard/authors';
+      } else {
+        const error = await response.json();
+        alert('Error: ' + (error.message || 'Failed to update author'));
+      }
+    } catch (error) {
+      console.error('Error:', error);
+      alert('Failed to update author');
+    }
+  });
+</script>

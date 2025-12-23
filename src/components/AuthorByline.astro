@@ -1,0 +1,70 @@
+---
+// Author Byline Component - Compact author info for article header
+interface Props {
+  author: {
+    id: number;
+    name: string;
+    slug: string;
+    photo_url?: string;
+    job_title?: string;
+  };
+  publishedAt?: string;
+  showPhoto?: boolean;
+}
+
+const { author, publishedAt, showPhoto = true } = Astro.props;
+
+// Format date
+function formatDate(dateString: string): string {
+  const date = new Date(dateString);
+  return date.toLocaleDateString('id-ID', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric'
+  });
+}
+---
+
+<div class="flex items-center gap-3 text-sm">
+  {showPhoto && (
+    <a href={`/author/${author.slug}`} class="flex-shrink-0">
+      {author.photo_url ? (
+        <img 
+          src={author.photo_url} 
+          alt={author.name}
+          class="w-10 h-10 rounded-full object-cover border-2 border-gray-200 hover:border-blue-500 transition-colors"
+          width="40"
+          height="40"
+        />
+      ) : (
+        <div class="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center border-2 border-gray-200 hover:border-blue-500 transition-colors">
+          <span class="text-white text-sm font-bold">
+            {author.name.charAt(0).toUpperCase()}
+          </span>
+        </div>
+      )}
+    </a>
+  )}
+  
+  <div class="flex-1 min-w-0">
+    <div class="flex items-center gap-2 flex-wrap">
+      <span class="text-gray-600">Oleh</span>
+      <a 
+        href={`/author/${author.slug}`}
+        class="font-semibold text-gray-900 hover:text-blue-600 transition-colors"
+      >
+        {author.name}
+      </a>
+      {author.job_title && (
+        <span class="text-gray-500 text-xs hidden sm:inline">
+          • {author.job_title}
+        </span>
+      )}
+    </div>
+    {publishedAt && (
+      <time datetime={publishedAt} class="text-gray-500 text-xs">
+        {formatDate(publishedAt)}
+      </time>
+    )}
+  </div>
+</div>

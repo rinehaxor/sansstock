@@ -31,7 +31,7 @@ export default function NewsCardWrapper({ id, title, slug, summary, thumbnail_ur
       if (!prefetchedRef.current) {
          const link = document.createElement('link');
          link.rel = 'prefetch';
-         link.href = `/artikel/${id}/${slug}`;
+         link.href = `/${categories?.slug || 'artikel'}/${id}/${slug}`;
          document.head.appendChild(link);
          prefetchedRef.current = true;
       }
@@ -51,7 +51,7 @@ export default function NewsCardWrapper({ id, title, slug, summary, thumbnail_ur
    }
 
    const timeAgo = getTimeAgo(published_at || created_at);
-   const articleUrl = `/artikel/${id}/${slug}`;
+   const articleUrl = `/${categories?.slug || 'artikel'}/${id}/${slug}`;
 
    return (
       <article className="group bg-white rounded-xl border border-gray-200 p-4 sm:p-6 hover:shadow-md transition-shadow" onMouseEnter={handleMouseEnter}>

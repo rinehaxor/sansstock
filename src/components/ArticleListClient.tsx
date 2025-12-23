@@ -275,7 +275,7 @@ export default function ArticleListClient({ initialArticles, initialPage = 1, in
 
                            return (
                               <Card key={article.id} className="group hover:shadow-lg transition-all duration-300 hover:-translate-y-1">
-                                 <a href={`/artikel/${article.slug}`}>
+                                 <a href={`/${article.categories?.slug || 'artikel'}/${article.id}/${article.slug}`}>
                                     <div className={`aspect-video bg-gradient-to-br ${colors.split(' ')[0]} ${colors.split(' ')[1]} rounded-t-lg relative overflow-hidden`}>
                                        {article.thumbnail_url ? (
                                           <img
@@ -299,7 +299,7 @@ export default function ArticleListClient({ initialArticles, initialPage = 1, in
                                  </a>
                                  <CardHeader>
                                     <CardTitle className={`group-hover:${colors.split(' ')[2]} transition-colors`}>
-                                       <a href={`/artikel/${article.slug}`} className="hover:underline">
+                                       <a href={`/${article.categories?.slug || 'artikel'}/${article.id}/${article.slug}`} className="hover:underline">
                                           {article.title}
                                        </a>
                                     </CardTitle>
@@ -313,7 +313,7 @@ export default function ArticleListClient({ initialArticles, initialPage = 1, in
                                              <p className="text-sm font-medium">EmitenHub</p>
                                           </div>
                                        </div>
-                                       <a href={`/artikel/${article.slug}`} className={`${colors.split(' ')[2]} hover:opacity-80 text-sm font-medium`}>
+                                       <a href={`/${article.categories?.slug || 'artikel'}/${article.id}/${article.slug}`} className={`${colors.split(' ')[2]} hover:opacity-80 text-sm font-medium`}>
                                           Baca →
                                        </a>
                                     </div>

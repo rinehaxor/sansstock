@@ -160,7 +160,7 @@ function getTimeAgo(dateString: string): string {
 	{articlesWithAltText && articlesWithAltText.length > 0 ? (
 		<div class="space-y-2 sm:space-y-3">
 		{articlesWithAltText.map((article: any) => (
-				<a href={`/artikel/${article.id}/${article.slug}`} class="block group">
+				<a href={`/${article.categories?.slug || 'artikel'}/${article.id}/${article.slug}`} class="block group">
 					<div class="flex gap-2 sm:gap-3">
 						{article.thumbnail_url ? (
 							<div class="flex-shrink-0">

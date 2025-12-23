@@ -16,8 +16,8 @@ export const GET: APIRoute = async ({ site, url }) => {
    };
 
    try {
-      // Fetch all published articles (with ID for new URL structure)
-      const { data: articles, error: articlesError } = await supabase.from('articles').select('id, slug, updated_at, published_at').eq('status', 'published').order('published_at', { ascending: false });
+      // Fetch all published articles with category slugs
+      const { data: articles, error: articlesError } = await supabase.from('articles').select('id, slug, updated_at, published_at, categories:category_id(slug)').eq('status', 'published').order('published_at', { ascending: false });
 
       if (articlesError) {
          console.error('Error fetching articles:', articlesError);
@@ -88,12 +88,13 @@ export const GET: APIRoute = async ({ site, url }) => {
     <priority>0.5</priority>
   </url>`);
 
-      // Published articles (with ID-based URL structure)
+      // Published articles (with category-based URL structure)
       if (articles && articles.length > 0) {
          articles.forEach((article: any) => {
             const lastmod = article.updated_at || article.published_at || currentDate;
+            const categorySlug = article.categories?.slug || 'artikel';
             urls.push(`  <url>
-    <loc>${escapeXml(siteUrl)}/artikel/${article.id}/${escapeXml(article.slug)}</loc>
+    <loc>${escapeXml(siteUrl)}/${escapeXml(categorySlug)}/${article.id}/${escapeXml(article.slug)}</loc>
     <lastmod>${lastmod}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
