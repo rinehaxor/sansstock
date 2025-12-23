@@ -24,13 +24,10 @@ export const GET: APIRoute = async ({ request, url }) => {
       // If filtering by tag, we need to get article_ids first from article_tags
       let articleIds: number[] | null = null;
       if (tagId) {
-         const { data: articleTags } = await supabase
-            .from('article_tags')
-            .select('article_id')
-            .eq('tag_id', parseInt(tagId));
-         
+         const { data: articleTags } = await supabase.from('article_tags').select('article_id').eq('tag_id', parseInt(tagId));
+
          articleIds = articleTags?.map((at: any) => at.article_id) || [];
-         
+
          // If no articles found with this tag, return empty result
          if (articleIds.length === 0) {
             return new Response(
@@ -123,7 +120,7 @@ export const GET: APIRoute = async ({ request, url }) => {
          console.error('GET /api/articles - Query error:', error);
          return createErrorResponse(error, 500, 'GET /api/articles');
       }
-      
+
       // Debug logging untuk production
       if (categoryId) {
          console.log(`GET /api/articles - Category ${categoryId}: Found ${data?.length || 0} articles`);
@@ -131,18 +128,18 @@ export const GET: APIRoute = async ({ request, url }) => {
 
       // Get total count for pagination - build count query with same filters
       let countQuery = supabase.from('articles').select('*', { count: 'exact', head: true }).eq('status', status);
-      
+
       if (categoryId) {
          const categoryIdNum = parseInt(categoryId);
          if (!isNaN(categoryIdNum)) {
             countQuery = countQuery.eq('category_id', categoryIdNum);
          }
       }
-      
+
       if (tagId && articleIds && articleIds.length > 0) {
          countQuery = countQuery.in('id', articleIds);
       }
-      
+
       if (search) {
          const sanitizedSearch = search.replace(/[%_\\]/g, '').trim();
          if (sanitizedSearch.length > 0) {
@@ -150,7 +147,7 @@ export const GET: APIRoute = async ({ request, url }) => {
             countQuery = countQuery.or(`title.ilike.%${escapedSearch}%,summary.ilike.%${escapedSearch}%,content.ilike.%${escapedSearch}%`);
          }
       }
-      
+
       const { count: totalCount } = await countQuery;
 
       return new Response(
@@ -209,10 +206,7 @@ export const POST: APIRoute = async (context) => {
       const validationResult = safeValidateAndSanitize(articleSchema, body);
 
       if (!validationResult.success) {
-         return createValidationErrorResponse(
-            validationResult.error.errors,
-            validationResult.error.errors.map((err) => `${err.path.join('.')}: ${err.message}`).join(', ')
-         );
+         return createValidationErrorResponse(validationResult.error.errors, validationResult.error.errors.map((err) => `${err.path.join('.')}: ${err.message}`).join(', '));
       }
 
       const {
@@ -235,15 +229,11 @@ export const POST: APIRoute = async (context) => {
       } = validationResult.data;
 
       // Ensure content is a string (not object or Promise)
-      const contentString = typeof content === 'string' ? content : (content ? String(content) : '');
+      const contentString = typeof content === 'string' ? content : content ? String(content) : '';
 
       // Validate thumbnail_url - reject base64 data URIs (they're too large and cause 431 errors)
       if (thumbnail_url && thumbnail_url.startsWith('data:image')) {
-         return createErrorResponse(
-            new Error('Base64 images are not allowed. Please upload the image to the server first.'),
-            400,
-            'POST /api/articles - invalid thumbnail_url'
-         );
+         return createErrorResponse(new Error('Base64 images are not allowed. Please upload the image to the server first.'), 400, 'POST /api/articles - invalid thumbnail_url');
       }
 
       // Sanitize article content to prevent XSS
@@ -270,6 +260,7 @@ export const POST: APIRoute = async (context) => {
             status,
             url_original,
             featured,
+            author_id: 1, // Default to "Tim Redaksi EmitenHub" (ID 1)
             created_by: user.id,
             updated_by: user.id,
             published_at: status === 'published' ? new Date().toISOString() : null,
@@ -297,11 +288,8 @@ export const POST: APIRoute = async (context) => {
             const updateData: any = {};
             if (thumbnail_alt) updateData.alt_text = thumbnail_alt;
             if (thumbnail_description) updateData.description = thumbnail_description;
-            
-            await authenticatedClient
-               .from('media_metadata')
-               .update(updateData)
-               .eq('file_url', thumbnail_url);
+
+            await authenticatedClient.from('media_metadata').update(updateData).eq('file_url', thumbnail_url);
          } catch (metadataError) {
             // Non-critical error, just log it
             console.error('Failed to update media metadata:', metadataError);

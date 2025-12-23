@@ -25,20 +25,20 @@ function formatDate(dateString: string): string {
 }
 ---
 
-<div class="flex items-center gap-3 text-sm">
+<div class="flex items-start gap-2 sm:gap-3 text-sm py-2">
   {showPhoto && (
     <a href={`/author/${author.slug}`} class="flex-shrink-0">
       {author.photo_url ? (
         <img 
           src={author.photo_url} 
           alt={author.name}
-          class="w-10 h-10 rounded-full object-cover border-2 border-gray-200 hover:border-blue-500 transition-colors"
+          class="w-8 h-8 sm:w-10 sm:h-10 rounded-full object-cover border-2 border-gray-200 hover:border-blue-500 transition-colors"
           width="40"
           height="40"
         />
       ) : (
-        <div class="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center border-2 border-gray-200 hover:border-blue-500 transition-colors">
-          <span class="text-white text-sm font-bold">
+        <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center border-2 border-gray-200 hover:border-blue-500 transition-colors">
+          <span class="text-white text-xs sm:text-sm font-bold">
             {author.name.charAt(0).toUpperCase()}
           </span>
         </div>
@@ -47,14 +47,16 @@ function formatDate(dateString: string): string {
   )}
   
   <div class="flex-1 min-w-0">
-    <div class="flex items-center gap-2 flex-wrap">
-      <span class="text-gray-600">Oleh</span>
-      <a 
-        href={`/author/${author.slug}`}
-        class="font-semibold text-gray-900 hover:text-blue-600 transition-colors"
-      >
-        {author.name}
-      </a>
+    <div class="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2">
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <span class="text-gray-600 text-xs sm:text-sm">Oleh</span>
+        <a 
+          href={`/author/${author.slug}`}
+          class="font-semibold text-gray-900 hover:text-blue-600 transition-colors text-xs sm:text-sm"
+        >
+          {author.name}
+        </a>
+      </div>
       {author.job_title && (
         <span class="text-gray-500 text-xs hidden sm:inline">
           • {author.job_title}
@@ -62,7 +64,7 @@ function formatDate(dateString: string): string {
       )}
     </div>
     {publishedAt && (
-      <time datetime={publishedAt} class="text-gray-500 text-xs">
+      <time datetime={publishedAt} class="text-gray-500 text-xs block mt-0.5">
         {formatDate(publishedAt)}
       </time>
     )}
