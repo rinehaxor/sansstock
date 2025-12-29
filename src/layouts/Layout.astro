@@ -196,8 +196,8 @@ const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href
 							if (node.nodeType === 1) {
 								if (node.tagName === 'LINK' && node.rel === 'stylesheet') {
 									const href = node.getAttribute('href');
-									// Defer all Astro CSS except globals.css (critical for initial render)
-									if (href && href.includes('/_astro/') && !href.includes('globals')) {
+									// Defer vendor CSS (non-critical) - jangan defer semua CSS karena bisa break styling
+									if (href && href.includes('/_astro/') && (href.includes('vendor') || href.includes('chunk'))) {
 										deferCSSLink(node);
 									}
 								} else if (node.tagName === 'SCRIPT') {
@@ -225,10 +225,10 @@ const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href
 				// Also handle existing links and scripts immediately
 				function deferExistingResources() {
 					if (!document.head) return;
-					// Defer all Astro CSS except globals.css (critical for initial render)
+						// Defer vendor CSS (non-critical) - jangan defer semua CSS
 					document.querySelectorAll('link[rel="stylesheet"]').forEach(link => {
 						const href = link.getAttribute('href');
-						if (href && href.includes('/_astro/') && !href.includes('globals')) {
+						if (href && href.includes('/_astro/') && (href.includes('vendor') || href.includes('chunk'))) {
 							deferCSSLink(link);
 						}
 					});
