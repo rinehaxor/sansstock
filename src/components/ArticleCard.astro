@@ -79,9 +79,9 @@ const sizes = isLarge
                sizes={sizes}
                alt={thumbnailAlt || title}
                class="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
-               loading={isLarge || eagerLoad ? 'eager' : 'lazy'}
+               loading={fetchPriority === 'high' || isLarge || eagerLoad ? 'eager' : 'lazy'}
                fetchpriority={fetchPriority}
-               decoding={isLarge && fetchPriority === 'high' ? 'sync' : 'async'}
+               decoding={fetchPriority === 'high' ? 'sync' : 'async'}
                width={isLarge ? 800 : 400}
                height={isLarge ? 450 : 225}
                style="aspect-ratio: 16 / 9;"

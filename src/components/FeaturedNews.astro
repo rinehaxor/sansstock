@@ -145,7 +145,7 @@ const supabaseImageUrl = articlesWithAltText && articlesWithAltText.length > 0
 							link={`/${(article.categories as any)?.slug || 'artikel'}/${article.id}/${article.slug}`}
 							thumbnailUrl={article.thumbnail_url}
 							thumbnailAlt={article.thumbnail_alt}
-							eagerLoad={true}
+	
 						/>
 					))}
 				</div>

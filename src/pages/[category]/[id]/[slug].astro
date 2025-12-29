@@ -270,12 +270,26 @@ if (Array.isArray(article.article_tags)) {
 const relatedArticles = await getRelatedArticlesForBacaJuga(article.id, article.category_id, tagIds);
 const bacaJugaHTML = generateBacaJugaHTML(relatedArticles);
 
-// Utility to optimize inline article images
+// Utility to optimize inline article images while preserving iframes
 function optimizeArticleImages(content: string): string {
   if (!content) return content;
 
   try {
-    const root = parse(content);
+    // Step 1: Save all iframes with unique placeholders
+    const iframeMap = new Map<string, string>();
+    let iframeCounter = 0;
+    
+    // Match all iframe tags (including attributes and content)
+    const iframeRegex = /<iframe[^>]*>.*?<\/iframe>/gis;
+    let contentWithPlaceholders = content.replace(iframeRegex, (match) => {
+      const placeholder = `___IFRAME_PLACEHOLDER_${iframeCounter}___`;
+      iframeMap.set(placeholder, match);
+      iframeCounter++;
+      return placeholder;
+    });
+
+    // Step 2: Parse and optimize images
+    const root = parse(contentWithPlaceholders);
     const images = root.querySelectorAll('img');
     
     images.forEach((img) => {
@@ -331,7 +345,14 @@ function optimizeArticleImages(content: string): string {
       img.classList.add('article-inline-image');
     });
 
-    return root.toString();
+    let optimizedContent = root.toString();
+
+    // Step 3: Restore all iframes from placeholders
+    iframeMap.forEach((iframeHtml, placeholder) => {
+      optimizedContent = optimizedContent.replace(placeholder, iframeHtml);
+    });
+
+    return optimizedContent;
   } catch (error) {
     console.error('Failed to optimize article images:', error);
     return content;
