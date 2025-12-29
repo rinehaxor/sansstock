@@ -47,13 +47,13 @@ export default function MenuBar({ editor, onImageClick, onLinkClick, onEmbedClic
       editor,
       selector: (ctx) => {
          if (!ctx.editor) return {};
-         
+
          // Calculate word and character count
          const text = ctx.editor.state.doc.textContent;
          const words = text.trim() ? text.trim().split(/\s+/).length : 0;
          const characters = text.length;
          const charactersWithoutSpaces = text.replace(/\s/g, '').length;
-         
+
          return {
             isBold: ctx.editor.isActive('bold') ?? false,
             canBold: ctx.editor.can().chain().toggleBold().run() ?? false,
@@ -272,7 +272,7 @@ export default function MenuBar({ editor, onImageClick, onLinkClick, onEmbedClic
                title="Ordered List"
             >
                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 20l4-16m2 16l4-16M6 9h14M4 15h14" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4h.01M3 8h.01M3 12h.01M8 4h13M8 8h13M8 12h13M3 16h.01M3 20h.01M8 16h13M8 20h13" />
                </svg>
             </button>
          </div>

@@ -1,10 +1,10 @@
 /**
  * Content Sanitization Utility
- * 
+ *
  * Provides HTML sanitization to prevent XSS attacks
  * Uses DOMPurify for robust sanitization
  * Used for sanitizing user-generated content (articles, comments, etc.)
- * 
+ *
  * IMPORTANT: DOMPurify is lazy-loaded to avoid jsdom issues in SSR
  */
 // Lazy import DOMPurify to avoid jsdom loading in SSR
@@ -16,24 +16,26 @@ async function getDOMPurify() {
    if (DOMPurify) {
       return DOMPurify;
    }
-   
+
    if (!DOMPurifyPromise) {
       // Only import in Node.js/server environment, skip in browser during SSR
       if (typeof window === 'undefined') {
-         DOMPurifyPromise = import('isomorphic-dompurify').then((mod) => {
-            DOMPurify = mod.default || mod;
-            return DOMPurify;
-         }).catch((error) => {
-            console.error('[DOMPurify Import Error]', error);
-            // Return null if import fails
-            return null;
-         });
+         DOMPurifyPromise = import('isomorphic-dompurify')
+            .then((mod) => {
+               DOMPurify = mod.default || mod;
+               return DOMPurify;
+            })
+            .catch((error) => {
+               console.error('[DOMPurify Import Error]', error);
+               // Return null if import fails
+               return null;
+            });
       } else {
          // In browser, return null (don't sanitize in browser, only in API)
          return null;
       }
    }
-   
+
    return DOMPurifyPromise;
 }
 
@@ -63,11 +65,43 @@ export function escapeHtml(text: string): string {
  * Used with DOMPurify configuration
  */
 const ALLOWED_TAGS = [
-   'p', 'br', 'strong', 'em', 'u', 's', 'b', 'i',
-   'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
-   'ul', 'ol', 'li', 'blockquote', 'code', 'pre',
-   'a', 'img', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td',
-   'div', 'span', 'hr', 'del', 'ins', 'sub', 'sup',
+   'p',
+   'br',
+   'strong',
+   'em',
+   'u',
+   's',
+   'b',
+   'i',
+   'h1',
+   'h2',
+   'h3',
+   'h4',
+   'h5',
+   'h6',
+   'ul',
+   'ol',
+   'li',
+   'blockquote',
+   'code',
+   'pre',
+   'a',
+   'img',
+   'table',
+   'thead',
+   'tbody',
+   'tfoot',
+   'tr',
+   'th',
+   'td',
+   'div',
+   'span',
+   'hr',
+   'del',
+   'ins',
+   'sub',
+   'sup',
+   'iframe', // Allow iframe for embedded content (TradingView charts, etc.)
 ];
 
 /**
@@ -75,15 +109,28 @@ const ALLOWED_TAGS = [
  */
 const ALLOWED_ATTR = [
    // Common attributes
-   'class', 'id', 'title',
+   'class',
+   'id',
+   'title',
    // Links
-   'href', 'target', 'rel', 'name',
+   'href',
+   'target',
+   'rel',
+   'name',
    // Images
-   'src', 'alt', 'width', 'height',
+   'src',
+   'alt',
+   'width',
+   'height',
    // Tables
-   'colspan', 'rowspan',
+   'colspan',
+   'rowspan',
    // Code/pre
    'lang',
+   // Iframe attributes
+   'frameborder',
+   'allowfullscreen',
+   'allow',
 ];
 
 /**
@@ -103,14 +150,14 @@ const DOMPURIFY_CONFIG = {
    SANITIZE_DOM: true,
    ADD_ATTR: ['target'], // Allow target attribute for links
    // Additional security settings
-   FORBID_TAGS: ['script', 'style', 'iframe', 'embed', 'object', 'form', 'input', 'button'],
+   FORBID_TAGS: ['script', 'style', 'embed', 'object', 'form', 'input', 'button'], // Removed 'iframe' to allow embedded content
    FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onfocus', 'onblur'],
 } as const;
 
 /**
  * HTML sanitization using DOMPurify (server-side only)
  * Removes potentially dangerous HTML/scripts while preserving safe formatting
- * 
+ *
  * Uses DOMPurify for robust XSS prevention
  * DOMPurify is lazy-loaded to avoid jsdom issues in SSR
  */
@@ -122,7 +169,7 @@ export async function sanitizeHtml(html: string): Promise<string> {
    try {
       // Lazy load DOMPurify only when needed
       const DOMPurifyInstance = await getDOMPurify();
-      
+
       // If DOMPurify is not available (browser or import failed), return HTML as-is
       // DO NOT escape HTML - we need to preserve HTML structure for TipTap editor
       // Only log a warning, but don't escape (escaping would break the editor)
@@ -132,7 +179,7 @@ export async function sanitizeHtml(html: string): Promise<string> {
          // This is safe because we're in server-side context and content will be sanitized on display
          return html;
       }
-      
+
       // Use DOMPurify for sanitization
       return DOMPurifyInstance.sanitize(html, DOMPURIFY_CONFIG);
    } catch (error) {
@@ -153,7 +200,7 @@ export function sanitizeHtmlSync(html: string): string {
    if (!html || typeof html !== 'string') {
       return '';
    }
-   
+
    // Use basic sanitization as fallback (no DOMPurify)
    // This avoids jsdom issues but provides less robust sanitization
    return escapeHtml(html);
@@ -169,10 +216,8 @@ export function sanitizeUrl(url: string): string {
 
    // Remove dangerous protocols
    const trimmed = url.trim();
-   
-   if (trimmed.startsWith('javascript:') || 
-       trimmed.startsWith('data:') ||
-       trimmed.startsWith('vbscript:')) {
+
+   if (trimmed.startsWith('javascript:') || trimmed.startsWith('data:') || trimmed.startsWith('vbscript:')) {
       return '';
    }
 
@@ -197,7 +242,7 @@ export function sanitizeUrl(url: string): string {
 /**
  * Sanitize article content before saving to database
  * This should be called before storing user-generated HTML content
- * 
+ *
  * Uses DOMPurify for robust XSS prevention (async)
  */
 export async function sanitizeArticleContent(content: string): Promise<string> {
@@ -218,7 +263,7 @@ export function sanitizeArticleContentSync(content: string): string {
    if (!content || typeof content !== 'string') {
       return '';
    }
-   
+
    // Use basic sanitization as fallback (no DOMPurify)
    return sanitizeHtmlSync(content);
 }
@@ -232,9 +277,7 @@ export function sanitizeText(text: string): string {
    }
 
    // Remove null bytes and control characters
-   return text
-      .replace(/[\x00-\x1F\x7F]/g, '')
-      .trim();
+   return text.replace(/[\x00-\x1F\x7F]/g, '').trim();
 }
 
 /**
@@ -252,4 +295,3 @@ export function sanitizeSlug(text: string): string {
       .replace(/-+/g, '-')
       .replace(/^-|-$/g, '');
 }
-
