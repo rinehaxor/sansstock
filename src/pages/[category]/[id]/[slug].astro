@@ -588,7 +588,7 @@ const tags = allKeywords.join(', ') || '';
     <div class="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 py-6 md:py-8">
       <div class="grid lg:grid-cols-12 gap-6 md:gap-8">
         <!-- Main Article Content -->
-        <article class="lg:col-span-8 min-w-0">
+        <article class="lg:col-span-8 min-w-0 w-full overflow-x-hidden">
           {/* Breadcrumb */}
           <nav class="mb-4 sm:mb-6 breadcrumb-nav" aria-label="Breadcrumb">
             <ol class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs sm:text-sm">
@@ -634,12 +634,12 @@ const tags = allKeywords.join(', ') || '';
               </a>
             )}
             
-            <h1 class="text-3xl sm:text-4xl md:text-5xl font-bold text-gray-900 mb-4 leading-tight break-words">
+            <h1 class="text-3xl sm:text-4xl md:text-5xl font-bold text-gray-900 mb-4 leading-tight break-words" style="word-break: break-word; overflow-wrap: break-word; hyphens: auto;">
               {article.title}
             </h1>
             
             {article.summary && (
-              <p class="text-xl text-gray-600 mb-6 leading-relaxed">
+              <p class="text-xl text-gray-600 mb-6 leading-relaxed" style="word-break: break-word; overflow-wrap: break-word;">
                 {article.summary}
               </p>
             )}
@@ -707,7 +707,7 @@ const tags = allKeywords.join(', ') || '';
                 </div>
                 {/* Show description if available, otherwise show alt text as fallback */}
                 {(thumbnailDescription || thumbnailAltText) && (
-                  <p class="mt-3 text-sm text-gray-600 italic text-center leading-relaxed">
+                  <p class="mt-3 text-sm text-gray-600 italic text-center leading-relaxed" style="word-break: break-word; overflow-wrap: break-word;">
                     {thumbnailDescription || thumbnailAltText}
                   </p>
                 )}
@@ -1014,20 +1014,41 @@ const tags = allKeywords.join(', ') || '';
   
   /* Mobile responsive fixes */
   @media (max-width: 640px) {
+    /* Prevent any overflow */
     .prose {
       font-size: 1rem;
+      max-width: 100%;
+      width: 100%;
+      overflow-wrap: break-word;
+      word-wrap: break-word;
     }
-    .prose p {
+    .prose * {
+      max-width: 100%;
+      word-break: break-word;
+      overflow-wrap: break-word;
+    }
+    .prose p,
+    .prose li,
+    .prose h1,
+    .prose h2,
+    .prose h3,
+    .prose h4,
+    .prose h5,
+    .prose h6,
+    .prose span,
+    .prose div {
       word-break: break-word;
       overflow-wrap: break-word;
       hyphens: auto;
     }
+    /* Fix baca-juga widget to not overflow */
     .baca-juga-widget {
-      margin-left: -0.75rem;
-      margin-right: -0.75rem;
+      margin-left: 0 !important;
+      margin-right: 0 !important;
       border-left: none;
       border-right: none;
       border-radius: 0;
+      max-width: 100%;
     }
   }
   .prose strong {
