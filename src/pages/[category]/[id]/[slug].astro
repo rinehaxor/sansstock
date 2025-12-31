@@ -462,12 +462,26 @@ const tags = allKeywords.join(', ') || '';
         "@type": "NewsArticle",
         "headline": article.title,
         "description": metaDescription,
-        "image": {
-          "@type": "ImageObject",
-          "url": articleImage,
-          "width": 1200,
-          "height": 675
-        },
+        "image": [
+          {
+            "@type": "ImageObject",
+            "url": articleImage,
+            "width": 1200,
+            "height": 675
+          },
+          {
+            "@type": "ImageObject",
+            "url": articleImage,
+            "width": 1200,
+            "height": 900
+          },
+          {
+            "@type": "ImageObject",
+            "url": articleImage,
+            "width": 1200,
+            "height": 1200
+          }
+        ],
         "datePublished": article.published_at || article.created_at,
         "dateModified": article.updated_at || article.created_at,
         "author": article.authors ? {
@@ -508,11 +522,13 @@ const tags = allKeywords.join(', ') || '';
         "mainEntityOfPage": {
           "@type": "WebPage",
           "@id": articleUrl
-        }
+        },
+        "inLanguage": "id-ID",
+        "isAccessibleForFree": true
       };
       
       if (thumbnailAltText) {
-        articleSchema.image.caption = thumbnailAltText;
+        articleSchema.image[0].caption = thumbnailAltText;
       }
       
       if (article.categories) {
