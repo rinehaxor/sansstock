@@ -251,6 +251,28 @@ function injectBacaJugaWidget(content: string, widgetHtml: string, afterParagrap
   if (targetIndex < matches.length - 1) {
     const match = matches[targetIndex];
     const insertPosition = match.index! + match[0].length;
+    
+    // Check if insert position is inside a table - if so, don't inject
+    const beforeInsertion = content.slice(0, insertPosition);
+    const afterInsertion = content.slice(insertPosition);
+    
+    // Count opening and closing table tags before insertion point
+    const openTablesBefore = (beforeInsertion.match(/<table[^>]*>/gi) || []).length;
+    const closeTablesBefore = (beforeInsertion.match(/<\/table>/gi) || []).length;
+    
+    // If we have more opening tables than closing tables, we're inside a table
+    if (openTablesBefore > closeTablesBefore) {
+      // We're inside a table, find the closing table tag and insert after it
+      const tableCloseMatch = afterInsertion.match(/<\/table>/i);
+      if (tableCloseMatch && tableCloseMatch.index !== undefined) {
+        const tableClosePosition = insertPosition + tableCloseMatch.index + tableCloseMatch[0].length;
+        return content.slice(0, tableClosePosition) + widgetHtml + content.slice(tableClosePosition);
+      }
+      // If no closing table found, don't inject (malformed HTML)
+      return content;
+    }
+    
+    // Safe to inject at original position
     return content.slice(0, insertPosition) + widgetHtml + content.slice(insertPosition);
   }
   
@@ -897,6 +919,8 @@ const tags = allKeywords.join(', ') || '';
     </div><!-- Close px-4 wrapper -->
     </div><!-- Close max-w-7xl wrapper -->
   </main>
+
+
 </Layout>
 
 <style>
@@ -1088,6 +1112,77 @@ const tags = allKeywords.join(', ') || '';
       max-width: 100%;
     }
   }
+  /* Table Styles untuk Article Content - Fixed untuk tidak bentrok dengan Baca Juga */
+  .prose table {
+    border-collapse: collapse;
+    table-layout: auto;
+    width: 100% !important;
+    margin: 2rem 0 !important;
+    overflow-x: auto;
+    display: block !important;
+    border: 1px solid #d1d5db;
+    border-radius: 0.5rem;
+    clear: both !important;
+    position: relative;
+  }
+  
+  .prose table td,
+  .prose table th {
+    min-width: 80px;
+    border: 1px solid #d1d5db;
+    padding: 0.75rem 1rem;
+    vertical-align: top;
+    box-sizing: border-box;
+    text-align: left;
+  }
+  
+  .prose table th {
+    font-weight: 600;
+    background-color: #f9fafb;
+    color: #111827;
+  }
+  
+  .prose table tbody tr:nth-child(even) {
+    background-color: #f9fafb;
+  }
+  
+  .prose table tbody tr:hover {
+    background-color: #f3f4f6;
+  }
+  
+  .prose table p {
+    margin: 0;
+  }
+  
+  /* Pastikan elemen setelah table tidak overlap */
+  .prose table + * {
+    clear: both !important;
+    display: block !important;
+  }
+  
+  /* Pastikan Baca Juga widget tidak overlap dengan table */
+  .prose .baca-juga-widget {
+    clear: both !important;
+    display: block !important;
+    margin-top: 2rem !important;
+  }
+  
+  /* Mobile responsive table */
+  @media (max-width: 640px) {
+    .prose table {
+      font-size: 0.875rem;
+      display: block !important;
+      overflow-x: auto;
+    }
+    
+    .prose table td,
+    .prose table th {
+      padding: 0.5rem 0.75rem;
+      min-width: 60px;
+    }
+  }
+
+
   .prose strong {
     font-weight: 600;
     color: #111827;

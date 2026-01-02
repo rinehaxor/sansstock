@@ -5,6 +5,10 @@ import Placeholder from '@tiptap/extension-placeholder';
 import Image from '@tiptap/extension-image';
 import Link from '@tiptap/extension-link';
 import { Dropcursor } from '@tiptap/extension-dropcursor';
+import { Table } from '@tiptap/extension-table';
+import { TableRow } from '@tiptap/extension-table';
+import { TableHeader } from '@tiptap/extension-table';
+import { TableCell } from '@tiptap/extension-table';
 import { Node as TiptapNode } from '@tiptap/core';
 import type { Editor } from '@tiptap/react';
 import MenuBar from './MenuBar';
@@ -118,6 +122,15 @@ export default function ArticleEditor({ content = '', onChange, placeholder = 'M
             placeholder,
          }),
          Iframe, // Add Iframe extension
+         Table.configure({
+            resizable: true,
+            HTMLAttributes: {
+               class: 'tiptap-table',
+            },
+         }),
+         TableRow,
+         TableHeader,
+         TableCell,
          Image.configure({
             inline: false, // Images as block elements (not inline)
             allowBase64: true,
@@ -824,7 +837,43 @@ export default function ArticleEditor({ content = '', onChange, placeholder = 'M
             outline: 2px solid #3b82f6;
             outline-offset: 2px;
          }
-      `}</style>
+                
+          /* Table Styles */
+          .tiptap-editor .ProseMirror table {
+             border-collapse: collapse;
+             table-layout: fixed;
+             width: 100%;
+             margin: 1rem 0;
+             overflow: hidden;
+             border: 1px solid #d1d5db;
+             border-radius: 0.5rem;
+          }
+          
+          .tiptap-editor .ProseMirror table td,
+          .tiptap-editor .ProseMirror table th {
+             min-width: 1em;
+             border: 1px solid #d1d5db;
+             padding: 0.5rem 0.75rem;
+             vertical-align: top;
+             box-sizing: border-box;
+             position: relative;
+          }
+          
+          .tiptap-editor .ProseMirror table th {
+             font-weight: 600;
+             text-align: left;
+             background-color: #f9fafb;
+          }
+          
+          .tiptap-editor .ProseMirror table .selectedCell {
+             background-color: #dbeafe;
+          }
+          
+          .tiptap-editor .ProseMirror table p {
+             margin: 0;
+          }
+
+       `}</style>
 
          {/* Image Insert Dialog */}
          <Dialog

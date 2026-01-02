@@ -100,9 +100,11 @@ export default function MenuBar({ editor, onImageClick, onLinkClick, onEmbedClic
                   return null;
                } catch {
                   return null;
-               }
-            })(),
-         };
+               }             })(),
+             // Table state
+             isInTable: ctx.editor.isActive('table') ?? false,
+             canInsertTable: ctx.editor.can().insertTable() ?? false,
+          };
       },
    });
 
@@ -411,6 +413,118 @@ export default function MenuBar({ editor, onImageClick, onLinkClick, onEmbedClic
                </svg>
             </button>
          </div>
+          {/* Table */}
+          <div className="flex items-center gap-1 border-r border-gray-300 pr-2">
+             <button
+                type="button"
+                onClick={(e) => {
+                   e.preventDefault();
+                   editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+                }}
+                disabled={!editorState.canInsertTable}
+                className="p-2 rounded hover:bg-gray-200 transition-colors disabled:opacity-50"
+                title="Insert Table (3x3)"
+             >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                </svg>
+             </button>
+             
+             {/* Table manipulation buttons - only show when inside table */}
+             {editorState.isInTable && (
+                <>
+                   <button
+                      type="button"
+                      onClick={(e) => {
+                         e.preventDefault();
+                         editor.chain().focus().addColumnBefore().run();
+                      }}
+                      className="p-2 rounded hover:bg-gray-200 transition-colors text-xs"
+                      title="Add Column Before"
+                   >
+                      C←
+                   </button>
+                   <button
+                      type="button"
+                      onClick={(e) => {
+                         e.preventDefault();
+                         editor.chain().focus().addColumnAfter().run();
+                      }}
+                      className="p-2 rounded hover:bg-gray-200 transition-colors text-xs"
+                      title="Add Column After"
+                   >
+                      C→
+                   </button>
+                   <button
+                      type="button"
+                      onClick={(e) => {
+                         e.preventDefault();
+                         editor.chain().focus().deleteColumn().run();
+                      }}
+                      className="p-2 rounded hover:bg-gray-200 transition-colors text-xs"
+                      title="Delete Column"
+                   >
+                      C✕
+                   </button>
+                   <button
+                      type="button"
+                      onClick={(e) => {
+                         e.preventDefault();
+                         editor.chain().focus().addRowBefore().run();
+                      }}
+                      className="p-2 rounded hover:bg-gray-200 transition-colors text-xs"
+                      title="Add Row Before"
+                   >
+                      R↑
+                   </button>
+                   <button
+                      type="button"
+                      onClick={(e) => {
+                         e.preventDefault();
+                         editor.chain().focus().addRowAfter().run();
+                      }}
+                      className="p-2 rounded hover:bg-gray-200 transition-colors text-xs"
+                      title="Add Row After"
+                   >
+                      R↓
+                   </button>
+                   <button
+                      type="button"
+                      onClick={(e) => {
+                         e.preventDefault();
+                         editor.chain().focus().deleteRow().run();
+                      }}
+                      className="p-2 rounded hover:bg-gray-200 transition-colors text-xs"
+                      title="Delete Row"
+                   >
+                      R✕
+                   </button>
+                   <button
+                      type="button"
+                      onClick={(e) => {
+                         e.preventDefault();
+                         editor.chain().focus().deleteTable().run();
+                      }}
+                      className="p-2 rounded hover:bg-gray-200 transition-colors text-xs bg-red-50 hover:bg-red-100"
+                      title="Delete Table"
+                   >
+                      Tabel✕
+                   </button>
+                   <button
+                      type="button"
+                      onClick={(e) => {
+                         e.preventDefault();
+                         editor.chain().focus().toggleHeaderRow().run();
+                      }}
+                      className="p-2 rounded hover:bg-gray-200 transition-colors text-xs"
+                      title="Toggle Header Row"
+                   >
+                      TH
+                   </button>
+                </>
+             )}
+          </div>
+
 
          {/* Undo/Redo */}
          <div className="flex items-center gap-1 border-r border-gray-300 pr-2">
