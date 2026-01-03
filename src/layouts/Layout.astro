@@ -292,8 +292,8 @@ const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href
 		}
 	})} />
 		
-		<!-- Google AdSense - Smart Loading Strategy -->
-		<!-- Homepage: Delayed for UX | Articles: Immediate for Revenue -->
+		<!-- Google AdSense - Delayed Loading for Better UX -->
+		<!-- Homepage: 2.5s delay | Articles: Immediate -->
 		<script is:inline>
 		(function() {
 			'use strict';
@@ -320,9 +320,9 @@ const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href
 				// Article page: Load immediately for maximum revenue
 				loadAdSense();
 			} else {
-				// Homepage/other pages: Delay for better UX
+				// Homepage/other pages: 2.5s delay for best UX
 				window.addEventListener('load', function() {
-					setTimeout(loadAdSense, 1500);
+					setTimeout(loadAdSense, 2500);
 				});
 			}
 		})();
