@@ -353,7 +353,7 @@ const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href
 		<!-- TradingView Ticker Tape Widget - Hidden on mobile to prevent text cutoff -->
 		<!-- Show only on desktop (md and above) to avoid mobile layout issues -->
 		<div class="hidden md:block bg-white border-b border-gray-200 w-full overflow-x-hidden" style="min-height: 46px; height: auto;">
-			<TradingViewWidget client:load />
+			<TradingViewWidget client:idle />
 		</div>
 		<main class="min-h-screen">
 			<slot />

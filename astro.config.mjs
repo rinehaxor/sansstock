@@ -21,6 +21,11 @@ export default defineConfig({
    security: {
       checkOrigin: false,
    },
+   // Enable smart prefetching untuk faster navigation
+   prefetch: {
+      prefetchAll: true,
+      defaultStrategy: 'hover', // Prefetch saat hover, optimal balance
+   },
    integrations: [
       tailwind({
          // Optimize Tailwind CSS output

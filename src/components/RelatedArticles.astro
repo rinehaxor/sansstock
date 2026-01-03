@@ -181,7 +181,7 @@ function getTimeAgo(dateString: string): string {
     
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 max-w-6xl items-stretch">
       {articlesWithAltText.map((article: any) => (
-        <a href={`/${article.categories?.slug || 'artikel'}/${article.id}/${article.slug}`} class="group block h-full">
+        <a href={`/${article.categories?.slug || 'artikel'}/${article.id}/${article.slug}`} data-astro-prefetch="hover" class="group block h-full">
           <div class="bg-white rounded-lg overflow-hidden hover:shadow-md transition-shadow duration-200 h-full flex flex-col">
             {/* Image */}
             {article.thumbnail_url ? (
