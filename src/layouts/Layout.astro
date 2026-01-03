@@ -292,9 +292,41 @@ const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href
 		}
 	})} />
 		
-		<!-- Google AdSense - Verification and Monetization -->
-		<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6449480993818690"
-		     crossorigin="anonymous"></script>
+		<!-- Google AdSense - Smart Loading Strategy -->
+		<!-- Homepage: Delayed for UX | Articles: Immediate for Revenue -->
+		<script is:inline>
+		(function() {
+			'use strict';
+			const isProduction = window.location.hostname !== 'localhost' && !window.location.hostname.includes('127.0.0.1');
+			if (!isProduction) return;
+			
+			// Detect article page pattern: /category/id/slug
+			const isArticlePage = window.location.pathname.match(/\/[^/]+\/\d+\/[^/]+$/);
+			
+			function loadAdSense() {
+				// Prevent duplicate loading
+				if (window.adsenseLoaded) return;
+				window.adsenseLoaded = true;
+				
+				const adsScript = document.createElement('script');
+				adsScript.async = true;
+				adsScript.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6449480993818690';
+				adsScript.crossOrigin = 'anonymous';
+				adsScript.setAttribute('fetchpriority', 'low');
+				document.head.appendChild(adsScript);
+			}
+			
+			if (isArticlePage) {
+				// Article page: Load immediately for maximum revenue
+				loadAdSense();
+			} else {
+				// Homepage/other pages: Delay for better UX
+				window.addEventListener('load', function() {
+					setTimeout(loadAdSense, 1500);
+				});
+			}
+		})();
+		</script>
 		
 		<!-- Cloudflare Turnstile Script - Defer untuk improve LCP (hanya load saat diperlukan) -->
 		<!-- Script akan di-load on-demand saat form yang memerlukan Turnstile di-render -->

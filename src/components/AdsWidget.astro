@@ -11,8 +11,7 @@
 		
 		<!-- Google AdSense -->
 		<div class="bg-white rounded-lg p-4">
-			<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6449480993818690"
-				crossorigin="anonymous"></script>
+			<!-- AdSense script loaded from Layout.astro -->
 			<!-- iklan pinggirr -->
 			<ins class="adsbygoogle"
 				style="display:block"
@@ -21,7 +20,19 @@
 				data-ad-format="auto"
 				data-full-width-responsive="true"></ins>
 			<script>
-				(adsbygoogle = window.adsbygoogle || []).push({});
+				// Wait for AdSense script to load (from Layout.astro) before initializing
+				(function initAd() {
+					if (typeof window.adsbygoogle !== 'undefined') {
+						try {
+							(window.adsbygoogle = window.adsbygoogle || []).push({});
+						} catch (e) {
+							console.warn('AdSense init error:', e);
+						}
+					} else {
+						// AdSense not loaded yet, retry after 100ms
+						setTimeout(initAd, 100);
+					}
+				})();
 			</script>
 		</div>
 	</div>
