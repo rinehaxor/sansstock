@@ -10,6 +10,7 @@ import { createErrorResponse, createSuccessResponse, createValidationErrorRespon
 import { sanitizeArticleContent } from '../../../lib/sanitize';
 import { generateUniqueSlug } from '../../../lib/slug-utils';
 import { purgeArticleCache } from '../../../lib/cloudflare-cache';
+import { submitArticleToIndexNow } from '../../../lib/indexnow';
 
 // GET /api/articles/[id] - Public
 export const GET: APIRoute = async ({ params }) => {
@@ -236,6 +237,12 @@ export const PUT: APIRoute = async (context) => {
             purgeArticleCache(categoryData.slug, article.id, article.slug).catch((error) => {
                // Log error but don't fail the request
                console.error('Failed to purge Cloudflare cache:', error);
+            });
+
+            // Submit to IndexNow (Bing, Yandex) for instant indexing
+            submitArticleToIndexNow(categoryData.slug, article.id, article.slug).catch((error) => {
+               // Log error but don't fail the request
+               console.error('Failed to submit to IndexNow:', error);
             });
          }
       }
