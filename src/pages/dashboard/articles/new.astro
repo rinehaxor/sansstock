@@ -75,9 +75,8 @@ const safeTags = (tags || [])
 		</div>
 
 		<!-- Form -->
-		<!-- Note: client:only="react" masih menggunakan React island, tapi lebih aman karena tidak ada SSR -->
-		<!-- TipTap editor memerlukan React, jadi tidak bisa dihindari sepenuhnya -->
-		<!-- Using define:vars to safely pass JSON strings to avoid serialization errors -->
+		<!-- Using client:load to ensure React is properly bundled and hydrated -->
+		<!-- TipTap editor requires React, so we use client-side rendering -->
 		<div id="article-form-container" class="min-h-[600px]">
 			<!-- Loading state -->
 			<div id="article-form-loading" class="flex items-center justify-center py-12">
@@ -88,7 +87,7 @@ const safeTags = (tags || [])
 			</div>
 			
 			<ArticleForm
-				client:only="react"
+				client:load
 				mode="create"
 				categories={safeCategories}
 				sources={safeSources}
