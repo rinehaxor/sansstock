@@ -75,8 +75,7 @@ const safeTags = (tags || [])
 		</div>
 
 		<!-- Form -->
-		<!-- Using client:load to ensure React is properly bundled and hydrated -->
-		<!-- TipTap editor requires React, so we use client-side rendering -->
+		<!-- Using client:only for TipTap editor which requires React -->
 		<div id="article-form-container" class="min-h-[600px]">
 			<!-- Loading state -->
 			<div id="article-form-loading" class="flex items-center justify-center py-12">
@@ -87,7 +86,7 @@ const safeTags = (tags || [])
 			</div>
 			
 			<ArticleForm
-				client:load
+				client:only="react"
 				mode="create"
 				categories={safeCategories}
 				sources={safeSources}
