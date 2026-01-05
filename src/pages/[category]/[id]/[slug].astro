@@ -749,7 +749,13 @@ const tags = allKeywords.join(', ') || '';
               <div class="mb-8">
                 <div class="rounded-xl overflow-hidden bg-gray-100">
                 <img 
-                  src={getOptimizedImageUrl(article.thumbnail_url, 1200, 675) || article.thumbnail_url} 
+                  src={getOptimizedImageUrl(article.thumbnail_url, 800, 450) || article.thumbnail_url}
+                  srcset={`
+                    ${getOptimizedImageUrl(article.thumbnail_url, 400, 225)} 400w,
+                    ${getOptimizedImageUrl(article.thumbnail_url, 800, 450)} 800w,
+                    ${getOptimizedImageUrl(article.thumbnail_url, 1200, 675)} 1200w
+                  `}
+                  sizes="(max-width: 640px) 400px, (max-width: 1024px) 800px, 1200px"
                   alt={thumbnailAltText || article.title}
                   class="w-full h-auto object-cover"
                   loading="eager"
@@ -758,7 +764,7 @@ const tags = allKeywords.join(', ') || '';
                   width="1200"
                   height="675"
                   style="aspect-ratio: 1200 / 675; display: block;"
-                  onerror="this.style.display='none'; this.parentElement.innerHTML='<div class=\\'w-full aspect-[1200/675] flex items-center justify-center bg-gray-200 text-gray-500\\'><p>Gambar tidak dapat dimuat</p></div>';"
+                  onerror="this.style.display='none'; this.parentElement.innerHTML='<div class=\'w-full aspect-[1200/675] flex items-center justify-center bg-gray-200 text-gray-500\'><p>Gambar tidak dapat dimuat</p></div>';"
                 />
                 </div>
                 {/* Show description if available, otherwise show alt text as fallback */}
@@ -903,6 +909,7 @@ const tags = allKeywords.join(', ') || '';
                 ?.map((at: any) => at.tags?.id)
                 .filter((id: number | undefined): id is number => typeof id === 'number') || []
             }
+            client:visible
           />
             </div><!-- Close strict width wrapper -->
         </article>
@@ -910,9 +917,9 @@ const tags = allKeywords.join(', ') || '';
     <!-- Sidebar -->
     <aside class="lg:col-span-4">
       <div class="sticky top-8 space-y-4">
-        <FeaturedArticles currentArticleId={article.id} />
+        <FeaturedArticles currentArticleId={article.id} client:visible />
         <AdsWidget />
-        <PopularNews currentArticleId={article.id} />
+        <PopularNews currentArticleId={article.id} client:visible />
       </div>
     </aside>
       </div><!-- Close grid container -->

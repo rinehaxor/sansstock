@@ -316,10 +316,19 @@ const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href
 				document.head.appendChild(adsScript);
 			}
 			
-			if (isArticlePage) {
-				// Article page: Load immediately for maximum revenue
-				loadAdSense();
+		if (isArticlePage) {
+			// Mobile detection: Defer AdSense to improve LCP
+			const isMobile = window.innerWidth < 768;
+			
+			if (isMobile) {
+				// Mobile: Delay 1s to allow LCP to complete first
+				// This improves Core Web Vitals without significantly impacting revenue
+				setTimeout(loadAdSense, 1000);
 			} else {
+				// Desktop: Load immediately for maximum revenue
+				loadAdSense();
+			}
+		} else {
 				// Homepage/other pages: 2.5s delay for best UX
 				window.addEventListener('load', function() {
 					setTimeout(loadAdSense, 2500);
