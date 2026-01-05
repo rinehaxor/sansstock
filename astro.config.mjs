@@ -54,7 +54,7 @@ export default defineConfig({
    },
    vite: {
       ssr: {
-         noExternal: ['@radix-ui/react-slot', '@radix-ui/react-tabs'],
+         noExternal: ['react', 'react-dom', '@radix-ui/react-slot', '@radix-ui/react-tabs', 'react-hot-toast', 'react-hook-form', '@hookform/resolvers'],
       },
       server: {
          // Increase max header size to prevent 431 errors
@@ -64,6 +64,12 @@ export default defineConfig({
       build: {
          minify: 'esbuild', // Enable minification untuk reduce JS size dan improve mobile performance
          cssMinify: true, // Minify CSS juga
+         rollupOptions: {
+            output: {
+               // Ensure React is properly bundled
+               manualChunks: undefined,
+            },
+         },
       },
    },
    ssr: {
