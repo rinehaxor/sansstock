@@ -103,8 +103,15 @@ function calculateWordCount(content: string): number {
 
 const readingTime = calculateReadingTime(article.content || '');
 const wordCount = calculateWordCount(article.content || '');
+
+// Helper function to normalize URL (remove trailing slash)
+function normalizeUrl(url: string): string {
+  return url.replace(/\/$/, ''); // Remove trailing slash if exists
+}
+
 // Site URL akan otomatis detect dari environment variable atau request
-const siteUrl = import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321');
+const rawSiteUrl = import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321');
+const siteUrl = normalizeUrl(rawSiteUrl); // Normalize to prevent double slashes
 const articleUrl = `${siteUrl}/${articleCategorySlug}/${article.id}/${article.slug}`;
 const articleImage = article.thumbnail_url || `${siteUrl}/og-default.jpg`;
 const metaTitle = article.meta_title || article.title;

@@ -5,8 +5,14 @@
  * Supports: Bing, Yandex (via IndexNow protocol)
  */
 
+// Helper function to normalize URL (remove trailing slash)
+function normalizeUrl(url: string): string {
+   return url.replace(/\/$/, ''); // Remove trailing slash if exists
+}
+
 const INDEX_NOW_API_KEY = import.meta.env.INDEX_NOW_API_KEY;
-const SITE_URL = import.meta.env.SITE_URL || 'https://emitenhub.com';
+const RAW_SITE_URL = import.meta.env.SITE_URL || 'https://emitenhub.com';
+const SITE_URL = normalizeUrl(RAW_SITE_URL); // Normalize to prevent double slashes
 
 // IndexNow endpoint (can use Bing, Yandex, or api.indexnow.org)
 const INDEX_NOW_ENDPOINT = 'https://api.indexnow.org/indexnow';
