@@ -4,8 +4,14 @@ import type { APIRoute } from 'astro';
 import { supabase } from '../db/supabase';
 
 export const GET: APIRoute = async ({ site, url }) => {
+   // Helper function to normalize URL (remove trailing slash)
+   const normalizeUrl = (urlStr: string): string => {
+      return urlStr.replace(/\/$/, ''); // Remove trailing slash if exists
+   };
+
    // Use site URL from Astro config, fallback to current origin
-   const siteUrl = site?.href || `${url.protocol}//${url.host}`;
+   const rawSiteUrl = site?.href || `${url.protocol}//${url.host}`;
+   const siteUrl = normalizeUrl(rawSiteUrl); // Normalize to prevent double slashes
 
    // Function to escape XML special characters
    const escapeXml = (unsafe: string): string => {

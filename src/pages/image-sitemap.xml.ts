@@ -26,7 +26,13 @@ export const GET: APIRoute = async () => {
    // Fetch media library images
    const { data: mediaImages } = await supabase.from('media').select('url, alt_text, description, created_at').order('created_at', { ascending: false }).limit(500);
 
-   const siteUrl = import.meta.env.SITE_URL || 'https://emitenhub.com';
+   // Helper function to normalize URL (remove trailing slash)
+   const normalizeUrl = (urlStr: string): string => {
+      return urlStr.replace(/\/$/, ''); // Remove trailing slash if exists
+   };
+
+   const rawSiteUrl = import.meta.env.SITE_URL || 'https://emitenhub.com';
+   const siteUrl = normalizeUrl(rawSiteUrl); // Normalize to prevent double slashes
 
    // Helper function
    function escapeXml(unsafe: string | null | undefined): string {
