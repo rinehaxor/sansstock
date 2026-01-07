@@ -260,7 +260,7 @@ export const POST: APIRoute = async (context) => {
             status,
             url_original,
             featured,
-            author_id: 1, // Default to "Tim Redaksi EmitenHub" (ID 1)
+            author_id: 2, // Default to author with ID 2
             created_by: user.id,
             updated_by: user.id,
             published_at: status === 'published' ? new Date().toISOString() : null,

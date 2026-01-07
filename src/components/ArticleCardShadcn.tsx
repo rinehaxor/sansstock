@@ -22,8 +22,8 @@ export default function ArticleCardShadcn({ title, excerpt, category, categoryCo
          <div className={`w-full ${isLarge ? 'aspect-[16/9]' : 'aspect-[4/3]'} bg-gradient-to-br ${categoryColor} relative overflow-hidden`}>
             {thumbnailUrl ? (
                <>
-                  <img 
-                     src={thumbnailUrl} 
+                  <img
+                     src={thumbnailUrl}
                      alt={title}
                      width={isLarge ? 800 : 600}
                      height={isLarge ? 450 : 450}
@@ -72,11 +72,9 @@ export default function ArticleCardShadcn({ title, excerpt, category, categoryCo
          <CardContent className={`${isLarge ? 'p-4 sm:p-5 md:p-6 lg:p-6 pt-0' : 'p-4 pt-0'}`}>
             <div className="flex items-center justify-between">
                <div className="flex items-center space-x-3">
-                  <div className={`${isLarge ? 'h-8 w-8' : 'h-6 w-6'} rounded-full bg-gray-200 flex items-center justify-center text-xs font-medium text-gray-600`}>
-                     {authorInitials || 'A'}
-                  </div>
+                  <div className={`${isLarge ? 'h-8 w-8' : 'h-6 w-6'} rounded-full bg-gray-200 flex items-center justify-center text-xs font-medium text-gray-600`}>{authorInitials || 'A'}</div>
                   <div>
-                     <p className={`${isLarge ? 'text-sm' : 'text-xs'} font-medium`}>{author || 'Tim Editorial'}</p>
+                     <p className={`${isLarge ? 'text-sm' : 'text-xs'} font-medium`}>{author || 'Tim Redaksi Emitenhub'}</p>
                      <p className={`${isLarge ? 'text-xs' : 'text-xs'} text-muted-foreground`}>EmitenHub</p>
                   </div>
                </div>
@@ -98,4 +96,3 @@ export default function ArticleCardShadcn({ title, excerpt, category, categoryCo
       </Card>
    );
 }
-

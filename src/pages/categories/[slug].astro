@@ -260,8 +260,8 @@ function getCategoryColor(categoryName: string): string {
                      category={(articlesWithAltText[0].categories as any)?.name || category.name}
                      categoryColor={getCategoryColor((articlesWithAltText[0].categories as any)?.name || category.name)}
                      timeAgo={getTimeAgo(articlesWithAltText[0].published_at)}
-                     author="Tim Editorial"
-                     authorInitials="TE"
+                     author="Tim Redaksi Emitenhub"
+                     authorInitials="TR"
                      link={`/artikel/${articlesWithAltText[0].slug}`}
                      isLarge={true}
                      thumbnailUrl={articlesWithAltText[0].thumbnail_url}
@@ -277,8 +277,8 @@ function getCategoryColor(categoryName: string): string {
                            category={(article.categories as any)?.name || category.name}
                            categoryColor={getCategoryColor((article.categories as any)?.name || category.name)}
                            timeAgo={getTimeAgo(article.published_at)}
-                           author="Tim Editorial"
-                           authorInitials="TE"
+                           author="Tim Redaksi Emitenhub"
+                           authorInitials="TR"
                            link={`/${article.categories?.slug || 'artikel'}/${article.id}/${article.slug}`}
                            thumbnailUrl={article.thumbnail_url}
                            thumbnailAlt={article.thumbnail_alt}
