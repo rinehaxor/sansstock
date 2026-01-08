@@ -433,7 +433,8 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 	<!-- FeaturedNews is LCP element - load first -->
 	<FeaturedNews />
 	<!-- MarketOverview - defer untuk improve LCP -->
-	<MarketOverview />
+	<!-- DISABLED: Data harga sering tidak akurat karena caching/Yahoo Finance API issues -->
+	<!-- <MarketOverview /> -->
 
 	<!-- CategoryTabs - defer hydration untuk improve main-thread work di mobile -->
 	<!-- client:visible akan load hanya saat component visible di viewport -->

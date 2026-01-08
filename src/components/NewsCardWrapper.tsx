@@ -81,10 +81,10 @@ export default function NewsCardWrapper({ id, title, slug, summary, thumbnail_ur
             </a>
             <div className="flex-1 min-w-0">
                <a href={articleUrl} className="block">
-                  <h3 className="text-lg sm:text-xl font-bold text-gray-900 group-hover:text-blue-600 mb-2 leading-tight">{title}</h3>
+                  <h3 className="text-base sm:text-base font-bold text-gray-900 group-hover:text-blue-600 mb-2 leading-tight">{title}</h3>
                   <p className="text-sm text-gray-600 mb-3">{truncateText(summary, 100)}</p>
                </a>
-               <p className="text-xs sm:text-sm text-blue-600 font-medium">
+               <p className="text-xs  text-blue-600 font-medium">
                   {categories?.slug ? (
                      <>
                         <a href={`/categories/${categories.slug}`} className="hover:underline">
