@@ -62,7 +62,7 @@ Audit internal mencatat sejumlah celah yang sedang dikerjakan. Ringkasan ini per
 - Validasi/sanitasi input belum konsisten – risiko XSS dan SQL injection masih tinggi jika data masuk langsung diteruskan ke DB/DOM.
 - ✅ ~~Tidak ada rate limiting di API penting~~ – **FIXED**: Rate limiting sudah aktif untuk login, AI chat, upload, dan view tracking.
 - Pesan error masih terlalu detail – stack trace dan detail query dapat membocorkan arsitektur sistem saat terjadi kegagalan.
-- Konfigurasi cookie perlu diperketat – terapkan `sameSite: 'strict'`, `secure`, dan `httpOnly` untuk sesi production.
+- Konfigurasi cookie perlu diperketat – terapkan `sameSite: 'strict'`, `secure`, dan `httpOnly` untuk sesi production. 
 - Tidak ada validasi environment variables saat startup – kesalahan konfigurasi baru diketahui ketika fitur tertentu dijalankan.
 
 Detail rencana mitigasi ada di `SECURITY_AUDIT_REPORT.md`, `CSRF_IMPLEMENTATION.md`, `VALIDATION_IMPLEMENTATION.md`, `RATE_LIMITING_IMPLEMENTATION.md`, dan dokumen pendukung lainnya di root repo. Perbarui bagian ini setelah kontrol keamanan selesai diterapkan.
