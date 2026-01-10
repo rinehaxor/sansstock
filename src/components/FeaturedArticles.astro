@@ -93,6 +93,8 @@ function getTimeAgo(dateString: string): string {
                            alt={article.thumbnail_alt || article.title}
                            class="w-full h-24 object-cover group-hover:scale-105 transition-transform duration-300"
                            loading="eager"
+                           fetchpriority="high"
+                           decoding="async"
                            width="320"
                            height="96"
                         />
