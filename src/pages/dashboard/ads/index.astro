@@ -1,0 +1,332 @@
+---
+export const prerender = false;
+
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { supabase } from '../../../db/supabase';
+import { validateAndRefreshSession } from '../../../lib/auth-session';
+import { ViewTransitions } from 'astro:transitions';
+
+// Validate session
+const sessionResult = await validateAndRefreshSession(Astro);
+
+if (!sessionResult.isValid) {
+  return Astro.redirect('/portal/access');
+}
+
+const email = sessionResult.email;
+
+// Fetch all ads
+const { data: ads, error } = await supabase
+  .from('ads')
+  .select('*')
+  .order('created_at', { ascending: false });
+---
+
+<ViewTransitions />
+
+<AdminLayout title="Kelola Iklan" email={email}>
+	<div class="min-h-screen bg-gradient-to-br from-gray-50 via-blue-50/30 to-gray-50">
+		<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+			<!-- Header -->
+			<div class="mb-8 relative">
+				<div class="absolute inset-0 bg-gradient-to-r from-blue-600/10 via-blue-500/10 to-cyan-600/10 rounded-3xl blur-3xl -z-10"></div>
+				
+				<div class="bg-white/80 backdrop-blur-sm rounded-2xl border border-gray-200/50 shadow-xl shadow-blue-500/5 p-6">
+					<div class="flex items-center justify-between">
+						<div>
+							<div class="flex items-center gap-3 mb-2">
+								<div class="p-2.5 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-lg shadow-blue-500/30">
+									<svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+										<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z"></path>
+									</svg>
+								</div>
+								<h1 class="text-3xl font-bold bg-gradient-to-r from-gray-900 via-gray-800 to-gray-900 bg-clip-text text-transparent">Kelola Iklan</h1>
+							</div>
+							<p class="text-sm text-gray-600 ml-14">Atur iklan untuk sidebar, dalam artikel, dan posisi lainnya</p>
+						</div>
+						<button 
+							id="add-ad-btn"
+							class="group inline-flex items-center px-5 py-3 border border-transparent text-sm font-semibold rounded-xl text-white bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 shadow-lg shadow-blue-500/30 hover:shadow-xl hover:shadow-blue-500/40 transition-all duration-200 hover:-translate-y-0.5"
+						>
+							<svg class="w-5 h-5 mr-2 group-hover:rotate-90 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+							</svg>
+							Tambah Iklan
+						</button>
+					</div>
+				</div>
+			</div>
+
+			<!-- Ads Grid -->
+			<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+				{ads && ads.map((ad) => (
+					<div class="bg-white rounded-xl border border-gray-200 shadow-sm hover:shadow-md transition-shadow overflow-hidden">
+						<div class="p-6">
+							<div class="flex items-start justify-between mb-4">
+								<div class="flex-1">
+									<h3 class="text-lg font-semibold text-gray-900 mb-1">{ad.name}</h3>
+									<span class={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+										ad.position === 'sidebar' ? 'bg-blue-100 text-blue-800' :
+										ad.position === 'in_article' ? 'bg-green-100 text-green-800' :
+										ad.position === 'before_content' ? 'bg-purple-100 text-purple-800' :
+										'bg-orange-100 text-orange-800'
+									}`}>
+										{ad.position === 'sidebar' ? 'Sidebar' :
+										 ad.position === 'in_article' ? 'Dalam Artikel' :
+										 ad.position === 'before_content' ? 'Sebelum Konten' :
+										 'Setelah Konten'}
+									</span>
+								</div>
+								<label class="relative inline-flex items-center cursor-pointer">
+									<input 
+										type="checkbox" 
+										checked={ad.is_active}
+										class="sr-only peer toggle-ad"
+										data-ad-id={ad.id}
+									/>
+									<div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+								</label>
+							</div>
+							
+							<div class="bg-gray-50 rounded-lg p-3 mb-4">
+								<p class="text-xs font-mono text-gray-600 truncate">{ad.ad_code.substring(0, 80)}...</p>
+							</div>
+							
+							<div class="flex gap-2">
+								<button 
+									class="edit-ad-btn flex-1 px-3 py-2 text-sm font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors"
+									data-ad-id={ad.id}
+								>
+									Edit
+								</button>
+								<button 
+									class="delete-ad-btn px-3 py-2 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition-colors"
+									data-ad-id={ad.id}
+								>
+									Hapus
+								</button>
+							</div>
+						</div>
+					</div>
+				))}
+				
+				{(!ads || ads.length === 0) && (
+					<div class="col-span-full text-center py-12">
+						<svg class="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z"></path>
+						</svg>
+						<h3 class="mt-2 text-sm font-medium text-gray-900">Belum ada iklan</h3>
+						<p class="mt-1 text-sm text-gray-500">Mulai dengan menambahkan iklan pertama Anda.</p>
+					</div>
+				)}
+			</div>
+		</div>
+	</div>
+
+	<!-- Add/Edit Modal -->
+	<div id="ad-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 items-center justify-center p-4" style="display: none;">
+		<div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+			<div class="p-6 border-b border-gray-200">
+				<h2 id="modal-title" class="text-2xl font-bold text-gray-900">Tambah Iklan</h2>
+			</div>
+			
+			<form id="ad-form" class="p-6 space-y-6">
+				<input type="hidden" id="ad-id" />
+				
+				<div>
+					<label class="block text-sm font-medium text-gray-700 mb-2">Nama Iklan</label>
+					<input 
+						type="text" 
+						id="ad-name" 
+						required
+						class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+						placeholder="Contoh: AdSense Sidebar 1"
+					/>
+				</div>
+				
+				<div>
+					<label class="block text-sm font-medium text-gray-700 mb-2">Posisi Iklan</label>
+					<select 
+						id="ad-position" 
+						required
+						class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+					>
+						<option value="sidebar">Sidebar</option>
+						<option value="in_article">Dalam Artikel</option>
+						<option value="before_content">Sebelum Konten</option>
+						<option value="after_content">Setelah Konten</option>
+					</select>
+				</div>
+				
+				<div>
+					<label class="block text-sm font-medium text-gray-700 mb-2">Lokasi Halaman</label>
+					<select 
+						id="ad-location" 
+						required
+						class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+					>
+						<option value="all">Semua Halaman</option>
+						<option value="homepage">Homepage</option>
+						<option value="article">Halaman Artikel</option>
+						<option value="category">Halaman Kategori</option>
+						<option value="tag">Halaman Tag</option>
+					</select>
+					<p class="mt-1 text-sm text-gray-500">Pilih di halaman mana iklan ini akan ditampilkan</p>
+				</div>
+				
+				<div>
+					<label class="block text-sm font-medium text-gray-700 mb-2">Kode Iklan</label>
+					<textarea 
+						id="ad-code" 
+						required
+						rows="8"
+						class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent font-mono text-sm"
+						placeholder="Paste kode iklan Anda di sini (HTML/JavaScript)"
+					></textarea>
+					<p class="mt-1 text-sm text-gray-500">Paste kode dari AdSense, Google Ads, atau penyedia iklan lainnya</p>
+				</div>
+				
+				<div class="flex gap-3 pt-4">
+					<button 
+						type="submit"
+						class="flex-1 px-6 py-3 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold rounded-xl shadow-lg transition-all"
+					>
+						Simpan
+					</button>
+					<button 
+						type="button"
+						id="cancel-btn"
+						class="px-6 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold rounded-xl transition-all"
+					>
+						Batal
+					</button>
+				</div>
+			</form>
+		</div>
+	</div>
+
+<script>
+	// Debug logging
+	console.log('Ads page script loaded');
+	
+	const modal = document.getElementById('ad-modal');
+	const modalTitle = document.getElementById('modal-title');
+	const form = document.getElementById('ad-form') as HTMLFormElement;
+	const addBtn = document.getElementById('add-ad-btn');
+	const cancelBtn = document.getElementById('cancel-btn');
+	
+	console.log('Add button:', addBtn); // Debug
+	console.log('Modal:', modal); // Debug
+	
+	// Form fields
+	const adIdInput = document.getElementById('ad-id') as HTMLInputElement;
+	const adNameInput = document.getElementById('ad-name') as HTMLInputElement;
+	const adPositionInput = document.getElementById('ad-position') as HTMLSelectElement;
+	const adLocationInput = document.getElementById('ad-location') as HTMLSelectElement;
+	const adCodeInput = document.getElementById('ad-code') as HTMLTextAreaElement;
+	
+	// Open modal for new ad
+	addBtn?.addEventListener('click', () => {
+		console.log('Add button clicked!'); // Debug
+		modalTitle!.textContent = 'Tambah Iklan';
+		form?.reset();
+		adIdInput!.value = '';
+		if (modal) {
+			modal.style.display = 'flex';
+			console.log('Modal display changed to flex'); // Debug
+		}
+	});
+	
+	// Open modal for edit
+	document.querySelectorAll('.edit-ad-btn').forEach(btn => {
+		btn.addEventListener('click', async () => {
+			const adId = btn.getAttribute('data-ad-id');
+			
+			// Fetch ad data
+			const response = await fetch(`/api/ads/${adId}`);
+			const ad = await response.json();
+			
+			modalTitle!.textContent = 'Edit Iklan';
+			adIdInput!.value = ad.id;
+			adNameInput!.value = ad.name;
+			adPositionInput!.value = ad.position;
+			adLocationInput!.value = ad.location;
+			adCodeInput!.value = ad.ad_code;
+			if (modal) modal.style.display = 'flex';
+		});
+	});
+	
+	// Close modal
+	cancelBtn?.addEventListener('click', () => {
+		if (modal) modal.style.display = 'none';
+	});
+	
+	// Close on outside click
+	modal?.addEventListener('click', (e) => {
+		if (e.target === modal) {
+			modal.style.display = 'none';
+		}
+	});
+	
+	// Submit form
+	form?.addEventListener('submit', async (e) => {
+		e.preventDefault();
+		
+		const adId = adIdInput!.value;
+		const data = {
+			name: adNameInput!.value,
+			position: adPositionInput!.value,
+			location: adLocationInput!.value,
+			ad_code: adCodeInput!.value,
+		};
+		
+		const url = adId ? `/api/ads/${adId}` : '/api/ads';
+		const method = adId ? 'PUT' : 'POST';
+		
+		const response = await fetch(url, {
+			method,
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(data),
+		});
+		
+		if (response.ok) {
+			window.location.reload();
+		} else {
+			alert('Gagal menyimpan iklan');
+		}
+	});
+	
+	// Toggle active/inactive
+	document.querySelectorAll('.toggle-ad').forEach(toggle => {
+		toggle.addEventListener('change', async (e) => {
+			const target = e.target as HTMLInputElement;
+			const adId = target.getAttribute('data-ad-id');
+			const isActive = target.checked;
+			
+			await fetch(`/api/ads/${adId}`, {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ is_active: isActive }),
+			});
+		});
+	});
+	
+	// Delete ad
+	document.querySelectorAll('.delete-ad-btn').forEach(btn => {
+		btn.addEventListener('click', async () => {
+			if (!confirm('Yakin ingin menghapus iklan ini?')) return;
+			
+			const adId = btn.getAttribute('data-ad-id');
+			const response = await fetch(`/api/ads/${adId}`, {
+				method: 'DELETE',
+			});
+			
+			if (response.ok) {
+				window.location.reload();
+			} else {
+				alert('Gagal menghapus iklan');
+			}
+		});
+	});
+</script>
+</AdminLayout>

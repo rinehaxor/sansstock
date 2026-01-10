@@ -1,0 +1,57 @@
+---
+// Component untuk display iklan berdasarkan position & location
+export interface Props {
+  position: 'sidebar' | 'in_article' | 'before_content' | 'after_content';
+  currentLocation: 'homepage' | 'article' | 'category' | 'tag';
+}
+
+const { position, currentLocation } = Astro.props;
+
+// Import supabase untuk fetch ads
+import { supabase } from '../db/supabase';
+
+// Fetch active ads for this position and location
+const { data: ads } = await supabase
+  .from('ads')
+  .select('*')
+  .eq('position', position)
+  .eq('is_active', true)
+  .in('location', [currentLocation, 'all'])
+  .order('created_at', { ascending: false })
+  .limit(1);
+
+const ad = ads?.[0];
+---
+
+{ad && (
+  <div class="ad-container" data-ad-position={position}>
+    <!-- Render ad code safely -->
+    <Fragment set:html={ad.ad_code} />
+  </div>
+)}
+
+<style>
+  .ad-container {
+    margin: 1rem 0;
+  }
+  
+  .ad-container[data-ad-position="sidebar"] {
+    position: sticky;
+    top: 1rem;
+  }
+  
+  .ad-container[data-ad-position="in_article"] {
+    margin: 2rem 0;
+    padding: 1rem;
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 0.5rem;
+    text-align: center;
+  }
+  
+  .ad-container[data-ad-position="before_content"],
+  .ad-container[data-ad-position="after_content"] {
+    margin: 1.5rem 0;
+    text-align: center;
+  }
+</style>

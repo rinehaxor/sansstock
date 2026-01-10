@@ -24,31 +24,33 @@ const userInitial = email ? email.charAt(0).toUpperCase() : 'A';
       </div>
       <div class="ml-3 flex-1 min-w-0">
         <p class="text-sm font-semibold text-white truncate">{email || 'Admin'}</p>
-        <p class="text-xs text-blue-200 truncate font-medium">User</p>
+        <p class="text-xs text-blue-200 truncate font-medium">Administrator</p>
       </div>
-      <svg class="ml-2 w-5 h-5 text-blue-100" fill="currentColor" viewBox="0 0 20 20">
+      <svg class="ml-2 w-5 h-5 text-blue-100 transition-transform" id="menu-chevron" fill="currentColor" viewBox="0 0 20 20">
         <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 10.94l3.71-3.71a.75.75 0 111.06 1.06l-4.24 4.24a.75.75 0 01-1.06 0L5.21 8.29a.75.75 0 01.02-1.08z" clip-rule="evenodd" />
       </svg>
     </div>
   </button>
 
-  <div id="user-menu-dropdown" class="hidden absolute left-0 right-0 -top-2 translate-y-[-100%] bg-white text-gray-800 rounded-xl shadow-2xl border border-gray-200 overflow-hidden z-50">
-    <div class="px-4 py-3">
-      <p class="text-sm font-semibold truncate">{email || 'Admin'}</p>
-      <p class="text-xs text-gray-500 truncate">{email || 'admin@example.com'}</p>
+  <!-- Dropdown Menu - Shows ABOVE the button -->
+  <div 
+    id="user-menu-dropdown" 
+    class="hidden absolute bottom-full left-0 right-0 mb-2 bg-white text-gray-800 rounded-xl shadow-2xl border border-gray-200 overflow-hidden z-[100]"
+  >
+    <div class="px-4 py-3 bg-gray-50 border-b border-gray-200">
+      <p class="text-sm font-semibold text-gray-900 truncate">{email || 'Admin'}</p>
+      <p class="text-xs text-gray-500 truncate">Administrator</p>
     </div>
-    <div class="border-t">
-      <a href="/dashboard/users" class="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-50 text-sm">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.121 17.804A13.937 13.937 0 0112 15c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-        User
-      </a>
+    <div class="py-1">
       <button
         type="button"
         id="logout-button"
-        class="w-full flex items-center gap-2 px-4 py-2.5 hover:bg-gray-50 text-left text-sm text-red-600 disabled:opacity-60"
+        class="w-full flex items-center gap-3 px-4 py-3 hover:bg-red-50 text-left text-sm text-red-600 font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
       >
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
-        <span id="logout-text">Log out</span>
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+        </svg>
+        <span id="logout-text">Logout</span>
       </button>
     </div>
   </div>
@@ -59,6 +61,7 @@ const userInitial = email ? email.charAt(0).toUpperCase() : 'A';
     const container = document.getElementById('user-menu-container');
     const button = document.getElementById('user-menu-button');
     const dropdown = document.getElementById('user-menu-dropdown');
+    const chevron = document.getElementById('menu-chevron');
     const logoutButton = document.getElementById('logout-button');
     const logoutText = document.getElementById('logout-text');
     
@@ -70,11 +73,17 @@ const userInitial = email ? email.charAt(0).toUpperCase() : 'A';
     function toggleMenu() {
       isOpen = !isOpen;
       dropdown.classList.toggle('hidden', !isOpen);
+      if (chevron) {
+        chevron.style.transform = isOpen ? 'rotate(180deg)' : 'rotate(0deg)';
+      }
     }
     
     function closeMenu() {
       isOpen = false;
       dropdown.classList.add('hidden');
+      if (chevron) {
+        chevron.style.transform = 'rotate(0deg)';
+      }
     }
     
     button.addEventListener('click', function(e) {
@@ -83,7 +92,7 @@ const userInitial = email ? email.charAt(0).toUpperCase() : 'A';
     });
     
     document.addEventListener('click', function(e) {
-      if (container && !container.contains(e.target as Node)) {
+      if (container && !container.contains(e.target)) {
         closeMenu();
       }
     });

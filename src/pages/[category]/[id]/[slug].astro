@@ -8,7 +8,7 @@ import { getOptimizedImageUrl } from '../../../lib/utils';
 import PopularNews from '../../../components/PopularNews.astro';
 import FeaturedArticles from '../../../components/FeaturedArticles.astro';
 import RelatedArticles from '../../../components/RelatedArticles.astro';
-import AdsWidget from '../../../components/AdsWidget.astro';
+import AdDisplay from '../../../components/AdDisplay.astro';
 import ImageDescription from '../../../components/ImageDescription.astro';
 import AuthorByline from '../../../components/AuthorByline.astro';
 import AuthorCard from '../../../components/AuthorCard.astro';
@@ -388,10 +388,71 @@ function optimizeArticleImages(content: string): string {
   }
 }
 
+// Function to inject in-article ads into content
+async function injectInArticleAd(content: string, afterParagraph: number = 5): Promise<string> {
+  if (!content) return content;
+  
+  // Fetch active in-article ad for this location
+  const { data: ads } = await supabase
+    .from('ads')
+    .select('*')
+    .eq('position', 'in_article')
+    .eq('is_active', true)
+    .in('location', ['article', 'all'])
+    .order('created_at', { ascending: false })
+    .limit(1);
+  
+  const ad = ads?.[0];
+  if (!ad || !ad.ad_code) return content;
+  
+  // Wrap ad code in styled container
+  const adHTML = `<div class="in-article-ad-container my-8 p-4 bg-gray-50 border border-gray-200 rounded-lg text-center">
+    ${ad.ad_code}
+  </div>`;
+  
+  // Use same injection logic as BacaJuga widget
+  const paragraphRegex = /\<p[^\>]*\>[\s\S]*?\<\/p\>/gi;
+  const matches = [...content.matchAll(paragraphRegex)];
+  
+  if (matches.length < afterParagraph) {
+    return content; // Not enough paragraphs
+  }
+  
+  const targetIndex = afterParagraph - 1;
+  if (targetIndex < matches.length - 1) {
+    const match = matches[targetIndex];
+    const insertPosition = match.index! + match[0].length;
+    
+    // Check if inside a table
+    const beforeInsertion = content.slice(0, insertPosition);
+    const afterInsertion = content.slice(insertPosition);
+    
+    const openTablesBefore = (beforeInsertion.match(/\<table[^\>]*\>/gi) || []).length;
+    const closeTablesBefore = (beforeInsertion.match(/\<\/table\>/gi) || []).length;
+    
+    if (openTablesBefore > closeTablesBefore) {
+      // Inside table, insert after table closes
+      const tableCloseMatch = afterInsertion.match(/\<\/table\>/i);
+      if (tableCloseMatch && tableCloseMatch.index !== undefined) {
+        const tableClosePosition = insertPosition + tableCloseMatch.index + tableCloseMatch[0].length;
+        return content.slice(0, tableClosePosition) + adHTML + content.slice(tableClosePosition);
+      }
+      return content;
+    }
+    
+    // Safe to inject
+    return content.slice(0, insertPosition) + adHTML + content.slice(insertPosition);
+  }
+  
+  return content;
+}
+
 // Inject widget into content (only once, after 3rd paragraph)
 const contentWithWidget = injectBacaJugaWidget(article.content || '', bacaJugaHTML, 3);
+// Inject in-article ad (after 5th paragraph)
+const contentWithAd = await injectInArticleAd(contentWithWidget, 5);
 // Always optimize images (both dev and prod) untuk konsistensi
-const optimizedContent = optimizeArticleImages(contentWithWidget);
+const optimizedContent = optimizeArticleImages(contentWithAd);
 
 // Get alt text and description - prioritize thumbnail_alt from articles table, then media_metadata
 let thumbnailAltText: string | null = null;
@@ -784,11 +845,17 @@ const tags = allKeywords.join(', ') || '';
             )}
           </header>
 
+          {/* Ad: Before Content */}
+          <AdDisplay position="before_content" currentLocation="article" />
+
           {/* Article Content */}
           <div class="prose prose-lg max-w-none bg-white rounded-xl p-4 sm:p-6 md:p-8 shadow-sm mb-8 overflow-x-hidden">
             <div set:html={optimizedContent} class="break-words overflow-wrap-anywhere" />
             <ImageDescription />
           </div>
+
+          {/* Ad: After Content */}
+          <AdDisplay position="after_content" currentLocation="article" />
 
           {/* Article Footer */}
           <footer class="pt-8 border-t border-gray-200">
@@ -925,7 +992,7 @@ const tags = allKeywords.join(', ') || '';
     <aside class="lg:col-span-4">
       <div class="sticky top-8 space-y-4">
         <FeaturedArticles currentArticleId={article.id} client:visible />
-        <AdsWidget />
+        <AdDisplay position="sidebar" currentLocation="article" />
         <PopularNews currentArticleId={article.id} client:visible />
       </div>
     </aside>

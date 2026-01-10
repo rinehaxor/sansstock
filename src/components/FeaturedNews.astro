@@ -82,13 +82,13 @@ function getPreloadUrl(thumbnailUrl: string | null | undefined): string | null {
       return null; // Don't preload non-Supabase images
     }
     
-    // Mobile-first: preload smaller image (400px) untuk faster LCP
+    // Mobile-first: preload smaller image (320px) untuk faster LCP
     // Desktop akan load larger image via srcset
     const params = new URLSearchParams();
     params.set('href', encodeURI(thumbnailUrl));
-    params.set('w', '400'); // Smaller for mobile LCP
-    params.set('h', '225'); // Maintain aspect ratio
-    params.set('q', '80'); // Slightly higher quality for LCP
+    params.set('w', '320'); // Optimized for mobile LCP (matches srcset)
+    params.set('h', '180'); // Maintain aspect ratio (16:9)
+    params.set('q', '75'); // Balanced quality/size for faster LCP
     params.set('f', 'webp');
     return `/_image?${params.toString()}`;
   } catch {
@@ -145,6 +145,7 @@ const supabaseImageUrl = articlesWithAltText && articlesWithAltText.length > 0
 							link={`/${(article.categories as any)?.slug || 'artikel'}/${article.id}/${article.slug}`}
 							thumbnailUrl={article.thumbnail_url}
 							thumbnailAlt={article.thumbnail_alt}
+					fetchPriority="low"
 	
 						/>
 					))}
