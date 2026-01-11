@@ -439,10 +439,10 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 	<!-- CategoryTabs - defer hydration untuk improve main-thread work di mobile -->
 	<!-- client:visible akan load hanya saat component visible di viewport -->
 	<CategoryTabs 
-		client:visible
-		categories={JSON.stringify(availableCategories || [])}
-		initialCategoryId={availableCategories && availableCategories.length > 0 ? availableCategories[0].id : undefined}
-	/>
+	client:visible
+	categories={JSON.stringify(availableCategories || [])}
+	initialCategoryId={availableCategories && availableCategories.length > 0 ? availableCategories[0].id : undefined}
+/>
 
 	<!-- NewsList - defer untuk improve LCP -->
 	<NewsList />

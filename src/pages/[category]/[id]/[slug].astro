@@ -983,7 +983,6 @@ const tags = allKeywords.join(', ') || '';
                 ?.map((at: any) => at.tags?.id)
                 .filter((id: number | undefined): id is number => typeof id === 'number') || []
             }
-            client:visible
           />
             </div><!-- Close strict width wrapper -->
         </article>
@@ -991,9 +990,9 @@ const tags = allKeywords.join(', ') || '';
     <!-- Sidebar -->
     <aside class="lg:col-span-4">
       <div class="sticky top-8 space-y-4">
-        <FeaturedArticles currentArticleId={article.id} client:visible />
+        <FeaturedArticles currentArticleId={article.id} />
         <AdDisplay position="sidebar" currentLocation="article" />
-        <PopularNews currentArticleId={article.id} client:visible />
+        <PopularNews currentArticleId={article.id} />
       </div>
     </aside>
       </div><!-- Close grid container -->
