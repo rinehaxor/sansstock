@@ -4,10 +4,26 @@ import type { APIRoute } from 'astro';
 import sql from '../../../lib/db';
 import { verifyPassword } from '../../../lib/password';
 import { createSession } from '../../../lib/session';
+import { loginRateLimit } from '../../../lib/ratelimit';
+import { csrfProtection } from '../../../lib/csrf';
 
-export const POST: APIRoute = async ({ request, cookies }) => {
+export const POST: APIRoute = async (context) => {
+   // Security: Rate limiting to prevent brute force attacks
+   const rateLimitResponse = loginRateLimit(context);
+   if (rateLimitResponse) {
+      console.warn(`[SECURITY] Rate limit exceeded for IP: ${context.clientAddress}`);
+      return rateLimitResponse;
+   }
+
+   // Security: CSRF protection
+   const csrfError = csrfProtection(context);
+   if (csrfError) {
+      console.warn(`[SECURITY] CSRF validation failed for IP: ${context.clientAddress}`);
+      return csrfError;
+   }
+
    try {
-      const body = await request.json();
+      const body = await context.request.json();
       const { email, password } = body;
 
       // Validate input
@@ -38,6 +54,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       // Verify password
       const validPassword = await verifyPassword(password, user.password_hash);
       if (!validPassword) {
+         console.warn(`[SECURITY] Failed login attempt for email: ${email} from IP: ${context.clientAddress}`);
          return new Response(JSON.stringify({ error: 'Invalid email or password' }), {
             status: 401,
             headers: { 'Content-Type': 'application/json' },
@@ -48,7 +65,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       const session = await createSession(parseInt(user.id));
 
       // Set session cookie
-      cookies.set('session_id', session.id, {
+      context.cookies.set('session_id', session.id, {
          httpOnly: true,
          secure: import.meta.env.PROD,
          sameSite: 'lax',
@@ -76,7 +93,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
          {
             status: 200,
             headers: { 'Content-Type': 'application/json' },
-         }
+         },
       );
    } catch (error) {
       console.error('[LOGIN] Error:', error);
