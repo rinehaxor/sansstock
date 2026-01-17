@@ -32,3 +32,6 @@ pnpm-debug.log*
 
 # database scripts (push manually to VPS)
 scripts/
+
+# PM2 config (VPS-specific, don't overwrite)
+ecosystem.config.cjs
