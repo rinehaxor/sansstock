@@ -2,13 +2,8 @@
 export const prerender = false;
 
 import Layout from '../../layouts/Layout.astro';
-import { supabase } from '../../db/supabase';
+import sql from '../../lib/db';
 import { parse } from 'node-html-parser';
-import PopularNews from '../../components/PopularNews.astro';
-import FeaturedArticles from '../../components/FeaturedArticles.astro';
-import RelatedArticles from '../../components/RelatedArticles.astro';
-import AdsWidget from '../../components/AdsWidget.astro';
-import ImageDescription from '../../components/ImageDescription.astro';
 
 const { slug } = Astro.params;
 
@@ -16,17 +11,23 @@ if (!slug) {
   return Astro.redirect('/artikel');
 }
 
-// Fetch article by slug to get ID for redirect
-const { data: article, error: articleError } = await supabase
-  .from('articles')
-  .select('id, slug')
-  .eq('slug', slug)
-  .eq('status', 'published')
-  .single();
+// Fetch article by slug to get ID for redirect using PostgreSQL
+const articles = await sql`
+  SELECT id, slug
+  FROM articles
+  WHERE slug = ${slug} AND status = 'published'
+  LIMIT 1
+`;
 
-if (articleError || !article) {
+const article = articles[0];
+
+if (!article) {
   return Astro.redirect('/artikel');
 }
+
+// 301 Permanent Redirect to new ID-based URL structure
+// This preserves SEO and ensures old URLs (indexed in Google) still work
+return Astro.redirect(`/artikel/${article.id}/${article.slug}`, 301);
 
 // 301 Permanent Redirect to new ID-based URL structure
 // This preserves SEO and ensures old URLs (indexed in Google) still work

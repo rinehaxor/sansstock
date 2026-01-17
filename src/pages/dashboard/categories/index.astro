@@ -4,7 +4,7 @@ export const prerender = false;
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import AdminPagination from '../../../components/AdminPagination.tsx';
 import DeleteConfirmButton from '../../../components/DeleteConfirmButton.tsx';
-import { supabase } from '../../../db/supabase';
+import sql from '../../../lib/db';
 import { validateAndRefreshSession } from '../../../lib/auth-session';
 
 // Validate session and auto-refresh if needed
@@ -21,44 +21,37 @@ const page = parseInt(Astro.url.searchParams.get('page') || '1');
 const limit = 10;
 const search = Astro.url.searchParams.get('search') || '';
 
-// Fetch categories with pagination
-let query = supabase
-  .from('categories')
-  .select('id, name, slug, description, created_at, updated_at', { count: 'exact' })
-  .order('created_at', { ascending: false })
-  .range((page - 1) * limit, page * limit - 1);
+// Fetch categories with pagination and usage count
+const searchPattern = search ? `%${search}%` : null;
 
-if (search) {
-  query = query.or(`name.ilike.%${search}%,slug.ilike.%${search}%`);
-}
+const [categoriesResult, totalCountResult] = await Promise.all([
+  sql<any[]>`
+    SELECT 
+      c.id, c.name, c.slug, c.description, c.created_at, c.updated_at,
+      COUNT(a.id) as usage_count
+    FROM categories c
+    LEFT JOIN articles a ON a.category_id = c.id
+    WHERE 1=1
+    ${searchPattern ? sql`AND (c.name ILIKE ${searchPattern} OR c.slug ILIKE ${searchPattern})` : sql``}
+    GROUP BY c.id
+    ORDER BY c.created_at DESC
+    LIMIT ${limit} OFFSET ${(page - 1) * limit}
+  `,
+  sql`
+    SELECT COUNT(*) as count 
+    FROM categories 
+    WHERE 1=1
+    ${searchPattern ? sql`AND (name ILIKE ${searchPattern} OR slug ILIKE ${searchPattern})` : sql``}
+  `
+]);
 
-const { data: categories, error, count } = await query;
+const count = parseInt(totalCountResult[0].count);
+const totalPages = Math.ceil(count / limit);
 
-const totalPages = count ? Math.ceil(count / limit) : 0;
-
-// Get category usage count (how many articles use each category)
-const categoryIds = categories?.map((c: any) => c.id) || [];
-let categoryUsage: Record<number, number> = {};
-
-if (categoryIds.length > 0) {
-  const { data: articles } = await supabase
-    .from('articles')
-    .select('category_id');
-  
-  if (articles) {
-    articles.forEach((article: any) => {
-      if (article.category_id) {
-        categoryUsage[article.category_id] = (categoryUsage[article.category_id] || 0) + 1;
-      }
-    });
-  }
-}
-
-const categoriesWithUsage =
-  categories?.map((category: any) => ({
-    ...category,
-    usageCount: categoryUsage[category.id] || 0,
-  })) || [];
+const categoriesWithUsage = categoriesResult.map((category: any) => ({
+  ...category,
+  usageCount: parseInt(category.usage_count) || 0,
+}));
 ---
 
 <AdminLayout title="Categories" email={email}>

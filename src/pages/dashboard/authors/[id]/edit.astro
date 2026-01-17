@@ -2,7 +2,7 @@
 export const prerender = false;
 
 import AdminLayout from '../../../../layouts/AdminLayout.astro';
-import { supabase } from '../../../../db/supabase';
+import sql from '../../../../lib/db';
 import { validateAndRefreshSession } from '../../../../lib/auth-session';
 
 // Validate session
@@ -16,13 +16,13 @@ const email = sessionResult.email;
 const { id } = Astro.params;
 
 // Fetch author data
-const { data: author, error } = await supabase
-  .from('authors')
-  .select('*')
-  .eq('id', id)
-  .single();
+const authorRows = await sql<any[]>`
+  SELECT * FROM authors WHERE id = ${id} LIMIT 1
+`;
 
-if (error || !author) {
+const author = authorRows[0];
+
+if (!author) {
   return Astro.redirect('/dashboard/authors');
 }
 

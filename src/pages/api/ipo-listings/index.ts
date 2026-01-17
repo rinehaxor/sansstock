@@ -1,8 +1,8 @@
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
-import { supabase } from '../../../db/supabase';
-import { getAuthenticatedSupabase, getAuthenticatedUser, isAdmin } from '../../../lib/auth';
+import sql from '../../../lib/db';
+import { isAdmin } from '../../../lib/auth';
 import { csrfProtection } from '../../../lib/csrf';
 import { apiRateLimit } from '../../../lib/ratelimit';
 
@@ -60,86 +60,65 @@ const normalizeIpoListing = (record: any) => {
    };
 };
 
-// GET /api/ipo-listings - Public (semua bisa akses)
-export const GET: APIRoute = async ({ request, url }) => {
+// GET /api/ipo-listings - Public
+export const GET: APIRoute = async ({ url }) => {
    try {
       const searchParams = url.searchParams;
       const page = parseInt(searchParams.get('page') || '1');
       const limit = parseInt(searchParams.get('limit') || '10');
-      const underwriterId = searchParams.get('underwriter_id');
       const tickerSymbol = searchParams.get('ticker_symbol');
       const search = searchParams.get('search');
-      const ids = searchParams.get('ids'); // Comma-separated list of IPO IDs
+      const ids = searchParams.get('ids');
 
-      let query = supabase
-         .from('ipo_listings')
-         .select(
-            `
-            id,
-            ticker_symbol,
-            company_name,
-            ipo_date,
-            general_sector,
-            specific_sector,
-            shares_offered,
-            total_value,
-            ipo_price,
-            assets_growth_1y,
-            liabilities_growth_1y,
-            revenue_growth_1y,
-            net_income_growth_1y,
-            lead_underwriter,
-            accounting_firm,
-            legal_consultant,
-            created_at,
-            updated_at,
-            ipo_underwriters:ipo_underwriters (
-               underwriter:underwriters (
-                  id,
-                  name
-               )
-            ),
-            ipo_performance_metrics:ipo_performance_metrics (
-               id,
-               metric_name,
-               metric_value,
-               period_days
-            )
-         `,
-            { count: 'exact' }
-         );
+      const offset = (page - 1) * limit;
 
-      // Filter by IDs if provided (for comparison feature)
+      let whereClause = sql``;
+
       if (ids) {
-         const idArray = ids.split(',').map(id => parseInt(id.trim())).filter(id => !isNaN(id));
+         const idArray = ids
+            .split(',')
+            .map((id) => parseInt(id.trim()))
+            .filter((id) => !isNaN(id));
          if (idArray.length > 0) {
-            query = query.in('id', idArray);
+            whereClause = sql`WHERE id IN (${idArray})`;
          }
-      } else {
-         query = query.order('ipo_date', { ascending: false }).range((page - 1) * limit, page * limit - 1);
+      } else if (tickerSymbol) {
+         whereClause = sql`WHERE ticker_symbol = ${tickerSymbol}`;
+      } else if (search) {
+         whereClause = sql`WHERE ticker_symbol ILIKE ${'%' + search + '%'} OR company_name ILIKE ${'%' + search + '%'} OR general_sector ILIKE ${'%' + search + '%'} OR specific_sector ILIKE ${'%' + search + '%'}`;
       }
 
-      // Filter by underwriter - we'll need to use a join instead
-      // This is handled after the query with post-processing for now
+      const totalResult = await sql`
+         SELECT count(*) as count FROM ipo_listings ${whereClause}
+      `;
+      const count = parseInt(totalResult[0].count);
 
-      // Filter by ticker symbol
-      if (tickerSymbol) {
-         query = query.eq('ticker_symbol', tickerSymbol);
-      }
-
-      // Search
-      if (search) {
-         query = query.or(`ticker_symbol.ilike.%${search}%,company_name.ilike.%${search}%,general_sector.ilike.%${search}%,specific_sector.ilike.%${search}%`);
-      }
-
-      const { data, error, count } = await query;
-
-      if (error) {
-         return new Response(JSON.stringify({ error: error.message }), {
-            status: 500,
-            headers: { 'Content-Type': 'application/json' },
-         });
-      }
+      const data = await sql`
+         SELECT 
+            il.*,
+            (
+               SELECT COALESCE(json_agg(item), '[]'::json)
+               FROM (
+                  SELECT 
+                     iu.id, iu.ipo_listing_id, iu.underwriter_id,
+                     (
+                        SELECT json_build_object('id', u.id, 'name', u.name)
+                        FROM underwriters u WHERE u.id = iu.underwriter_id
+                     ) as underwriter
+                  FROM ipo_underwriters iu
+                  WHERE iu.ipo_listing_id = il.id
+               ) item
+            ) as ipo_underwriters,
+            (
+               SELECT COALESCE(json_agg(m), '[]'::json)
+               FROM ipo_performance_metrics m
+               WHERE m.ipo_listing_id = il.id
+            ) as ipo_performance_metrics
+         FROM ipo_listings il
+         ${whereClause}
+         ORDER BY il.ipo_date DESC
+         LIMIT ${limit} OFFSET ${offset}
+      `;
 
       return new Response(
          JSON.stringify({
@@ -155,7 +134,8 @@ export const GET: APIRoute = async ({ request, url }) => {
          }
       );
    } catch (error) {
-      return new Response(JSON.stringify({ error: error instanceof Error ? error.message : 'Internal server error' }), {
+      console.error('[GET /api/ipo-listings] Error:', error);
+      return new Response(JSON.stringify({ error: 'Internal server error' }), {
          status: 500,
          headers: { 'Content-Type': 'application/json' },
       });
@@ -164,38 +144,20 @@ export const GET: APIRoute = async ({ request, url }) => {
 
 // POST /api/ipo-listings - Admin only
 export const POST: APIRoute = async (context) => {
-   // Rate limiting - prevent DDoS
    const rateLimitError = apiRateLimit(context);
    if (rateLimitError) {
       return rateLimitError;
    }
 
-   // CSRF Protection
    const csrfError = csrfProtection(context);
    if (csrfError) {
       return csrfError;
-   }
-
-   const authenticatedClient = await getAuthenticatedSupabase(context);
-   if (!authenticatedClient) {
-      return new Response(JSON.stringify({ error: 'Unauthorized - Please login' }), {
-         status: 401,
-         headers: { 'Content-Type': 'application/json' },
-      });
    }
 
    const admin = await isAdmin(context);
    if (!admin) {
       return new Response(JSON.stringify({ error: 'Forbidden - Admin access required' }), {
          status: 403,
-         headers: { 'Content-Type': 'application/json' },
-      });
-   }
-
-   const user = await getAuthenticatedUser(context);
-   if (!user) {
-      return new Response(JSON.stringify({ error: 'User not found' }), {
-         status: 401,
          headers: { 'Content-Type': 'application/json' },
       });
    }
@@ -219,106 +181,89 @@ export const POST: APIRoute = async (context) => {
          net_income_growth_1y,
          lead_underwriter,
          accounting_firm,
-            legal_consultant,
+         legal_consultant,
       } = body;
 
-      // Validation
       if (!ticker_symbol || !company_name || !ipo_date) {
-         return new Response(JSON.stringify({ error: 'Missing required fields: ticker_symbol, company_name, ipo_date' }), {
+         return new Response(JSON.stringify({ error: 'Missing required fields' }), {
             status: 400,
             headers: { 'Content-Type': 'application/json' },
          });
       }
 
-      // Create IPO listing
-      const { data: ipoListing, error: ipoError } = await authenticatedClient
-         .from('ipo_listings')
-         .insert({
-            ticker_symbol,
-            company_name,
-            ipo_date,
-            general_sector: general_sector || null,
-            specific_sector: specific_sector || null,
-            shares_offered: shares_offered != null ? Number(shares_offered) : null,
-            total_value: total_value != null ? Number(total_value) : null,
-            ipo_price: ipo_price != null ? Number(ipo_price) : null,
-            assets_growth_1y: assets_growth_1y ?? null,
-            liabilities_growth_1y: liabilities_growth_1y ?? null,
-            revenue_growth_1y: revenue_growth_1y ?? null,
-            net_income_growth_1y: net_income_growth_1y ?? null,
-            lead_underwriter: lead_underwriter || null,
-            accounting_firm: accounting_firm || null,
-            legal_consultant: legal_consultant || null,
-         })
-         .select()
-         .single();
-
-      if (ipoError) {
-         return new Response(JSON.stringify({ error: ipoError.message }), {
-            status: 500,
-            headers: { 'Content-Type': 'application/json' },
-         });
-      }
-
-      // Add underwriters if provided
-      if (underwriter_ids.length > 0) {
-         const ipoUnderwriters = underwriter_ids.map((underwriterId: number) => ({
-            ipo_listing_id: ipoListing.id,
-            underwriter_id: underwriterId,
-         }));
-
-         const { error: underwriterError } = await authenticatedClient.from('ipo_underwriters').insert(ipoUnderwriters);
-
-         if (underwriterError) {
-            console.error('Error adding underwriters:', underwriterError);
-         }
-      }
-
-      // Add performance metrics if provided
-      if (performance_metrics.length > 0) {
-         const metrics = performance_metrics.map((metric: any) => ({
-            ipo_listing_id: ipoListing.id,
-            metric_name: metric.metric_name || 'return',
-            metric_value: metric.metric_value || null,
-            period_days: metric.period_days || null,
-         }));
-
-         const { error: metricsError } = await authenticatedClient.from('ipo_performance_metrics').insert(metrics);
-
-         if (metricsError) {
-            console.error('Error adding performance metrics:', metricsError);
-         }
-      }
-
-      // Fetch the complete IPO listing with relationships
-      const { data: completeListing } = await authenticatedClient
-         .from('ipo_listings')
-         .select(
-            `
-            *,
-            ipo_underwriters:ipo_underwriters (
-               underwriter:underwriters (
-                  id,
-                  name
-               )
-            ),
-            ipo_performance_metrics:ipo_performance_metrics (
-               id,
-               metric_name,
-               metric_value,
-               period_days
-            )
-         `
+      // 1. Create IPO listing
+      const listings = await sql`
+         INSERT INTO ipo_listings (
+            ticker_symbol, company_name, ipo_date, general_sector, specific_sector,
+            shares_offered, total_value, ipo_price, assets_growth_1y, liabilities_growth_1y,
+            revenue_growth_1y, net_income_growth_1y, lead_underwriter, accounting_firm, legal_consultant
+         ) VALUES (
+            ${ticker_symbol}, ${company_name}, ${ipo_date}, ${general_sector || null}, ${specific_sector || null},
+            ${(shares_offered != null ? BigInt(shares_offered) : null) as any}, 
+            ${(total_value != null ? BigInt(total_value) : null) as any}, 
+            ${(ipo_price != null ? parseInt(ipo_price) : null) as any},
+            ${(assets_growth_1y ?? null) as any}, ${(liabilities_growth_1y ?? null) as any},
+            ${(revenue_growth_1y ?? null) as any}, ${(net_income_growth_1y ?? null) as any},
+            ${(lead_underwriter || null) as any}, ${(accounting_firm || null) as any}, ${(legal_consultant || null) as any}
          )
-         .eq('id', ipoListing.id)
-         .single();
+         RETURNING *
+      `;
 
-      return new Response(JSON.stringify({ data: normalizeIpoListing(completeListing) }), {
+      const ipoListing = listings[0];
+
+      // 2. Add underwriters
+      if (underwriter_ids.length > 0) {
+         for (const underwriterId of underwriter_ids) {
+            await sql`
+               INSERT INTO ipo_underwriters (ipo_listing_id, underwriter_id)
+               VALUES (${ipoListing.id}, ${underwriterId})
+            `;
+         }
+      }
+
+      // 3. Add performance metrics
+      if (performance_metrics.length > 0) {
+         for (const metric of performance_metrics) {
+            await sql`
+               INSERT INTO ipo_performance_metrics (ipo_listing_id, metric_name, metric_value, period_days)
+               VALUES (${ipoListing.id}, ${metric.metric_name || 'return'}, ${metric.metric_value || null}, ${metric.period_days || null})
+            `;
+         }
+      }
+
+      // 4. Return complete data
+      const completeListings = await sql`
+          SELECT 
+            il.*,
+            (
+               SELECT COALESCE(json_agg(item), '[]'::json)
+               FROM (
+                  SELECT 
+                     iu.id, iu.ipo_listing_id, iu.underwriter_id,
+                     (
+                        SELECT json_build_object('id', u.id, 'name', u.name)
+                        FROM underwriters u WHERE u.id = iu.underwriter_id
+                     ) as underwriter
+                  FROM ipo_underwriters iu
+                  WHERE iu.ipo_listing_id = il.id
+               ) item
+            ) as ipo_underwriters,
+            (
+               SELECT COALESCE(json_agg(m), '[]'::json)
+               FROM ipo_performance_metrics m
+               WHERE m.ipo_listing_id = il.id
+            ) as ipo_performance_metrics
+         FROM ipo_listings il
+         WHERE il.id = ${ipoListing.id}
+      `;
+
+      return new Response(JSON.stringify({ data: normalizeIpoListing(completeListings[0]) }), {
          status: 201,
          headers: { 'Content-Type': 'application/json' },
       });
    } catch (error) {
-      return new Response(JSON.stringify({ error: error instanceof Error ? error.message : 'Internal server error' }), {
+      console.error('[POST /api/ipo-listings] Error:', error);
+      return new Response(JSON.stringify({ error: 'Internal server error' }), {
          status: 500,
          headers: { 'Content-Type': 'application/json' },
       });

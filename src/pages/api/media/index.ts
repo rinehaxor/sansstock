@@ -1,24 +1,30 @@
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
-import { getAuthenticatedSupabase, isAdmin } from '../../../lib/auth';
+import sql from '../../../lib/db';
+import { isAdmin } from '../../../lib/auth';
 import { apiRateLimit } from '../../../lib/ratelimit';
 import { createErrorResponse } from '../../../lib/error-handler';
+import { S3Client, ListObjectsV2Command } from '@aws-sdk/client-s3';
 
-// GET /api/media - Get all uploaded images from storage
+// Initialize R2 client
+const R2 = new S3Client({
+   region: 'auto',
+   endpoint: `https://${import.meta.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+   credentials: {
+      accessKeyId: import.meta.env.R2_ACCESS_KEY_ID,
+      secretAccessKey: import.meta.env.R2_SECRET_ACCESS_KEY,
+   },
+});
+
+// GET /api/media - Get all uploaded images from R2 storage
 export const GET: APIRoute = async (context) => {
    const rateLimitError = apiRateLimit(context);
    if (rateLimitError) {
       return rateLimitError;
    }
 
-   // Get authenticated Supabase client
-   const authenticatedClient = await getAuthenticatedSupabase(context);
-   if (!authenticatedClient) {
-      return createErrorResponse('UNAUTHORIZED', 401, 'GET /api/media');
-   }
-
-   // Check if user is admin
+   // Check if user is admin (local auth)
    const admin = await isAdmin(context);
    if (!admin) {
       return createErrorResponse('FORBIDDEN', 403, 'GET /api/media');
@@ -30,77 +36,72 @@ export const GET: APIRoute = async (context) => {
       const limit = parseInt(searchParams.get('limit') || '50');
       const offset = parseInt(searchParams.get('offset') || '0');
 
-      // List all files in the thumbnails folder (get all, then filter/paginate)
-      const { data: files, error } = await authenticatedClient.storage.from('article-thumbnails').list('thumbnails', {
-         limit: 1000, // Get all files (Supabase default limit)
-         offset: 0,
-         sortBy: { column: 'created_at', order: 'desc' },
+      // 1. List files from R2
+      const listCommand = new ListObjectsV2Command({
+         Bucket: import.meta.env.R2_BUCKET_NAME,
+         Prefix: 'uploads/',
+         MaxKeys: 1000,
       });
 
-      if (error) {
-         return createErrorResponse(error, 500, 'GET /api/media - list storage');
+      const r2Response = await R2.send(listCommand);
+      const allFiles = (r2Response.Contents || []).filter((file) => file.Key && !file.Key.endsWith('/'));
+
+      // Get all file paths for metadata lookup
+      const allFilePaths = allFiles.map((file) => file.Key!);
+
+      // 2. Fetch metadata from PostgreSQL
+      let metadataRecords = [];
+      if (allFilePaths.length > 0) {
+         metadataRecords = await sql`
+            SELECT * FROM media_metadata 
+            WHERE file_path = ANY(${allFilePaths})
+         `;
       }
 
-      // Filter out folders
-      const allFiles = (files || []).filter((file) => !file.name.endsWith('/'));
+      const metadataMap = new Map((metadataRecords || []).map((meta: any) => [meta.file_path, meta]));
 
-      // Get metadata from database first (for search by alt_text and description)
-      const allFilePaths = allFiles.map((file) => `thumbnails/${file.name}`);
-
-      const { data: metadataRecords } = await authenticatedClient.from('media_metadata').select('*').in('file_path', allFilePaths);
-
-      // Create a map of file_path -> metadata for quick lookup
-      const metadataMap = new Map((metadataRecords || []).map((meta) => [meta.file_path, meta]));
-
-      // Filter by search term if provided (search in name, alt_text, and description)
+      // 3. Filter by search term
       let filteredFiles = allFiles;
       if (search) {
          const searchLower = search.toLowerCase();
          filteredFiles = allFiles.filter((file) => {
-            const filePath = `thumbnails/${file.name}`;
+            const filePath = file.Key!;
             const metadata = metadataMap.get(filePath);
 
-            // Search in file name
-            const nameMatch = file.name.toLowerCase().includes(searchLower);
-
-            // Search in alt_text
+            const nameMatch = file.Key!.toLowerCase().includes(searchLower);
             const altTextMatch = metadata?.alt_text?.toLowerCase().includes(searchLower);
-
-            // Search in description
             const descMatch = metadata?.description?.toLowerCase().includes(searchLower);
 
             return nameMatch || altTextMatch || descMatch;
          });
       }
 
-      // Apply pagination
+      // 4. Pagination
       const paginatedFiles = filteredFiles.slice(offset, offset + limit);
 
-      // Get public URLs for all files and merge with metadata
-      const mediaItems = await Promise.all(
-         paginatedFiles.map(async (file) => {
-            // All files in thumbnails folder, path is "thumbnails/filename"
-            const filePath = `thumbnails/${file.name}`;
+      // 5. Build public URLs and return
+      const publicUrl = import.meta.env.R2_PUBLIC_URL;
+      const mediaItems = paginatedFiles.map((file) => {
+         const filePath = file.Key!;
+         const metadata = metadataMap.get(filePath);
 
-            const { data: urlData } = authenticatedClient.storage.from('article-thumbnails').getPublicUrl(filePath);
+         // Extract filename from path
+         const fileName = filePath.split('/').pop() || filePath;
 
-            const metadata = metadataMap.get(filePath);
+         return {
+            id: metadata?.id || filePath,
+            name: fileName,
+            url: `${publicUrl}/${filePath}`,
+            size: file.Size || metadata?.file_size || 0,
+            alt_text: metadata?.alt_text || null,
+            description: metadata?.description || null,
+            created_at: metadata?.created_at || file.LastModified?.toISOString() || new Date().toISOString(),
+            updated_at: metadata?.updated_at || file.LastModified?.toISOString() || new Date().toISOString(),
+            file_path: filePath,
+         };
+      });
 
-            return {
-               id: metadata?.id || file.id || filePath,
-               name: file.name,
-               url: urlData.publicUrl,
-               size: file.metadata?.size || metadata?.file_size || 0,
-               alt_text: metadata?.alt_text || null,
-               description: metadata?.description || null,
-               created_at: metadata?.created_at || file.created_at || file.updated_at || new Date().toISOString(),
-               updated_at: metadata?.updated_at || file.updated_at || file.created_at || new Date().toISOString(),
-               file_path: filePath,
-            };
-         })
-      );
-
-      // Sort by created_at descending
+      // Sort by created date descending
       mediaItems.sort((a, b) => {
          const dateA = new Date(a.created_at).getTime();
          const dateB = new Date(b.created_at).getTime();
@@ -110,16 +111,17 @@ export const GET: APIRoute = async (context) => {
       return new Response(
          JSON.stringify({
             data: mediaItems,
-            total: filteredFiles.length, // Total after search filter
+            total: filteredFiles.length,
             limit,
             offset,
          }),
          {
             status: 200,
             headers: { 'Content-Type': 'application/json' },
-         }
+         },
       );
    } catch (error) {
+      console.error('[GET /api/media] Error:', error);
       return createErrorResponse(error, 500, 'GET /api/media');
    }
 };

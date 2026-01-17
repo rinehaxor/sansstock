@@ -1,43 +1,26 @@
 ---
 export const prerender = false;
 
-import { supabase } from '../db/supabase';
+import sql from '../lib/db';
 import PopularNews from './PopularNews.astro';
 import AdsWidget from './AdsWidget.astro';
 import TrendingTags from './TrendingTags.astro';
 import NewsListClient from './NewsList.tsx';
-import { batchGetAltText } from '../lib/utils';
 
-// Fetch all published articles (client-side pagination)
-const { data: articles, error } = await supabase
-  .from('articles')
-  .select(`
-    id,
-    title,
-    slug,
-    summary,
-    thumbnail_url,
-    published_at,
-    created_at,
-    views_count,
-    categories:category_id (
-      id,
-      name,
-      slug
-    )
-  `)
-  .eq('status', 'published')
-  .order('published_at', { ascending: false });
+// Fetch all published articles with categories and alt text using single SQL join
+const articles = await sql<any[]>`
+  SELECT 
+    a.id, a.title, a.slug, a.summary, a.thumbnail_url, a.published_at, a.created_at, a.views_count,
+    json_build_object('id', c.id, 'name', c.name, 'slug', c.slug) as categories,
+    m.alt_text as thumbnail_alt
+  FROM articles a
+  LEFT JOIN categories c ON c.id = a.category_id
+  LEFT JOIN media_metadata m ON m.file_url = a.thumbnail_url
+  WHERE a.status = 'published'
+  ORDER BY a.published_at DESC
+`;
 
-// Batch fetch alt text untuk semua artikel sekaligus (optimasi N+1 query)
-const thumbnailUrls = (articles || []).map((article: any) => article.thumbnail_url);
-const altTextMap = await batchGetAltText(thumbnailUrls);
-
-// Map alt text ke artikel
-const articlesWithAltText = (articles || []).map((article: any) => ({
-  ...article,
-  thumbnail_alt: article.thumbnail_url ? (altTextMap.get(article.thumbnail_url) || null) : null,
-}));
+const articlesWithAltText = articles;
 ---
 
 <section class="mb-6 sm:mb-8 md:mb-12 lg:mb-16">

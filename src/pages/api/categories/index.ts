@@ -2,8 +2,8 @@
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
-import { supabase } from '../../../db/supabase';
-import { getAuthenticatedSupabase, isAdmin, getAuthenticatedUser } from '../../../lib/auth';
+import sql from '../../../lib/db';
+import { isAdmin, getAuthenticatedUser } from '../../../lib/auth';
 import { csrfProtection } from '../../../lib/csrf';
 import { categorySchema, safeValidateAndSanitize } from '../../../lib/validation';
 import { apiRateLimit } from '../../../lib/ratelimit';
@@ -11,17 +11,11 @@ import { apiRateLimit } from '../../../lib/ratelimit';
 // GET /api/categories - Public read (untuk dropdown, dll)
 export const GET: APIRoute = async () => {
    try {
-      const { data: categories, error } = await supabase
-         .from('categories')
-         .select('id, name, slug, description, created_at, updated_at')
-         .order('name', { ascending: true });
-
-      if (error) {
-         return new Response(JSON.stringify({ error: error.message }), {
-            status: 500,
-            headers: { 'Content-Type': 'application/json' },
-         });
-      }
+      const categories = await sql`
+         SELECT id, name, slug, description, created_at, updated_at
+         FROM categories
+         ORDER BY name ASC
+      `;
 
       return new Response(JSON.stringify({ data: categories }), {
          status: 200,
@@ -49,15 +43,6 @@ export const POST: APIRoute = async (context) => {
       return csrfError;
    }
 
-   // Get authenticated Supabase client (will enforce RLS)
-   const authenticatedClient = await getAuthenticatedSupabase(context);
-   if (!authenticatedClient) {
-      return new Response(JSON.stringify({ error: 'Unauthorized - Please login' }), {
-         status: 401,
-         headers: { 'Content-Type': 'application/json' },
-      });
-   }
-
    // Check if user is admin
    const admin = await isAdmin(context);
    if (!admin) {
@@ -83,37 +68,26 @@ export const POST: APIRoute = async (context) => {
 
       const { name, slug, description } = validationResult.data;
 
-      // Check if slug already exists using authenticated client
-      const { data: existingCategory } = await authenticatedClient
-         .from('categories')
-         .select('id')
-         .eq('slug', slug)
-         .single();
+      // Check if slug already exists
+      const existing = await sql`
+         SELECT id FROM categories WHERE slug = ${slug}
+      `;
 
-      if (existingCategory) {
+      if (existing.length > 0) {
          return new Response(JSON.stringify({ error: 'Category with this slug already exists' }), {
             status: 400,
             headers: { 'Content-Type': 'application/json' },
          });
       }
 
-      // Create category using authenticated client (RLS will enforce policies)
-      const { data: category, error: categoryError } = await authenticatedClient
-         .from('categories')
-         .insert({
-            name,
-            slug,
-            description: description || null,
-         })
-         .select()
-         .single();
+      // Create category using PostgreSQL
+      const categories = await sql`
+         INSERT INTO categories (name, slug, description)
+         VALUES (${name}, ${slug}, ${description || null})
+         RETURNING *
+      `;
 
-      if (categoryError) {
-         return new Response(JSON.stringify({ error: categoryError.message }), {
-            status: 500,
-            headers: { 'Content-Type': 'application/json' },
-         });
-      }
+      const category = categories[0];
 
       return new Response(JSON.stringify({ data: category }), {
          status: 201,
@@ -126,4 +100,3 @@ export const POST: APIRoute = async (context) => {
       });
    }
 };
-

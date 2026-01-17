@@ -64,27 +64,30 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
       };
       reader.readAsDataURL(file);
 
-      // Upload to Supabase Storage
+      // Upload to R2 via server
       try {
-         const uploadFormData = new FormData();
-         uploadFormData.append('file', file);
+         const csrfToken = typeof window !== 'undefined' ? localStorage.getItem('sansstocks.csrfToken') : '';
 
-         const uploadResponse = await fetch('/api/upload/thumbnail', {
+         const formData = new FormData();
+         formData.append('file', file);
+
+         const response = await fetch('/api/media/upload', {
             method: 'POST',
-            body: uploadFormData,
+            headers: {
+               ...(csrfToken && { 'X-CSRF-Token': csrfToken }),
+            },
+            body: formData,
             credentials: 'include',
          });
 
-         if (uploadResponse.ok) {
-            const uploadResult = await uploadResponse.json();
-            setThumbnailUrl(uploadResult.url);
-            setThumbnailPreview(uploadResult.url);
-         } else {
-            const error = await uploadResponse.json();
-            alert('Error uploading image: ' + (error.error || 'Upload failed'));
-            e.target.value = '';
-            setThumbnailPreview(initialArticle?.thumbnail_url || '');
+         if (!response.ok) {
+            const error = await response.json();
+            throw new Error(error.error || 'Upload failed');
          }
+
+         const result = await response.json();
+         setThumbnailUrl(result.url);
+         setThumbnailPreview(result.url);
       } catch (error) {
          alert('Error: Gagal mengupload gambar');
          e.target.value = '';

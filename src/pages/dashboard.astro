@@ -1,7 +1,7 @@
 ---
 export const prerender = false;
 
-import { supabase } from '../db/supabase';
+import sql from '../lib/db';
 import AdminLayout from '../layouts/AdminLayout.astro';
 import { validateAndRefreshSession } from '../lib/auth-session';
 import '../styles/globals.css';
@@ -15,82 +15,69 @@ if (!sessionResult.isValid) {
 
 const email = sessionResult.email;
 
-// Fetch dashboard statistics
-// Total articles by status
-const { count: totalArticles } = await supabase
-  .from('articles')
-  .select('*', { count: 'exact', head: true });
-
-const { count: publishedCount } = await supabase
-  .from('articles')
-  .select('*', { count: 'exact', head: true })
-  .eq('status', 'published');
-
-const { count: draftCount } = await supabase
-  .from('articles')
-  .select('*', { count: 'exact', head: true })
-  .eq('status', 'draft');
-
-const { count: archivedCount } = await supabase
-  .from('articles')
-  .select('*', { count: 'exact', head: true })
-  .eq('status', 'archived');
-
-// Total views (sum of views_count, default to 0 if column doesn't exist)
-let totalViews = 0;
-try {
-  const { data: viewsData } = await supabase
-    .from('articles')
-    .select('views_count');
-  
-  if (viewsData) {
-    totalViews = viewsData.reduce((sum, article) => {
-      return sum + (article.views_count || 0);
-    }, 0);
-  }
-} catch (e) {
-  // views_count column might not exist, use 0
-  totalViews = 0;
-}
+// Fetch dashboard statistics using PostgreSQL
+// Get counts for all statuses and total views in one query or parallel
+const statsPromise = sql`
+  SELECT 
+    COUNT(*) as total,
+    COUNT(*) FILTER (WHERE status = 'published') as published,
+    COUNT(*) FILTER (WHERE status = 'draft') as draft,
+    COUNT(*) FILTER (WHERE status = 'archived') as archived,
+    SUM(COALESCE(views_count, 0)) as total_views
+  FROM articles
+`;
 
 // Recent articles (5 latest)
-const { data: recentArticles } = await supabase
-  .from('articles')
-  .select(`
-    id,
-    title,
-    slug,
-    status,
-    created_at,
-    updated_at,
-    published_at,
-    categories:category_id (
-      id,
-      name
-    )
-  `)
-  .order('updated_at', { ascending: false })
-  .limit(5);
+const recentArticlesPromise = sql`
+  SELECT 
+    a.id,
+    a.title,
+    a.slug,
+    a.status,
+    a.created_at,
+    a.updated_at,
+    a.published_at,
+    json_build_object(
+      'id', c.id,
+      'name', c.name
+    ) as categories
+  FROM articles a
+  LEFT JOIN categories c ON a.category_id = c.id
+  ORDER BY a.updated_at DESC
+  LIMIT 5
+`;
 
-// Category statistics
-const { data: categoryStats } = await supabase
-  .from('articles')
-  .select('category_id, categories:category_id (id, name)');
+// Category statistics (articles per category)
+const categoryStatsPromise = sql`
+  SELECT 
+    c.id, 
+    c.name, 
+    COUNT(a.id) as count
+  FROM categories c
+  JOIN articles a ON a.category_id = c.id
+  GROUP BY c.id, c.name
+  ORDER BY count DESC
+  LIMIT 5
+`;
 
-// Count articles per category
+const [statsResult, recentArticles, categoryStats] = await Promise.all([
+  statsPromise,
+  recentArticlesPromise,
+  categoryStatsPromise
+]);
+
+const stats = statsResult[0];
+const totalArticles = parseInt(stats.total);
+const publishedCount = parseInt(stats.published);
+const draftCount = parseInt(stats.draft);
+const archivedCount = parseInt(stats.archived);
+const totalViews = parseInt(stats.total_views || '0');
+
+// Map categoryStats to the expected format
 const categoryCounts: Record<number, { name: string; count: number }> = {};
-if (categoryStats) {
-  categoryStats.forEach((article: any) => {
-    if (article.category_id && article.categories) {
-      const catId = article.category_id;
-      const catName = article.categories.name;
-      if (!categoryCounts[catId]) {
-        categoryCounts[catId] = { name: catName, count: 0 };
-      }
-      categoryCounts[catId].count++;
-    }
-  });
-}
+categoryStats.forEach((row: any) => {
+  categoryCounts[row.id] = { name: row.name, count: parseInt(row.count) };
+});
 
 
 // Helper function untuk format waktu relatif

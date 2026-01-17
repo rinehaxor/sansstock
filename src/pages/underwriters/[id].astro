@@ -1,9 +1,8 @@
 ---
 export const prerender = false;
 
-import { Fragment } from 'astro/jsx-runtime';
 import Layout from '../../layouts/Layout.astro';
-import { supabase } from '../../db/supabase';
+import sql from '../../lib/db';
 import IPOTableWithModal from '../../components/IPOTableWithModal.tsx';
 import { sanitizeSlug } from '../../lib/sanitize';
 
@@ -16,11 +15,10 @@ if (!param) {
 const paramAsNumber = parseInt(param, 10);
 if (!Number.isNaN(paramAsNumber)) {
   // Old ID-based URL - fetch by ID and redirect to slug
-  const { data: oldUnderwriter } = await supabase
-    .from('underwriters')
-    .select('name')
-    .eq('id', paramAsNumber)
-    .maybeSingle();
+  const underwriters = await sql`
+    SELECT name FROM underwriters WHERE id = ${paramAsNumber} LIMIT 1
+  `;
+  const oldUnderwriter = underwriters[0];
   
   if (oldUnderwriter) {
     const slug = sanitizeSlug(oldUnderwriter.name);
@@ -34,12 +32,9 @@ if (!Number.isNaN(paramAsNumber)) {
 const slug = param;
 
 // Fetch all underwriters to find the one matching the slug
-// We need to match by converting name to slug since we don't have a slug field
-const { data: allUnderwriters, error: fetchError } = await supabase
-  .from('underwriters')
-  .select('id, name');
+const allUnderwriters = await sql`SELECT id, name FROM underwriters`;
 
-if (fetchError || !allUnderwriters) {
+if (!allUnderwriters || allUnderwriters.length === 0) {
   return Astro.redirect('/underwriters');
 }
 
@@ -56,41 +51,55 @@ if (!matchingUnderwriter) {
 const underwriterId = matchingUnderwriter.id;
 
 // Fetch underwriter with detailed IPO listings
-const { data: underwriter, error } = await supabase
-  .from('underwriters')
-  .select(`
-    id,
-    name,
-    created_at,
-    ipo_underwriters:ipo_underwriters (
-      ipo_listing:ipo_listings (
-        id,
-        ticker_symbol,
-        company_name,
-        ipo_date,
-        ipo_price,
-        general_sector,
-        specific_sector,
-        shares_offered,
-        total_value,
-        assets_growth_1y,
-        liabilities_growth_1y,
-        revenue_growth_1y,
-        net_income_growth_1y,
-        lead_underwriter,
-        accounting_firm,
-        ipo_performance_metrics:ipo_performance_metrics (
-          metric_name,
-          metric_value,
-          period_days
+const underwriterRows = await sql<any[]>`
+  SELECT 
+    u.id, 
+    u.name, 
+    u.created_at,
+    (
+      SELECT COALESCE(json_agg(json_build_object(
+        'ipo_listing', (
+          SELECT json_build_object(
+            'id', il.id,
+            'ticker_symbol', il.ticker_symbol,
+            'company_name', il.company_name,
+            'ipo_date', il.ipo_date,
+            'ipo_price', il.ipo_price,
+            'general_sector', il.general_sector,
+            'specific_sector', il.specific_sector,
+            'shares_offered', il.shares_offered,
+            'total_value', il.total_value,
+            'assets_growth_1y', il.assets_growth_1y,
+            'liabilities_growth_1y', il.liabilities_growth_1y,
+            'revenue_growth_1y', il.revenue_growth_1y,
+            'net_income_growth_1y', il.net_income_growth_1y,
+            'lead_underwriter', il.lead_underwriter,
+            'accounting_firm', il.accounting_firm,
+            'ipo_performance_metrics', (
+              SELECT COALESCE(json_agg(json_build_object(
+                'metric_name', ipm.metric_name,
+                'metric_value', ipm.metric_value,
+                'period_days', ipm.period_days
+              )), '[]'::json)
+              FROM ipo_performance_metrics ipm
+              WHERE ipm.ipo_listing_id = il.id
+            )
+          )
+          FROM ipo_listings il
+          WHERE il.id = iu.ipo_listing_id
         )
-      )
-    )
-  `)
-  .eq('id', underwriterId)
-  .maybeSingle();
+      )), '[]'::json)
+      FROM ipo_underwriters iu
+      WHERE iu.underwriter_id = u.id
+    ) as ipo_underwriters
+  FROM underwriters u
+  WHERE u.id = ${underwriterId}
+  LIMIT 1
+`;
 
-if (error || !underwriter) {
+const underwriter = underwriterRows[0];
+
+if (!underwriter) {
   return Astro.redirect('/underwriters');
 }
 

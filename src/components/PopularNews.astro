@@ -1,144 +1,32 @@
 ---
-import { supabase } from '../db/supabase';
-import { batchGetAltText, getOptimizedImageUrl } from '../lib/utils';
+import sql from '../lib/db';
+import { getOptimizedImageUrl } from '../lib/utils';
 
-// Fetch popular articles - most viewed articles that are still relevant
-// Since we track total views_count (not per day), we'll prioritize:
-// 1. Articles with highest views_count (popular overall)
-// 2. Still relevant (published within reasonable timeframe, e.g., last 90 days)
-// 3. This approach captures articles that are "trending" - either new with high views or older articles still getting views
+// Fetch popular articles using a single optimized SQL query
+// Priority:
+// 1. Articles with views published within last 90 days
+// 2. Articles with views overall
+// 3. Most recent published articles
 const currentArticleId = Astro.props.currentArticleId || null;
 
-// Calculate date 90 days ago - articles within this range are considered "relevant"
-// This allows both new popular articles and older articles that are still getting views
-const ninetyDaysAgo = new Date();
-ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
-const ninetyDaysAgoISO = ninetyDaysAgo.toISOString();
-
-// Fetch articles with views, ordered by views_count (most popular first)
-// Filter by published date within last 90 days to keep it relevant
-let query = supabase
-   .from('articles')
-   .select(`
-      id,
-      title,
-      slug,
-      thumbnail_url,
-      published_at,
-      views_count,
-      categories:category_id (
-         id,
-         name,
-         slug
-      )
-   `)
-   .eq('status', 'published')
-   .gte('published_at', ninetyDaysAgoISO) // Published within last 90 days (still relevant)
-   .not('views_count', 'is', null)
-   .gt('views_count', 0) // Must have views
-   .order('views_count', { ascending: false }) // Order by views_count descending (most popular first)
-   .limit(5);
-
-if (currentArticleId) {
-   query = query.neq('id', currentArticleId);
-}
-
-const { data: articles } = await query;
-
-let popularArticles = articles || [];
-
-// If we don't have enough articles from last 90 days, expand to all time
-// This ensures we always have 5 popular articles if available
-if (!popularArticles || popularArticles.length < 5) {
-   const remaining = 5 - (popularArticles?.length || 0);
-   
-   let supplementalQuery = supabase
-      .from('articles')
-      .select(`
-         id,
-         title,
-         slug,
-         thumbnail_url,
-         published_at,
-         views_count,
-         categories:category_id (
-            id,
-            name,
-            slug
-         )
-      `)
-      .eq('status', 'published')
-      .not('views_count', 'is', null)
-      .gt('views_count', 0)
-      .order('views_count', { ascending: false })
-      .limit(remaining);
-   
-   if (currentArticleId) {
-      const excludeIds = [currentArticleId, ...(popularArticles?.map((a: any) => a.id) || [])];
-      if (excludeIds.length > 1) {
-         // Use filter to exclude multiple IDs
-         excludeIds.forEach((id: number) => {
-            supplementalQuery = supplementalQuery.neq('id', id);
-         });
-      } else if (excludeIds.length === 1) {
-         supplementalQuery = supplementalQuery.neq('id', excludeIds[0]);
-      }
-   } else {
-      const excludeIds = popularArticles?.map((a: any) => a.id) || [];
-      excludeIds.forEach((id: number) => {
-         supplementalQuery = supplementalQuery.neq('id', id);
-      });
-   }
-   
-   const { data: supplementalArticles } = await supplementalQuery;
-   
-   if (supplementalArticles && supplementalArticles.length > 0) {
-      // Combine and take top 5
-      const combined = [...(popularArticles || []), ...supplementalArticles];
-      // Sort by views_count and take top 5
-      combined.sort((a: any, b: any) => (b.views_count || 0) - (a.views_count || 0));
-      popularArticles = combined.slice(0, 5);
-   }
-}
-
-// If still no articles, fallback to recently published
-if (!popularArticles || popularArticles.length === 0) {
-   const fallbackQuery = supabase
-      .from('articles')
-      .select(`
-         id,
-         title,
-         slug,
-         thumbnail_url,
-         published_at,
-         views_count,
-         categories:category_id (
-            id,
-            name,
-            slug
-         )
-      `)
-      .eq('status', 'published')
-      .order('published_at', { ascending: false })
-      .limit(5);
-   
-   if (currentArticleId) {
-      fallbackQuery.neq('id', currentArticleId);
-   }
-   
-   const { data: fallbackArticles } = await fallbackQuery;
-   popularArticles = fallbackArticles || [];
-}
-
-// Batch fetch alt text untuk semua artikel sekaligus (optimasi N+1 query)
-const thumbnailUrls = (popularArticles || []).map((article: any) => article.thumbnail_url);
-const altTextMap = await batchGetAltText(thumbnailUrls);
-
-// Map alt text ke artikel
-const articlesWithAltText = (popularArticles || []).map((article: any) => ({
-  ...article,
-  thumbnail_alt: article.thumbnail_url ? (altTextMap.get(article.thumbnail_url) || null) : null,
-}));
+const articlesWithAltText = await sql<any[]>`
+  SELECT 
+    a.id, a.title, a.slug, a.thumbnail_url, a.published_at, a.views_count,
+    json_build_object('id', c.id, 'name', c.name, 'slug', c.slug) as categories,
+    m.alt_text as thumbnail_alt
+  FROM articles a
+  LEFT JOIN categories c ON c.id = a.category_id
+  LEFT JOIN media_metadata m ON m.file_url = a.thumbnail_url
+  WHERE a.status = 'published'
+    ${currentArticleId ? sql`AND a.id != ${currentArticleId}` : sql``}
+  ORDER BY 
+    (CASE WHEN a.published_at >= NOW() - INTERVAL '90 days' AND a.views_count > 0 THEN 2 
+          WHEN a.views_count > 0 THEN 1 
+          ELSE 0 END) DESC,
+    a.views_count DESC NULLS LAST,
+    a.published_at DESC
+  LIMIT 5
+`;
 
 // Helper function to format time ago
 function getTimeAgo(dateString: string): string {

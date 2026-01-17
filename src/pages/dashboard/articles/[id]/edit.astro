@@ -2,7 +2,7 @@
 export const prerender = false;
 
 import AdminLayout from '../../../../layouts/AdminLayout.astro';
-import { supabase } from '../../../../db/supabase';
+import sql from '../../../../lib/db';
 import ArticleForm from '../../../../components/ArticleForm.tsx';
 import { validateAndRefreshSession } from '../../../../lib/auth-session';
 
@@ -20,38 +20,32 @@ if (isNaN(articleId) || articleId === 0) {
   return Astro.redirect('/dashboard/articles');
 }
 
-// Fetch article
-const { data: article, error: articleError } = await supabase
-  .from('articles')
-  .select(`
-    *,
-    article_tags (
-      tag_id
-    )
-  `)
-  .eq('id', articleId)
-  .single();
+// Fetch article with tags
+const articleRows = await sql<any[]>`
+  SELECT 
+    a.*,
+    (
+      SELECT json_agg(json_build_object('tag_id', at.tag_id))
+      FROM article_tags at
+      WHERE at.article_id = a.id
+    ) as article_tags
+  FROM articles a
+  WHERE a.id = ${articleId}
+  LIMIT 1
+`;
 
-if (articleError || !article) {
+const article = articleRows[0];
+
+if (!article) {
   return Astro.redirect('/dashboard/articles');
 }
 
 // Fetch categories, sources, and tags
-const { data: categories } = await supabase
-  .from('categories')
-  .select('id, name')
-  .order('name');
-
-const { data: sources } = await supabase
-  .from('sources')
-  .select('id, name')
-  .eq('is_active', true)
-  .order('name');
-
-const { data: tags } = await supabase
-  .from('tags')
-  .select('id, name')
-  .order('name');
+const [categories, sources, tags] = await Promise.all([
+  sql`SELECT id, name FROM categories ORDER BY name`,
+  sql`SELECT id, name FROM sources WHERE is_active = true ORDER BY name`,
+  sql`SELECT id, name FROM tags ORDER BY name`
+]);
 
 // Get selected tag IDs
 const selectedTagIds = article.article_tags?.map((at: any) => at.tag_id) || [];

@@ -2,7 +2,7 @@
 export const prerender = false;
 
 import AdminLayout from '../../../../layouts/AdminLayout.astro';
-import { supabase } from '../../../../db/supabase';
+import sql from '../../../../lib/db';
 import { validateAndRefreshSession } from '../../../../lib/auth-session';
 
 // Validate session and auto-refresh if needed
@@ -16,13 +16,13 @@ const email = sessionResult.email;
 const categoryId = Astro.params.id;
 
 // Fetch category
-const { data: category, error: categoryError } = await supabase
-  .from('categories')
-  .select('*')
-  .eq('id', categoryId)
-  .single();
+const categoryRows = await sql<any[]>`
+  SELECT * FROM categories WHERE id = ${categoryId} LIMIT 1
+`;
 
-if (categoryError || !category) {
+const category = categoryRows[0];
+
+if (!category) {
   return Astro.redirect('/dashboard/categories');
 }
 ---

@@ -4,7 +4,7 @@ export const prerender = false;
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import AdminPagination from '../../../components/AdminPagination.tsx';
 import ArticleTable from '../../../components/ArticleTable.tsx';
-import { supabase } from '../../../db/supabase';
+import sql from '../../../lib/db';
 import { validateAndRefreshSession } from '../../../lib/auth-session';
 import { ViewTransitions } from 'astro:transitions';
 
@@ -23,37 +23,33 @@ const limit = 10;
 const statusFilter = Astro.url.searchParams.get('status') || 'all';
 const search = Astro.url.searchParams.get('search') || '';
 
-let query = supabase
-  .from('articles')
-  .select(`
-    id,
-    title,
-    slug,
-    summary,
-    status,
-    published_at,
-    created_at,
-    featured,
-    views_count,
-    categories:category_id (
-      id,
-      name
-    )
-  `, { count: 'exact' })
-  .order('created_at', { ascending: false })
-  .range((page - 1) * limit, page * limit - 1);
+const statusPattern = statusFilter !== 'all' ? statusFilter : null;
+const searchPattern = search ? `%${search}%` : null;
 
-// Apply filters server-side
-if (statusFilter !== 'all') {
-  query = query.eq('status', statusFilter);
-}
+const [articles, totalCountResult] = await Promise.all([
+  sql<any[]>`
+    SELECT 
+      a.id, a.title, a.slug, a.summary, a.status, a.published_at, a.created_at, a.featured, a.views_count,
+      json_build_object('id', c.id, 'name', c.name) as categories
+    FROM articles a
+    JOIN categories c ON c.id = a.category_id
+    WHERE 1=1
+    ${statusPattern ? sql`AND a.status = ${statusPattern}` : sql``}
+    ${searchPattern ? sql`AND a.title ILIKE ${searchPattern}` : sql``}
+    ORDER BY a.created_at DESC
+    LIMIT ${limit} OFFSET ${(page - 1) * limit}
+  `,
+  sql`
+    SELECT COUNT(*) as count 
+    FROM articles a
+    WHERE 1=1
+    ${statusPattern ? sql`AND a.status = ${statusPattern}` : sql``}
+    ${searchPattern ? sql`AND a.title ILIKE ${searchPattern}` : sql``}
+  `
+]);
 
-if (search) {
-  query = query.ilike('title', `%${search}%`);
-}
-
-const { data: articles, error, count } = await query;
-const totalPages = count ? Math.ceil(count / limit) : 0;
+const count = parseInt(totalCountResult[0].count);
+const totalPages = Math.ceil(count / limit);
 ---
 
 <ViewTransitions />

@@ -1,8 +1,8 @@
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
-import { supabase } from '../../../db/supabase';
-import { getAuthenticatedSupabase, getAuthenticatedUser, isAdmin } from '../../../lib/auth';
+import sql from '../../../lib/db';
+import { isAdmin } from '../../../lib/auth';
 import { csrfProtection } from '../../../lib/csrf';
 import { publicRateLimit, apiRateLimit } from '../../../lib/ratelimit';
 import { createErrorResponse, createValidationErrorResponse } from '../../../lib/error-handler';
@@ -20,72 +20,69 @@ export const GET: APIRoute = async (context) => {
       const search = searchParams.get('search');
       const includeStats = searchParams.get('include_stats') === 'true';
 
-      let query = supabase
-         .from('underwriters')
-         .select(
-            includeStats
-               ? `
-            *,
-            ipo_underwriters:ipo_underwriters (
-               ipo_listing:ipo_listings (
-                  id,
-                  ticker_symbol,
-                  company_name,
-                  ipo_date,
-                  ipo_performance_metrics:ipo_performance_metrics (
-                     metric_name,
-                     metric_value,
-                     period_days
-                  )
-               )
-            )
-         `
-               : '*',
-            { count: 'exact' }
-         )
-         .order('name', { ascending: true });
-
-      // Search
-      if (search) {
-         query = query.ilike('name', `%${search}%`);
+      let data;
+      if (includeStats) {
+         // Get underwriters with their IPO performance stats
+         data = await sql`
+            SELECT 
+               u.*,
+               (
+                  SELECT COALESCE(json_agg(item), '[]'::json)
+                  FROM (
+                     SELECT 
+                        il.id, il.ticker_symbol, il.company_name, il.ipo_date,
+                        (
+                           SELECT COALESCE(json_agg(m), '[]'::json)
+                           FROM ipo_performance_metrics m
+                           WHERE m.ipo_listing_id = il.id
+                        ) as ipo_performance_metrics
+                     FROM ipo_underwriters iu
+                     JOIN ipo_listings il ON iu.ipo_listing_id = il.id
+                     WHERE iu.underwriter_id = u.id
+                  ) item
+               ) as ipo_underwriters
+            FROM underwriters u
+            ${search ? sql`WHERE u.name ILIKE ${'%' + search + '%'}` : sql``}
+            ORDER BY u.name ASC
+         `;
+      } else {
+         data = await sql`
+            SELECT * FROM underwriters
+            ${search ? sql`WHERE name ILIKE ${'%' + search + '%'}` : sql``}
+            ORDER BY name ASC
+         `;
       }
 
-      const { data, error, count } = await query;
-
-      if (error) {
-         return createErrorResponse(error, 500, 'GET /api/underwriters');
-      }
-
-      // If includeStats is true, calculate performance stats
-      let dataWithStats = data;
-      if (includeStats && data) {
+      // If includeStats is true, post-process stats like in original
+      let dataWithStats: any[] = data;
+      if (includeStats && data && data.length > 0) {
          dataWithStats = data.map((underwriter: any) => {
-            const ipoUnderwriters = underwriter.ipo_underwriters || [];
-            const ipoListings = ipoUnderwriters.map((item: any) => item.ipo_listing).filter((item: any) => item !== null);
+            const ipoListings = underwriter.ipo_underwriters || [];
             const allMetrics: any[] = [];
 
-            ipoUnderwriters.forEach((item: any) => {
-               const metrics = item.ipo_listing?.ipo_performance_metrics || [];
+            ipoListings.forEach((ipo: any) => {
+               const metrics = ipo.ipo_performance_metrics || [];
                allMetrics.push(...metrics);
             });
 
-            // Group metrics by period_days
             const metricsByPeriod: Record<number, number[]> = {};
             allMetrics.forEach((metric: any) => {
-               if (metric.period_days && metric.metric_value !== null) {
-                  if (!metricsByPeriod[metric.period_days]) {
-                     metricsByPeriod[metric.period_days] = [];
+               const period = parseInt(metric.period_days);
+               const value = parseFloat(metric.metric_value);
+               if (period && !isNaN(value)) {
+                  if (!metricsByPeriod[period]) {
+                     metricsByPeriod[period] = [];
                   }
-                  metricsByPeriod[metric.period_days].push(metric.metric_value);
+                  metricsByPeriod[period].push(value);
                }
             });
 
-            // Calculate averages for each period
             const avgPerformance: Record<number, number> = {};
             Object.keys(metricsByPeriod).forEach((period) => {
-               const values = metricsByPeriod[parseInt(period)];
+               const p = parseInt(period);
+               const values = metricsByPeriod[p];
                const avg = values.reduce((a, b) => a + b, 0) / values.length;
-               avgPerformance[parseInt(period)] = parseFloat(avg.toFixed(2));
+               avgPerformance[p] = parseFloat(avg.toFixed(2));
             });
 
             return {
@@ -100,7 +97,7 @@ export const GET: APIRoute = async (context) => {
       return new Response(
          JSON.stringify({
             data: dataWithStats || [],
-            total: count || 0,
+            total: data?.length || 0,
          }),
          {
             status: 200,
@@ -108,6 +105,7 @@ export const GET: APIRoute = async (context) => {
          }
       );
    } catch (error) {
+      console.error('[GET /api/underwriters] Error:', error);
       return createErrorResponse(error, 500, 'GET /api/underwriters');
    }
 };
@@ -119,15 +117,9 @@ export const POST: APIRoute = async (context) => {
       return rateLimitError;
    }
 
-   // CSRF Protection
    const csrfError = csrfProtection(context);
    if (csrfError) {
       return csrfError;
-   }
-
-   const authenticatedClient = await getAuthenticatedSupabase(context);
-   if (!authenticatedClient) {
-      return createErrorResponse('UNAUTHORIZED', 401, 'POST /api/underwriters');
    }
 
    const admin = await isAdmin(context);
@@ -145,22 +137,23 @@ export const POST: APIRoute = async (context) => {
 
       const { name } = validationResult.data;
 
-      // Create or get underwriter (upsert)
-      const { data: underwriter, error: underwriterError } = await authenticatedClient
-         .from('underwriters')
-         .upsert({ name }, { onConflict: 'name' })
-         .select()
-         .single();
+      // Upsert logic using PostgreSQL
+      const underwriters = await sql`
+         INSERT INTO underwriters (name)
+         VALUES (${name})
+         ON CONFLICT (name) DO UPDATE 
+         SET updated_at = NOW()
+         RETURNING *
+      `;
 
-      if (underwriterError) {
-         return createErrorResponse(underwriterError, 500, 'POST /api/underwriters');
-      }
+      const data = underwriters[0];
 
-      return new Response(JSON.stringify({ data: underwriter }), {
+      return new Response(JSON.stringify({ data }), {
          status: 201,
          headers: { 'Content-Type': 'application/json' },
       });
    } catch (error) {
+      console.error('[POST /api/underwriters] Error:', error);
       return createErrorResponse(error, 500, 'POST /api/underwriters');
    }
 };

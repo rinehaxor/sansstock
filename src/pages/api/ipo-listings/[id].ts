@@ -1,8 +1,8 @@
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
-import { supabase } from '../../../db/supabase';
-import { getAuthenticatedSupabase, getAuthenticatedUser, isAdmin } from '../../../lib/auth';
+import sql from '../../../lib/db';
+import { isAdmin } from '../../../lib/auth';
 import { csrfProtection } from '../../../lib/csrf';
 
 const normalizeIpoListing = (record: any) => {
@@ -63,7 +63,6 @@ const normalizeIpoListing = (record: any) => {
 export const GET: APIRoute = async ({ params }) => {
    try {
       const id = params.id;
-
       if (!id) {
          return new Response(JSON.stringify({ error: 'ID is required' }), {
             status: 400,
@@ -71,36 +70,32 @@ export const GET: APIRoute = async ({ params }) => {
          });
       }
 
-      const { data, error } = await supabase
-         .from('ipo_listings')
-         .select(
-            `
-            *,
-            ipo_underwriters:ipo_underwriters (
-               underwriter:underwriters (
-                  id,
-                  name
-               )
-            ),
-            ipo_performance_metrics:ipo_performance_metrics (
-               id,
-               metric_name,
-               metric_value,
-               period_days,
-               created_at,
-               updated_at
-            )
-         `
-         )
-         .eq('id', id)
-         .single();
+      const listings = await sql`
+         SELECT 
+            il.*,
+            (
+               SELECT COALESCE(json_agg(item), '[]'::json)
+               FROM (
+                  SELECT 
+                     iu.id, iu.ipo_listing_id, iu.underwriter_id,
+                     (
+                        SELECT json_build_object('id', u.id, 'name', u.name)
+                        FROM underwriters u WHERE u.id = iu.underwriter_id
+                     ) as underwriter
+                  FROM ipo_underwriters iu
+                  WHERE iu.ipo_listing_id = il.id
+               ) item
+            ) as ipo_underwriters,
+            (
+               SELECT COALESCE(json_agg(m), '[]'::json)
+               FROM ipo_performance_metrics m
+               WHERE m.ipo_listing_id = il.id
+            ) as ipo_performance_metrics
+         FROM ipo_listings il
+         WHERE il.id = ${parseInt(id)}
+      `;
 
-      if (error) {
-         return new Response(JSON.stringify({ error: error.message }), {
-            status: 500,
-            headers: { 'Content-Type': 'application/json' },
-         });
-      }
+      const data = listings[0];
 
       if (!data) {
          return new Response(JSON.stringify({ error: 'IPO listing not found' }), {
@@ -114,7 +109,8 @@ export const GET: APIRoute = async ({ params }) => {
          headers: { 'Content-Type': 'application/json' },
       });
    } catch (error) {
-      return new Response(JSON.stringify({ error: error instanceof Error ? error.message : 'Internal server error' }), {
+      console.error('[GET /api/ipo-listings/[id]] Error:', error);
+      return new Response(JSON.stringify({ error: 'Internal server error' }), {
          status: 500,
          headers: { 'Content-Type': 'application/json' },
       });
@@ -129,14 +125,6 @@ export const PUT: APIRoute = async (context) => {
       return csrfError;
    }
 
-   const authenticatedClient = await getAuthenticatedSupabase(context);
-   if (!authenticatedClient) {
-      return new Response(JSON.stringify({ error: 'Unauthorized - Please login' }), {
-         status: 401,
-         headers: { 'Content-Type': 'application/json' },
-      });
-   }
-
    const admin = await isAdmin(context);
    if (!admin) {
       return new Response(JSON.stringify({ error: 'Forbidden - Admin access required' }), {
@@ -147,7 +135,6 @@ export const PUT: APIRoute = async (context) => {
 
    try {
       const id = context.params.id;
-
       if (!id) {
          return new Response(JSON.stringify({ error: 'ID is required' }), {
             status: 400,
@@ -155,6 +142,7 @@ export const PUT: APIRoute = async (context) => {
          });
       }
 
+      const ipoId = parseInt(id);
       const body = await context.request.json();
       const {
          ticker_symbol,
@@ -184,7 +172,7 @@ export const PUT: APIRoute = async (context) => {
       if (general_sector !== undefined) updateData.general_sector = general_sector;
       if (specific_sector !== undefined) updateData.specific_sector = specific_sector;
       if (shares_offered !== undefined) updateData.shares_offered = shares_offered ? BigInt(shares_offered) : null;
-      if (total_value !== undefined) updateData.total_value = total_value;
+      if (total_value !== undefined) updateData.total_value = total_value ? BigInt(total_value) : null;
       if (ipo_price !== undefined) updateData.ipo_price = ipo_price;
       if (assets_growth_1y !== undefined) updateData.assets_growth_1y = assets_growth_1y;
       if (liabilities_growth_1y !== undefined) updateData.liabilities_growth_1y = liabilities_growth_1y;
@@ -194,83 +182,68 @@ export const PUT: APIRoute = async (context) => {
       if (accounting_firm !== undefined) updateData.accounting_firm = accounting_firm;
       if (legal_consultant !== undefined) updateData.legal_consultant = legal_consultant;
 
-      const { data: ipoListing, error: ipoError } = await authenticatedClient
-         .from('ipo_listings')
-         .update(updateData)
-         .eq('id', id)
-         .select()
-         .single();
-
-      if (ipoError) {
-         return new Response(JSON.stringify({ error: ipoError.message }), {
-            status: 500,
-            headers: { 'Content-Type': 'application/json' },
-         });
-      }
+      await sql`
+         UPDATE ipo_listings
+         SET ${sql(updateData)}, updated_at = NOW()
+         WHERE id = ${ipoId}
+      `;
 
       // Update underwriters if provided
       if (underwriter_ids !== undefined) {
-         // Delete existing underwriters
-         await authenticatedClient.from('ipo_underwriters').delete().eq('ipo_listing_id', id);
-
-         // Add new underwriters
+         await sql`DELETE FROM ipo_underwriters WHERE ipo_listing_id = ${ipoId}`;
          if (underwriter_ids.length > 0) {
-            const ipoUnderwriters = underwriter_ids.map((underwriterId: number) => ({
-               ipo_listing_id: parseInt(id),
-               underwriter_id: underwriterId,
-            }));
-
-            await authenticatedClient.from('ipo_underwriters').insert(ipoUnderwriters);
+            for (const underwriterId of underwriter_ids) {
+               await sql`INSERT INTO ipo_underwriters (ipo_listing_id, underwriter_id) VALUES (${ipoId}, ${underwriterId})`;
+            }
          }
       }
 
       // Update performance metrics if provided
       if (performance_metrics !== undefined) {
-         // Delete existing metrics
-         await authenticatedClient.from('ipo_performance_metrics').delete().eq('ipo_listing_id', id);
-
-         // Add new metrics
+         await sql`DELETE FROM ipo_performance_metrics WHERE ipo_listing_id = ${ipoId}`;
          if (performance_metrics.length > 0) {
-            const metrics = performance_metrics.map((metric: any) => ({
-               ipo_listing_id: parseInt(id),
-               metric_name: metric.metric_name || 'return',
-               metric_value: metric.metric_value || null,
-               period_days: metric.period_days || null,
-            }));
-
-            await authenticatedClient.from('ipo_performance_metrics').insert(metrics);
+            for (const metric of performance_metrics) {
+               await sql`
+                  INSERT INTO ipo_performance_metrics (ipo_listing_id, metric_name, metric_value, period_days)
+                  VALUES (${ipoId}, ${metric.metric_name || 'return'}, ${metric.metric_value || null}, ${metric.period_days || null})
+               `;
+            }
          }
       }
 
-      // Fetch the complete IPO listing with relationships
-      const { data: completeListing } = await authenticatedClient
-         .from('ipo_listings')
-         .select(
-            `
-            *,
-            ipo_underwriters:ipo_underwriters (
-               underwriter:underwriters (
-                  id,
-                  name
-               )
-            ),
-            ipo_performance_metrics:ipo_performance_metrics (
-               id,
-               metric_name,
-               metric_value,
-               period_days
-            )
-         `
-         )
-         .eq('id', id)
-         .single();
+      // Fetch the complete IPO listing
+      const completeListings = await sql`
+         SELECT 
+            il.*,
+            (
+               SELECT COALESCE(json_agg(item), '[]'::json)
+               FROM (
+                  SELECT 
+                     iu.id, iu.ipo_listing_id, iu.underwriter_id,
+                     (
+                        SELECT json_build_object('id', u.id, 'name', u.name)
+                        FROM underwriters u WHERE u.id = iu.underwriter_id
+                     ) as underwriter
+                  FROM ipo_underwriters iu
+                  WHERE iu.ipo_listing_id = il.id
+               ) item
+            ) as ipo_underwriters,
+            (
+               SELECT COALESCE(json_agg(m), '[]'::json)
+               FROM ipo_performance_metrics m
+               WHERE m.ipo_listing_id = il.id
+            ) as ipo_performance_metrics
+         FROM ipo_listings il
+         WHERE il.id = ${ipoId}
+      `;
 
-      return new Response(JSON.stringify({ data: normalizeIpoListing(completeListing) }), {
+      return new Response(JSON.stringify({ data: normalizeIpoListing(completeListings[0]) }), {
          status: 200,
          headers: { 'Content-Type': 'application/json' },
       });
    } catch (error) {
-      return new Response(JSON.stringify({ error: error instanceof Error ? error.message : 'Internal server error' }), {
+      console.error('[PUT /api/ipo-listings/[id]] Error:', error);
+      return new Response(JSON.stringify({ error: 'Internal server error' }), {
          status: 500,
          headers: { 'Content-Type': 'application/json' },
       });
@@ -285,14 +258,6 @@ export const DELETE: APIRoute = async (context) => {
       return csrfError;
    }
 
-   const authenticatedClient = await getAuthenticatedSupabase(context);
-   if (!authenticatedClient) {
-      return new Response(JSON.stringify({ error: 'Unauthorized - Please login' }), {
-         status: 401,
-         headers: { 'Content-Type': 'application/json' },
-      });
-   }
-
    const admin = await isAdmin(context);
    if (!admin) {
       return new Response(JSON.stringify({ error: 'Forbidden - Admin access required' }), {
@@ -303,7 +268,6 @@ export const DELETE: APIRoute = async (context) => {
 
    try {
       const id = context.params.id;
-
       if (!id) {
          return new Response(JSON.stringify({ error: 'ID is required' }), {
             status: 400,
@@ -311,11 +275,14 @@ export const DELETE: APIRoute = async (context) => {
          });
       }
 
-      const { error } = await authenticatedClient.from('ipo_listings').delete().eq('id', id);
+      const result = await sql`
+         DELETE FROM ipo_listings WHERE id = ${parseInt(id)}
+         RETURNING id
+      `;
 
-      if (error) {
-         return new Response(JSON.stringify({ error: error.message }), {
-            status: 500,
+      if (result.length === 0) {
+         return new Response(JSON.stringify({ error: 'IPO listing not found' }), {
+            status: 404,
             headers: { 'Content-Type': 'application/json' },
          });
       }
@@ -325,7 +292,8 @@ export const DELETE: APIRoute = async (context) => {
          headers: { 'Content-Type': 'application/json' },
       });
    } catch (error) {
-      return new Response(JSON.stringify({ error: error instanceof Error ? error.message : 'Internal server error' }), {
+      console.error('[DELETE /api/ipo-listings/[id]] Error:', error);
+      return new Response(JSON.stringify({ error: 'Internal server error' }), {
          status: 500,
          headers: { 'Content-Type': 'application/json' },
       });

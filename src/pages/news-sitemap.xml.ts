@@ -1,7 +1,7 @@
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
-import { supabase } from '../db/supabase';
+import sql from '../lib/db';
 
 export const GET: APIRoute = async ({ site, url }) => {
    // Helper function to normalize URL (remove trailing slash)
@@ -21,21 +21,16 @@ export const GET: APIRoute = async ({ site, url }) => {
 
    try {
       // Fetch articles from last 2 days (Google News requirement)
-      const twoDaysAgo = new Date();
-      twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
-      const twoDaysAgoISO = twoDaysAgo.toISOString();
-
-      const { data: articles, error: articlesError } = await supabase
-         .from('articles')
-         .select('id, slug, title, published_at, updated_at, categories:category_id(slug)')
-         .eq('status', 'published')
-         .gte('published_at', twoDaysAgoISO)
-         .order('published_at', { ascending: false });
-
-      if (articlesError) {
-         console.error('Error fetching articles for news sitemap:', articlesError);
-         return new Response('Error generating news sitemap', { status: 500 });
-      }
+      const articles = await sql<any[]>`
+         SELECT 
+            a.id, a.slug, a.title, a.published_at, a.updated_at,
+            json_build_object('slug', c.slug) as categories
+         FROM articles a
+         LEFT JOIN categories c ON c.id = a.category_id
+         WHERE a.status = 'published'
+           AND a.published_at >= NOW() - INTERVAL '2 days'
+         ORDER BY a.published_at DESC
+      `;
 
       // Build Google News Sitemap XML
       const urls: string[] = [];

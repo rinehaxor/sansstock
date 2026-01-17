@@ -2,40 +2,46 @@
 export const prerender = false;
 
 import Layout from '../../layouts/Layout.astro';
-import { supabase } from '../../db/supabase';
+import sql from '../../lib/db';
 import UnderwriterPerformance from '../../components/UnderwriterPerformance';
 
 // Fetch all underwriters with their performance stats and IPO listings
-const { data: underwriters, error } = await supabase
-  .from('underwriters')
-  .select(`
-    id,
-    name,
-    created_at,
-    ipo_underwriters:ipo_underwriters (
-      ipo_listing:ipo_listings (
-        id,
-        ticker_symbol,
-        company_name,
-        ipo_date,
-        ipo_price,
-        general_sector,
-        specific_sector,
-        ipo_performance_metrics:ipo_performance_metrics (
-          metric_name,
-          metric_value,
-          period_days
+const underwriters = await sql<any[]>`
+  SELECT 
+    u.id, 
+    u.name, 
+    u.created_at,
+    (
+      SELECT COALESCE(json_agg(json_build_object(
+        'ipo_listing', (
+          SELECT json_build_object(
+            'id', il.id,
+            'ticker_symbol', il.ticker_symbol,
+            'company_name', il.company_name,
+            'ipo_date', il.ipo_date,
+            'ipo_price', il.ipo_price,
+            'general_sector', il.general_sector,
+            'specific_sector', il.specific_sector,
+            'ipo_performance_metrics', (
+              SELECT COALESCE(json_agg(json_build_object(
+                'metric_name', ipm.metric_name,
+                'metric_value', ipm.metric_value,
+                'period_days', ipm.period_days
+              )), '[]'::json)
+              FROM ipo_performance_metrics ipm
+              WHERE ipm.ipo_listing_id = il.id
+            )
+          )
+          FROM ipo_listings il
+          WHERE il.id = iu.ipo_listing_id
         )
-      )
-    )
-  `)
-  .order('name', { ascending: true });
-
-// Log error if any
-if (error) {
-  console.error('Error fetching underwriters:', error);
-  console.error('Error details:', JSON.stringify(error, null, 2));
-}
+      )), '[]'::json)
+      FROM ipo_underwriters iu
+      WHERE iu.underwriter_id = u.id
+    ) as ipo_underwriters
+  FROM underwriters u
+  ORDER BY u.name ASC
+`;
 
 // Log data for debugging
 if (underwriters) {

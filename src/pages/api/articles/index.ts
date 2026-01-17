@@ -1,8 +1,8 @@
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
-import { supabase } from '../../../db/supabase';
-import { isAdmin, getAuthenticatedUser, getAuthenticatedSupabase } from '../../../lib/auth';
+import sql from '../../../lib/db';
+import { isAdmin, getAuthenticatedUser } from '../../../lib/auth';
 import { csrfProtection } from '../../../lib/csrf';
 import { articleSchema, safeValidateAndSanitize } from '../../../lib/validation';
 import { apiRateLimit } from '../../../lib/ratelimit';
@@ -24,7 +24,11 @@ export const GET: APIRoute = async ({ request, url }) => {
       // If filtering by tag, we need to get article_ids first from article_tags
       let articleIds: number[] | null = null;
       if (tagId) {
-         const { data: articleTags } = await supabase.from('article_tags').select('article_id').eq('tag_id', parseInt(tagId));
+         const articleTags = await sql`
+            SELECT article_id 
+            FROM article_tags 
+            WHERE tag_id = ${parseInt(tagId)}
+         `;
 
          articleIds = articleTags?.map((at: any) => at.article_id) || [];
 
@@ -46,40 +50,17 @@ export const GET: APIRoute = async ({ request, url }) => {
          }
       }
 
-      let query = supabase
-         .from('articles')
-         .select(
-            `
-				id,
-				title,
-				slug,
-				summary,
-				thumbnail_url,
-				status,
-				published_at,
-				created_at,
-				featured,
-				views_count,
-				categories:category_id (
-					id,
-					name,
-					slug
-				),
-				sources:source_id (
-					id,
-					name
-				)
-			`
-         )
-         .eq('status', status)
-         .order('published_at', { ascending: false })
-         .range((page - 1) * limit, page * limit - 1);
+      // Build WHERE conditions as separate pieces
+      const whereParts: string[] = [];
+      const whereParams: any[] = [];
+      let paramIndex = 1;
 
-      // Filter by category
+      whereParts.push(`a.status = $${paramIndex++}`);
+      whereParams.push(status);
+
       if (categoryId) {
          const categoryIdNum = parseInt(categoryId);
          if (isNaN(categoryIdNum)) {
-            console.error('GET /api/articles - Invalid category_id:', categoryId);
             return new Response(
                JSON.stringify({
                   data: [],
@@ -95,68 +76,81 @@ export const GET: APIRoute = async ({ request, url }) => {
                }
             );
          }
-         query = query.eq('category_id', categoryIdNum);
+         whereParts.push(`a.category_id = $${paramIndex++}`);
+         whereParams.push(categoryIdNum);
       }
 
-      // Filter by tag (using article_ids from article_tags)
       if (tagId && articleIds && articleIds.length > 0) {
-         query = query.in('id', articleIds);
+         whereParts.push(`a.id = ANY($${paramIndex++})`);
+         whereParams.push(articleIds);
       }
 
-      // Search - sanitize input to prevent SQL injection
       if (search) {
-         // Sanitize search string - remove special characters that could be used for SQL injection
          const sanitizedSearch = search.replace(/[%_\\]/g, '').trim();
          if (sanitizedSearch.length > 0) {
-            // Escape special characters for LIKE query
-            const escapedSearch = sanitizedSearch.replace(/[%_\\]/g, '\\$&');
-            query = query.or(`title.ilike.%${escapedSearch}%,summary.ilike.%${escapedSearch}%,content.ilike.%${escapedSearch}%`);
+            const searchPattern = `%${sanitizedSearch}%`;
+            whereParts.push(`(a.title ILIKE $${paramIndex} OR a.summary ILIKE $${paramIndex} OR a.content ILIKE $${paramIndex})`);
+            whereParams.push(searchPattern);
+            paramIndex++;
          }
       }
 
-      const { data, error, count } = await query;
+      const whereClause = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
 
-      if (error) {
-         console.error('GET /api/articles - Query error:', error);
-         return createErrorResponse(error, 500, 'GET /api/articles');
-      }
+      // Main query with joins - build full SQL
+      const offset = (page - 1) * limit;
+      const mainQuery = `
+         SELECT 
+            a.id,
+            a.title,
+            a.slug,
+            a.summary,
+            a.thumbnail_url,
+            a.status,
+            a.published_at,
+            a.created_at,
+            a.featured,
+            a.views_count,
+            json_build_object(
+               'id', c.id,
+               'name', c.name,
+               'slug', c.slug
+            ) as categories,
+            json_build_object(
+               'id', s.id,
+               'name', s.name
+            ) as sources
+         FROM articles a
+         LEFT JOIN categories c ON a.category_id = c.id
+         LEFT JOIN sources s ON a.source_id = s.id
+         ${whereClause}
+         ORDER BY a.published_at DESC
+         LIMIT $${paramIndex++} OFFSET $${paramIndex++}
+      `;
 
-      // Debug logging untuk production
+      const data = await sql.unsafe(mainQuery, [...whereParams, limit, offset]);
+
+      // Debug logging
       if (categoryId) {
          console.log(`GET /api/articles - Category ${categoryId}: Found ${data?.length || 0} articles`);
       }
 
-      // Get total count for pagination - build count query with same filters
-      let countQuery = supabase.from('articles').select('*', { count: 'exact', head: true }).eq('status', status);
-
-      if (categoryId) {
-         const categoryIdNum = parseInt(categoryId);
-         if (!isNaN(categoryIdNum)) {
-            countQuery = countQuery.eq('category_id', categoryIdNum);
-         }
-      }
-
-      if (tagId && articleIds && articleIds.length > 0) {
-         countQuery = countQuery.in('id', articleIds);
-      }
-
-      if (search) {
-         const sanitizedSearch = search.replace(/[%_\\]/g, '').trim();
-         if (sanitizedSearch.length > 0) {
-            const escapedSearch = sanitizedSearch.replace(/[%_\\]/g, '\\$&');
-            countQuery = countQuery.or(`title.ilike.%${escapedSearch}%,summary.ilike.%${escapedSearch}%,content.ilike.%${escapedSearch}%`);
-         }
-      }
-
-      const { count: totalCount } = await countQuery;
+      // Get total count for pagination
+      const countQuery = `
+         SELECT COUNT(*) as count
+         FROM articles a
+         ${whereClause}
+      `;
+      const countResult = await sql.unsafe(countQuery, whereParams);
+      const totalCount = parseInt(countResult[0]?.count || '0');
 
       return new Response(
          JSON.stringify({
             data: data || [],
-            total: totalCount || 0,
+            total: totalCount,
             page,
             limit,
-            totalPages: Math.ceil((totalCount || 0) / limit),
+            totalPages: Math.ceil(totalCount / limit),
          }),
          {
             status: 200,
@@ -168,7 +162,7 @@ export const GET: APIRoute = async ({ request, url }) => {
    }
 };
 
-// POST /api/articles - Admin only (RLS enforced)
+// POST /api/articles - Admin only
 export const POST: APIRoute = async (context) => {
    // Rate limiting - prevent DDoS
    const rateLimitError = apiRateLimit(context);
@@ -180,12 +174,6 @@ export const POST: APIRoute = async (context) => {
    const csrfError = csrfProtection(context);
    if (csrfError) {
       return csrfError;
-   }
-
-   // Get authenticated Supabase client (will enforce RLS)
-   const authenticatedClient = await getAuthenticatedSupabase(context);
-   if (!authenticatedClient) {
-      return createErrorResponse(ErrorMessages.UNAUTHORIZED, 401, 'POST /api/articles');
    }
 
    // Check if user is admin
@@ -239,57 +227,80 @@ export const POST: APIRoute = async (context) => {
       // Sanitize article content to prevent XSS
       const sanitizedContent = await sanitizeArticleContent(contentString);
 
-      // Generate unique slug to prevent duplicates (use authenticated client for RLS)
-      const uniqueSlug = await generateUniqueSlug(slug, undefined, authenticatedClient);
+      // Generate unique slug to prevent duplicates
+      const uniqueSlug = await generateUniqueSlug(slug);
 
-      // Create article using authenticated client (RLS will enforce policies)
-      const { data: article, error: articleError } = await authenticatedClient
-         .from('articles')
-         .insert({
-            title,
-            slug: uniqueSlug,
-            summary,
-            meta_title: meta_title || null,
-            meta_description: meta_description || null,
-            meta_keywords: meta_keywords || null,
-            content: sanitizedContent, // Use sanitized content
-            thumbnail_url,
-            thumbnail_alt: thumbnail_alt || null,
-            category_id,
-            source_id,
-            status,
-            url_original,
-            featured,
-            author_id: 2, // Default to author with ID 2
-            created_by: user.id,
-            updated_by: user.id,
-            published_at: status === 'published' ? new Date().toISOString() : null,
-         })
-         .select()
-         .single();
+      // Insert article using native PostgreSQL
+      const publishedAt = status === 'published' ? new Date().toISOString() : null;
 
-      if (articleError) {
-         return createErrorResponse(articleError, 500, 'POST /api/articles - insert');
+      // Extract nullable values to satisfy TypeScript
+      const metaTitle: string | null = meta_title ?? null;
+      const metaDescription: string | null = meta_description ?? null;
+      const metaKeywords: string | null = meta_keywords ?? null;
+      const thumbnailUrl: string | null = thumbnail_url ?? null;
+      const thumbnailAlt: string | null = thumbnail_alt ?? null;
+      const sourceId: number | null = source_id ?? null;
+      const urlOriginal: string | null = url_original ?? null;
+
+      const articles = await sql`
+         INSERT INTO articles (
+            title, slug, summary, meta_title, meta_description, meta_keywords,
+            content, thumbnail_url, thumbnail_alt, category_id, source_id,
+            status, url_original, featured, author_id, published_at
+         ) VALUES (
+            ${title}, ${uniqueSlug}, ${summary}, ${metaTitle as any}, 
+            ${metaDescription as any}, ${metaKeywords as any},
+            ${sanitizedContent}, ${thumbnailUrl as any}, ${thumbnailAlt as any},
+            ${category_id}, ${sourceId as any}, ${status}, ${urlOriginal as any},
+            ${featured}, 2, ${publishedAt as any}
+         )
+         RETURNING *
+      `;
+
+      const article = articles[0];
+
+      if (!article) {
+         return createErrorResponse(new Error('Failed to create article'), 500, 'POST /api/articles - insert');
       }
 
-      // Add tags if provided (also using authenticated client)
+      // Add tags if provided
       if (tag_ids.length > 0) {
          const articleTags = tag_ids.map((tagId: number) => ({
-            article_id: article.id,
+            article_id: parseInt(article.id),
             tag_id: tagId,
          }));
 
-         await authenticatedClient.from('article_tags').insert(articleTags);
+         for (const tag of articleTags) {
+            await sql`
+               INSERT INTO article_tags (article_id, tag_id)
+               VALUES (${tag.article_id}, ${tag.tag_id})
+               ON CONFLICT DO NOTHING
+            `;
+         }
       }
 
       // Update media_metadata with thumbnail_alt and thumbnail_description if provided
       if (thumbnail_url && (thumbnail_alt || thumbnail_description)) {
          try {
-            const updateData: any = {};
-            if (thumbnail_alt) updateData.alt_text = thumbnail_alt;
-            if (thumbnail_description) updateData.description = thumbnail_description;
-
-            await authenticatedClient.from('media_metadata').update(updateData).eq('file_url', thumbnail_url);
+            if (thumbnail_alt && thumbnail_description) {
+               await sql`
+                  UPDATE media_metadata
+                  SET alt_text = ${thumbnail_alt}, description = ${thumbnail_description}
+                  WHERE file_url = ${thumbnail_url}
+               `;
+            } else if (thumbnail_alt) {
+               await sql`
+                  UPDATE media_metadata
+                  SET alt_text = ${thumbnail_alt}
+                  WHERE file_url = ${thumbnail_url}
+               `;
+            } else if (thumbnail_description) {
+               await sql`
+                  UPDATE media_metadata  
+                  SET description = ${thumbnail_description}
+                  WHERE file_url = ${thumbnail_url}
+               `;
+            }
          } catch (metadataError) {
             // Non-critical error, just log it
             console.error('Failed to update media metadata:', metadataError);

@@ -1,75 +1,51 @@
 ---
 export const prerender = false;
 
-import { supabase } from '../db/supabase';
+import sql from '../lib/db';
 import { getOptimizedImageUrl } from '../lib/utils';
 
-// Fetch all categories
-const { data: categories } = await supabase
-  .from('categories')
-  .select('id, name, slug, description')
-  .order('name', { ascending: true });
+// Fetch latest 1 article per category using a single optimized SQL query
+const results = await sql<any[]>`
+  WITH latest_articles AS (
+    SELECT 
+      a.id, a.title, a.slug, a.summary, a.thumbnail_url, a.published_at, a.created_at, a.category_id,
+      ROW_NUMBER() OVER (PARTITION BY a.category_id ORDER BY a.published_at DESC) as rn
+    FROM articles a
+    WHERE a.status = 'published'
+  )
+  SELECT 
+    c.id as category_id, c.name as category_name, c.slug as category_slug, c.description as category_description,
+    la.id, la.title, la.slug, la.summary, la.thumbnail_url, la.published_at, la.created_at,
+    m.alt_text as thumbnail_alt
+  FROM categories c
+  JOIN latest_articles la ON la.category_id = c.id AND la.rn = 1
+  LEFT JOIN media_metadata m ON m.file_url = la.thumbnail_url
+  ORDER BY c.name ASC
+`;
 
-// Helper function untuk get alt text dari media_metadata
-async function getAltText(thumbnailUrl: string | null): Promise<string | null> {
-  if (!thumbnailUrl) return null;
-  
-  try {
-    const { data: mediaMetadata } = await supabase
-      .from('media_metadata')
-      .select('alt_text')
-      .eq('file_url', thumbnailUrl)
-      .single();
-    
-    return mediaMetadata?.alt_text || null;
-  } catch (e) {
-    return null;
+const categoriesWithArticles = results.map(row => ({
+  category: {
+    id: row.category_id,
+    name: row.category_name,
+    slug: row.category_slug,
+    description: row.category_description
+  },
+  article: {
+    id: row.id,
+    title: row.title,
+    slug: row.slug,
+    summary: row.summary,
+    thumbnail_url: row.thumbnail_url,
+    published_at: row.published_at,
+    created_at: row.created_at,
+    thumbnail_alt: row.thumbnail_alt,
+    categories: {
+      id: row.category_id,
+      name: row.category_name,
+      slug: row.category_slug
+    }
   }
-}
-
-// Fetch latest 1 article per category
-const categoryArticlesPromises = (categories || []).map(async (category: any) => {
-  const { data: articles } = await supabase
-    .from('articles')
-    .select(`
-      id,
-      title,
-      slug,
-      summary,
-      thumbnail_url,
-      published_at,
-      created_at,
-      categories:category_id (
-        id,
-        name,
-        slug
-      )
-    `)
-    .eq('status', 'published')
-    .eq('category_id', category.id)
-    .order('published_at', { ascending: false })
-    .limit(1);
-
-  if (!articles || articles.length === 0) {
-    return null;
-  }
-
-  // Get alt text for article
-  const article = articles[0];
-  const altText = await getAltText(article.thumbnail_url);
-
-  return {
-    category,
-    article: {
-      ...article,
-      thumbnail_alt: altText,
-    },
-  };
-});
-
-const categoryArticlesResults = await Promise.all(categoryArticlesPromises);
-// Filter out categories with no articles
-const categoriesWithArticles = categoryArticlesResults.filter((result) => result !== null);
+}));
 
 // Helper function to format time ago
 function getTimeAgo(dateString: string | null): string {

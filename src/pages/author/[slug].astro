@@ -1,7 +1,8 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import { getAuthorBySlug, getAuthorArticles } from '../../lib/authors';
-import { batchGetAltText, getOptimizedImageUrl } from '../../lib/utils';
+import { getOptimizedImageUrl } from '../../lib/utils';
+import { batchGetAltText } from '../../lib/server-utils';
 
 const { slug } = Astro.params;
 

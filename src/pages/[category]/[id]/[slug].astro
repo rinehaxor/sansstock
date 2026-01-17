@@ -2,7 +2,7 @@
 export const prerender = false;
 
 import Layout from '../../../layouts/Layout.astro';
-import { supabase } from '../../../db/supabase';
+import sql from '../../../lib/db';
 import { parse } from 'node-html-parser';
 import { getOptimizedImageUrl } from '../../../lib/utils';
 import PopularNews from '../../../components/PopularNews.astro';
@@ -23,44 +23,27 @@ if (!id || isNaN(Number(id))) {
 const articleId = Number(id);
 
 // Fetch article by ID (more reliable and faster than slug)
-const { data: article, error: articleError } = await supabase
-  .from('articles')
-  .select(`
-    *,
-    categories:category_id (
-      id,
-      name,
-      slug,
-      description
-    ),
-    sources:source_id (
-      id,
-      name,
-      slug
-    ),
-    article_tags (
-      tags:tag_id (
-        id,
-        name,
-        slug
-      )
-    ),
-    authors:author_id (
-      id,
-      name,
-      slug,
-      bio,
-      photo_url,
-      job_title,
-      credentials,
-      social_links
-    )
-  `)
-  .eq('id', articleId)
-  .eq('status', 'published')
-  .single();
+const articles = await sql`
+  SELECT 
+    a.*,
+    (SELECT json_build_object('id', c.id, 'name', c.name, 'slug', c.slug, 'description', c.description)
+     FROM categories c WHERE c.id = a.category_id) as categories,
+    (SELECT json_build_object('id', s.id, 'name', s.name, 'slug', s.slug)
+     FROM sources s WHERE s.id = a.source_id) as sources,
+    (SELECT COALESCE(json_agg(json_build_object('tags', json_build_object('id', t.id, 'name', t.name, 'slug', t.slug))), '[]'::json)
+     FROM article_tags at
+     JOIN tags t ON t.id = at.tag_id
+     WHERE at.article_id = a.id) as article_tags,
+    (SELECT json_build_object('id', au.id, 'name', au.name, 'slug', au.slug, 'bio', au.bio, 'photo_url', au.photo_url, 'job_title', au.job_title, 'credentials', au.credentials, 'social_links', au.social_links)
+     FROM authors au WHERE au.id = a.author_id) as authors
+  FROM articles a
+  WHERE a.id = ${articleId} AND a.status = 'published'
+  LIMIT 1
+`;
 
-if (articleError || !article) {
+const article = articles[0];
+
+if (!article) {
   return Astro.redirect('/', 301);
 }
 
@@ -124,16 +107,16 @@ async function getRelatedArticlesForBacaJuga(currentArticleId: number, categoryI
 
   // Strategy 1: Find articles with same category
   if (categoryId) {
-    const { data: categoryArticles } = await supabase
-      .from('articles')
-      .select('id, title, slug, categories:category_id(slug)')
-      .eq('status', 'published')
-      .eq('category_id', categoryId)
-      .neq('id', currentArticleId)
-      .order('published_at', { ascending: false })
-      .limit(3);
+    const categoryArticles = await sql`
+      SELECT a.id, a.title, a.slug, json_build_object('slug', c.slug) as categories
+      FROM articles a
+      JOIN categories c ON c.id = a.category_id
+      WHERE a.status = 'published' AND a.category_id = ${categoryId} AND a.id != ${currentArticleId}
+      ORDER BY a.published_at DESC
+      LIMIT 3
+    `;
     
-    if (categoryArticles) {
+    if (categoryArticles && categoryArticles.length > 0) {
       categoryArticles.forEach((article: any) => {
         if (!usedArticleIds.has(article.id)) {
           relatedArticles.push(article);
@@ -145,28 +128,31 @@ async function getRelatedArticlesForBacaJuga(currentArticleId: number, categoryI
 
   // Strategy 2: Find articles with same tags
   if (tagIds.length > 0 && relatedArticles.length < 3) {
-    const { data: articleTags } = await supabase
-      .from('article_tags')
-      .select('article_id')
-      .in('tag_id', tagIds)
-      .neq('article_id', currentArticleId);
+    // Ensure tagIds are valid numbers
+    const validTagIds = tagIds.filter(id => typeof id === 'number' && !isNaN(id));
+    if (validTagIds.length > 0) {
+      const articleTags = await sql`
+        SELECT article_id
+        FROM article_tags
+        WHERE tag_id = ANY(${validTagIds}) AND article_id != ${currentArticleId}
+      `;
     
     const relatedArticleIdsRaw = articleTags?.map((at: any) => at.article_id) ?? [];
-    const relatedArticleIds = Array.from(new Set<number | undefined>(relatedArticleIdsRaw)).filter(
-      (id: number | undefined): id is number => typeof id === 'number'
-    );
+    const relatedArticleIds = Array.from(new Set<number>(relatedArticleIdsRaw));
     const newArticleIds = relatedArticleIds.filter((id: number) => !usedArticleIds.has(id));
     
     if (newArticleIds.length > 0) {
-      const { data: tagArticles } = await supabase
-        .from('articles')
-        .select('id, title, slug, categories:category_id(slug)')
-        .eq('status', 'published')
-        .in('id', newArticleIds.slice(0, 3 - relatedArticles.length))
-        .order('published_at', { ascending: false })
-        .limit(3 - relatedArticles.length);
+      const limit = 3 - relatedArticles.length;
+      const tagArticles = await sql`
+        SELECT a.id, a.title, a.slug, json_build_object('slug', c.slug) as categories
+        FROM articles a
+        JOIN categories c ON c.id = a.category_id
+        WHERE a.status = 'published' AND a.id = ANY(${newArticleIds})
+        ORDER BY a.published_at DESC
+        LIMIT ${limit}
+      `;
       
-      if (tagArticles) {
+      if (tagArticles && tagArticles.length > 0) {
         tagArticles.forEach((article: any) => {
           if (!usedArticleIds.has(article.id) && relatedArticles.length < 3) {
             relatedArticles.push(article);
@@ -175,18 +161,21 @@ async function getRelatedArticlesForBacaJuga(currentArticleId: number, categoryI
         });
       }
     }
+    } // Close if (validTagIds.length > 0)
   }
 
   // Strategy 3: Fill with latest articles if needed
   if (relatedArticles.length < 3) {
-    const { data: latestArticles } = await supabase
-      .from('articles')
-      .select('id, title, slug, categories:category_id(slug)')
-      .eq('status', 'published')
-      .order('published_at', { ascending: false })
-      .limit(6);
+    const latestArticles = await sql`
+      SELECT a.id, a.title, a.slug, json_build_object('slug', c.slug) as categories
+      FROM articles a
+      JOIN categories c ON c.id = a.category_id
+      WHERE a.status = 'published'
+      ORDER BY a.published_at DESC
+      LIMIT 6
+    `;
     
-    if (latestArticles) {
+    if (latestArticles && latestArticles.length > 0) {
       latestArticles.forEach((article: any) => {
         if (!usedArticleIds.has(article.id) && relatedArticles.length < 3) {
           relatedArticles.push(article);
@@ -393,14 +382,12 @@ async function injectInArticleAd(content: string, afterParagraph: number = 5): P
   if (!content) return content;
   
   // Fetch active in-article ad for this location
-  const { data: ads } = await supabase
-    .from('ads')
-    .select('*')
-    .eq('position', 'in_article')
-    .eq('is_active', true)
-    .in('location', ['article', 'all'])
-    .order('created_at', { ascending: false })
-    .limit(1);
+  const ads = await sql`
+    SELECT * FROM ads
+    WHERE position = 'in_article' AND is_active = true AND location IN ('article', 'all')
+    ORDER BY created_at DESC
+    LIMIT 1
+  `;
   
   const ad = ads?.[0];
   if (!ad || !ad.ad_code) return content;
@@ -465,11 +452,13 @@ if (article.thumbnail_url) {
   
   // Get metadata from media_metadata table (for both alt_text and description)
     try {
-      const { data: mediaMetadata } = await supabase
-        .from('media_metadata')
-      .select('alt_text, description')
-        .eq('file_url', article.thumbnail_url)
-        .single();
+      const mediaMetadataRow = await sql`
+        SELECT alt_text, description
+        FROM media_metadata
+        WHERE file_url = ${article.thumbnail_url}
+        LIMIT 1
+      `;
+      const mediaMetadata = mediaMetadataRow[0];
       
     // Use alt_text from media_metadata if not set in articles table
     if (!thumbnailAltText && mediaMetadata?.alt_text) {

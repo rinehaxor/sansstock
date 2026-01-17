@@ -2,7 +2,7 @@
 export const prerender = false;
 
 import AdminLayout from '../../../../layouts/AdminLayout.astro';
-import { supabase } from '../../../../db/supabase';
+import sql from '../../../../lib/db';
 import { validateAndRefreshSession } from '../../../../lib/auth-session';
 
 // Validate session and auto-refresh if needed
@@ -16,13 +16,13 @@ const email = sessionResult.email;
 const tagId = Astro.params.id;
 
 // Fetch tag
-const { data: tag, error: tagError } = await supabase
-  .from('tags')
-  .select('*')
-  .eq('id', tagId)
-  .single();
+const tagRows = await sql<any[]>`
+  SELECT * FROM tags WHERE id = ${tagId} LIMIT 1
+`;
 
-if (tagError || !tag) {
+const tag = tagRows[0];
+
+if (!tag) {
   return Astro.redirect('/dashboard/tags');
 }
 ---

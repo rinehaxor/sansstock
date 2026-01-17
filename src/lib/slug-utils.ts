@@ -1,46 +1,31 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
-import { supabase } from '../db/supabase';
+import sql from './db';
 
 /**
  * Generate a unique slug by appending a number if the slug already exists
  * @param baseSlug - The base slug to check
  * @param excludeId - Optional article ID to exclude from check (for updates)
- * @param client - Optional Supabase client (defaults to public client)
  * @returns A unique slug
  */
-export async function generateUniqueSlug(
-   baseSlug: string,
-   excludeId?: number,
-   client?: SupabaseClient
-): Promise<string> {
-   const dbClient = client || supabase;
+export async function generateUniqueSlug(baseSlug: string, excludeId?: number): Promise<string> {
    let slug = baseSlug;
    let counter = 1;
    const maxAttempts = 100; // Prevent infinite loop
 
    while (counter <= maxAttempts) {
-      // Check if slug exists
-      let query = dbClient
-         .from('articles')
-         .select('id')
-         .eq('slug', slug)
-         .limit(1);
-
-      // Exclude current article if updating
+      // Check if slug exists using PostgreSQL
+      let result;
       if (excludeId) {
-         query = query.neq('id', excludeId);
-      }
-
-      const { data, error } = await query;
-
-      if (error) {
-         console.error('Error checking slug uniqueness:', error);
-         // If error, return slug with counter to be safe
-         return counter === 1 ? slug : `${baseSlug}-${counter}`;
+         result = await sql`
+            SELECT id FROM articles WHERE slug = ${slug} AND id != ${excludeId} LIMIT 1
+         `;
+      } else {
+         result = await sql`
+            SELECT id FROM articles WHERE slug = ${slug} LIMIT 1
+         `;
       }
 
       // If slug doesn't exist, it's unique
-      if (!data || data.length === 0) {
+      if (result.length === 0) {
          return slug;
       }
 
@@ -63,4 +48,3 @@ export function generateSlugFromTitle(title: string): string {
       .replace(/(^-|-$)/g, '')
       .substring(0, 255); // Ensure max length
 }
-

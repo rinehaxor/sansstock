@@ -7,18 +7,18 @@ export interface Props {
 
 const { position, currentLocation } = Astro.props;
 
-// Import supabase untuk fetch ads
-import { supabase } from '../db/supabase';
+import sql from '../lib/db';
 
 // Fetch active ads for this position and location
-const { data: ads } = await supabase
-  .from('ads')
-  .select('*')
-  .eq('position', position)
-  .eq('is_active', true)
-  .in('location', [currentLocation, 'all'])
-  .order('created_at', { ascending: false })
-  .limit(1);
+const ads = await sql<any[]>`
+  SELECT *
+  FROM ads
+  WHERE position = ${position}
+    AND is_active = true
+    AND location IN (${currentLocation}, 'all')
+  ORDER BY created_at DESC
+  LIMIT 1
+`;
 
 const ad = ads?.[0];
 ---

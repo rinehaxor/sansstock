@@ -247,11 +247,9 @@ export default function MediaLibrary() {
 
          const formData = new FormData();
          formData.append('file', uploadFile);
-         if (uploadAltText.trim()) {
-            formData.append('alt_text', uploadAltText.trim());
-         }
+         if (uploadAltText.trim()) formData.append('alt_text', uploadAltText.trim());
 
-         const response = await fetch('/api/upload/thumbnail', {
+         const response = await fetch('/api/media/upload', {
             method: 'POST',
             headers: {
                ...(csrfToken && { 'X-CSRF-Token': csrfToken }),
@@ -260,31 +258,31 @@ export default function MediaLibrary() {
             credentials: 'include',
          });
 
-         if (response.ok) {
-            const result = await response.json();
-            // Optimistically add or update the uploaded item in local list
-            if (result.path) {
-               setMediaItems((prev) => {
-                  const exists = prev.some((i) => i.file_path === result.path);
-                  if (exists) {
-                     return prev.map((i) => (i.file_path === result.path ? { ...i, alt_text: uploadAltText.trim() || i.alt_text, url: result.url || i.url } : i));
-                  }
-                  // If not exists, let fetchMedia load it shortly; keep UI consistent meanwhile
-                  return prev;
-               });
-            }
-
-            // Reset form and refresh media list
-            setUploadFile(null);
-            setUploadPreview('');
-            setUploadAltText('');
-            setShowUploadDialog(false);
-            fetchMedia();
-            toast.success('Gambar berhasil diupload!');
-         } else {
+         if (!response.ok) {
             const error = await response.json();
-            toast.error(error.error || 'Gagal mengupload gambar');
+            throw new Error(error.error || 'Upload failed');
          }
+
+         const result = await response.json();
+
+         // Optimistically add or update the uploaded item in local list
+         if (result.path) {
+            setMediaItems((prev) => {
+               const exists = prev.some((i) => i.file_path === result.path);
+               if (exists) {
+                  return prev.map((i) => (i.file_path === result.path ? { ...i, alt_text: uploadAltText.trim() || i.alt_text, url: result.url || i.url } : i));
+               }
+               return prev;
+            });
+         }
+
+         // Reset form and refresh media list
+         setUploadFile(null);
+         setUploadPreview('');
+         setUploadAltText('');
+         setShowUploadDialog(false);
+         fetchMedia();
+         toast.success('Gambar berhasil diupload!');
       } catch (error) {
          toast.error('Gagal mengupload gambar');
       } finally {

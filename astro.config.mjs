@@ -35,8 +35,8 @@ export default defineConfig({
       sitemap(),
    ],
    image: {
-      // Allow images from Supabase storage and other trusted sources
-      domains: ['localhost', 'supabase.co', '*.supabase.co', 'aitfpijkletoyuxujmnc.supabase.co', 'images.unsplash.com'],
+      // Allow images from Supabase storage, R2, and other trusted sources
+      domains: ['localhost', 'supabase.co', '*.supabase.co', 'aitfpijkletoyuxujmnc.supabase.co', 'images.unsplash.com', '*.r2.dev'],
       remotePatterns: [
          {
             protocol: 'https',
@@ -49,6 +49,10 @@ export default defineConfig({
          {
             protocol: 'https',
             hostname: 'images.unsplash.com',
+         },
+         {
+            protocol: 'https',
+            hostname: '**.r2.dev',
          },
       ],
    },

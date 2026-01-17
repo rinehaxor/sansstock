@@ -2,8 +2,7 @@
 export const prerender = false;
 
 import Layout from '../../layouts/Layout.astro';
-import { supabase } from '../../db/supabase';
-import { batchGetAltText } from '../../lib/utils';
+import sql from '../../lib/db';
 import ArticleListClient from '../../components/ArticleListClient.tsx';
 
 // Site URL
@@ -15,73 +14,42 @@ const pageImage = `${siteUrl}/logo.png`;
 
 // Get query params
 const searchQuery = Astro.url.searchParams.get('search') || '';
-const categoryId = Astro.url.searchParams.get('category') || ''; // URL uses 'category', API uses 'category_id'
+const categoryIdNum = parseInt(Astro.url.searchParams.get('category') || '0');
 const page = parseInt(Astro.url.searchParams.get('page') || '1');
 const limit = 12;
 const offset = (page - 1) * limit;
 
-// Fetch categories for filter
-const { data: categories } = await supabase
-  .from('categories')
-  .select('id, name, slug')
-  .order('name', { ascending: true });
+// Parallel fetch for categories, articles (with filters), and total count
+const searchPattern = searchQuery ? `%${searchQuery}%` : null;
 
-// Build query for articles
-let articlesQuery = supabase
-  .from('articles')
-  .select(`
-    id,
-    title,
-    slug,
-    summary,
-    thumbnail_url,
-    published_at,
-    created_at,
-    views_count,
-    categories:category_id (
-      id,
-      name,
-      slug
-    )
-  `, { count: 'exact' })
-  .eq('status', 'published')
-  .order('published_at', { ascending: false });
+const [categories, articlesResult, totalCountResult] = await Promise.all([
+  sql<any[]>`SELECT id, name, slug FROM categories ORDER BY name ASC`,
+  sql<any[]>`
+    SELECT 
+      a.id, a.title, a.slug, a.summary, a.thumbnail_url, a.published_at, a.created_at, a.views_count,
+      json_build_object('id', c.id, 'name', c.name, 'slug', c.slug) as categories,
+      m.alt_text as thumbnail_alt
+    FROM articles a
+    JOIN categories c ON c.id = a.category_id
+    LEFT JOIN media_metadata m ON m.file_url = a.thumbnail_url
+    WHERE a.status = 'published'
+    ${searchPattern ? sql`AND (a.title ILIKE ${searchPattern} OR a.summary ILIKE ${searchPattern})` : sql``}
+    ${categoryIdNum > 0 ? sql`AND a.category_id = ${categoryIdNum}` : sql``}
+    ORDER BY a.published_at DESC
+    LIMIT ${limit} OFFSET ${offset}
+  `,
+  sql`
+    SELECT COUNT(*) as count 
+    FROM articles a
+    WHERE a.status = 'published'
+    ${searchPattern ? sql`AND (a.title ILIKE ${searchPattern} OR a.summary ILIKE ${searchPattern})` : sql``}
+    ${categoryIdNum > 0 ? sql`AND a.category_id = ${categoryIdNum}` : sql``}
+  `
+]);
 
-// Filter by category if provided
-if (categoryId) {
-  const categoryIdNum = parseInt(categoryId);
-  if (!isNaN(categoryIdNum)) {
-    articlesQuery = articlesQuery.eq('category_id', categoryIdNum);
-  }
-}
-
-// Filter by search if provided
-if (searchQuery) {
-  articlesQuery = articlesQuery.or(`title.ilike.%${searchQuery}%,summary.ilike.%${searchQuery}%`);
-}
-
-// Apply pagination
-articlesQuery = articlesQuery.range(offset, offset + limit - 1);
-
-// Fetch articles
-const { data: articles, error, count } = await articlesQuery;
-
-if (error) {
-  console.error('Error fetching articles:', error);
-}
-
-const totalArticles = count || 0;
+const articlesWithAltText = articlesResult;
+const totalArticles = parseInt(totalCountResult[0].count);
 const totalPages = Math.ceil(totalArticles / limit);
-
-// Batch fetch alt text
-const thumbnailUrls = (articles || []).map((article: any) => article.thumbnail_url).filter(Boolean);
-const altTextMap = await batchGetAltText(thumbnailUrls);
-
-// Map alt text to articles
-const articlesWithAltText = (articles || []).map((article: any) => ({
-  ...article,
-  thumbnail_alt: article.thumbnail_url ? (altTextMap.get(article.thumbnail_url) || null) : null,
-}));
 ---
 
 <Layout 
@@ -167,7 +135,7 @@ const articlesWithAltText = (articles || []).map((article: any) => ({
           initialTotalPages={totalPages}
           initialTotalArticles={totalArticles}
           initialSearchQuery={searchQuery}
-          initialCategoryId={categoryId}
+          initialCategoryId={categoryIdNum > 0 ? categoryIdNum.toString() : ''}
           categories={JSON.stringify(categories || [])}
         />
       </div>

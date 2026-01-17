@@ -4,93 +4,53 @@ export const prerender = false;
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import AdminPagination from '../../../components/AdminPagination.tsx';
 import DeleteConfirmButton from '../../../components/DeleteConfirmButton.tsx';
-import { supabase } from '../../../db/supabase';
+import sql from '../../../lib/db';
+import { validateAndRefreshSession } from '../../../lib/auth-session';
 
-const accessToken = Astro.cookies.get('sb-access-token');
-const refreshToken = Astro.cookies.get('sb-refresh-token');
+// Validate session
+const sessionResult = await validateAndRefreshSession(Astro);
 
-if (!accessToken || !refreshToken) {
+if (!sessionResult.isValid) {
   return Astro.redirect('/portal/access');
 }
 
-let session;
-
-try {
-  session = await supabase.auth.setSession({
-    refresh_token: refreshToken.value,
-    access_token: accessToken.value,
-  });
-
-  if (session.error) {
-    Astro.cookies.delete('sb-access-token', { path: '/' });
-    Astro.cookies.delete('sb-refresh-token', { path: '/' });
-    return Astro.redirect('/portal/access');
-  }
-} catch (error) {
-  Astro.cookies.delete('sb-access-token', { path: '/' });
-  Astro.cookies.delete('sb-refresh-token', { path: '/' });
-  return Astro.redirect('/portal/access');
-}
-
-const email = session.data.user?.email;
+const email = sessionResult.email;
 
 const page = parseInt(Astro.url.searchParams.get('page') || '1');
 const limit = 10;
 const search = Astro.url.searchParams.get('search') || '';
 
-let query = supabase
-  .from('underwriters')
-  .select('id, name, created_at, updated_at', { count: 'exact' })
-  .order('created_at', { ascending: false })
-  .range((page - 1) * limit, page * limit - 1);
+// Fetch underwriters with pagination and IPO counts
+const searchPattern = search ? `%${search}%` : null;
 
-if (search) {
-  query = query.ilike('name', `%${search}%`);
-}
+const [underwritersResult, totalCountResult] = await Promise.all([
+  sql<any[]>`
+    SELECT 
+      u.*,
+      COUNT(DISTINCT iu.ipo_listing_id) as ipo_count
+    FROM underwriters u
+    LEFT JOIN ipo_underwriters iu ON iu.underwriter_id = u.id
+    WHERE 1=1
+    ${searchPattern ? sql`AND u.name ILIKE ${searchPattern}` : sql``}
+    GROUP BY u.id
+    ORDER BY u.created_at DESC
+    LIMIT ${limit} OFFSET ${(page - 1) * limit}
+  `,
+  sql`
+    SELECT COUNT(*) as count 
+    FROM underwriters u
+    WHERE 1=1
+    ${searchPattern ? sql`AND u.name ILIKE ${searchPattern}` : sql``}
+  `
+]);
 
-const { data: underwriters, error, count } = await query;
+const count = parseInt(totalCountResult[0].count);
+const totalPages = Math.ceil(count / limit) || 1;
 
-if (error) {
-  console.error('Failed to load underwriters:', error);
-}
-
-const ids = underwriters?.map((item: any) => item.id) || [];
-let ipoCounts: Record<number, number> = {};
-
-if (ids.length > 0) {
-  // Count unique IPO listings per underwriter
-  const { data: usages, error: usageError } = await supabase
-    .from('ipo_underwriters')
-    .select('underwriter_id, ipo_listing_id')
-    .in('underwriter_id', ids);
-
-  if (!usageError && usages) {
-    // Group by underwriter_id and count unique ipo_listing_id
-    const uniqueCounts: Record<number, Set<number>> = {};
-    
-    usages.forEach((item: any) => {
-      if (!item?.underwriter_id || !item?.ipo_listing_id) return;
-      
-      if (!uniqueCounts[item.underwriter_id]) {
-        uniqueCounts[item.underwriter_id] = new Set();
-      }
-      uniqueCounts[item.underwriter_id].add(item.ipo_listing_id);
-    });
-
-    // Convert sets to counts
-    Object.keys(uniqueCounts).forEach((id) => {
-      ipoCounts[parseInt(id)] = uniqueCounts[parseInt(id)].size;
-    });
-  }
-}
-
-const totalPages = count ? Math.ceil(count / limit) : 1;
-
-const underwritersWithUsage =
-  underwriters?.map((item: any) => ({
-    ...item,
-    ipoCount: ipoCounts[item.id] || 0,
-  })) || [];
+const underwritersWithUsage = underwritersResult.map((item: any) => ({
+  ...item,
+  ipoCount: parseInt(item.ipo_count) || 0,
+}));
 ---
 
 <AdminLayout title="Underwriter IPO" email={email}>

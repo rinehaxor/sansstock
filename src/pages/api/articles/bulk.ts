@@ -1,8 +1,8 @@
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
-import { supabase } from '../../../db/supabase';
-import { isAdmin, getAuthenticatedSupabase } from '../../../lib/auth';
+import sql from '../../../lib/db';
+import { isAdmin, getAuthenticatedUser } from '../../../lib/auth';
 import { csrfProtection } from '../../../lib/csrf';
 import { apiRateLimit } from '../../../lib/ratelimit';
 import { createErrorResponse, createSuccessResponse, ErrorMessages } from '../../../lib/error-handler';
@@ -21,16 +21,15 @@ export const POST: APIRoute = async (context) => {
       return csrfError;
    }
 
-   // Get authenticated Supabase client
-   const authenticatedClient = await getAuthenticatedSupabase(context);
-   if (!authenticatedClient) {
-      return createErrorResponse(ErrorMessages.UNAUTHORIZED, 401, 'POST /api/articles/bulk');
-   }
-
    // Check if user is admin
    const admin = await isAdmin(context);
    if (!admin) {
       return createErrorResponse(ErrorMessages.FORBIDDEN, 403, 'POST /api/articles/bulk');
+   }
+
+   const user = await getAuthenticatedUser(context);
+   if (!user) {
+      return createErrorResponse(ErrorMessages.UNAUTHORIZED, 401, 'POST /api/articles/bulk');
    }
 
    try {
@@ -49,64 +48,54 @@ export const POST: APIRoute = async (context) => {
 
       if (action === 'delete') {
          // Bulk delete
-         const { error } = await authenticatedClient
-            .from('articles')
-            .delete()
-            .in('id', ids);
-
-         if (error) {
-            return createErrorResponse(error, 500, 'POST /api/articles/bulk - delete');
-         }
+         await sql`
+            DELETE FROM articles 
+            WHERE id = ANY(${ids})
+         `;
 
          return createSuccessResponse({ deleted: ids.length });
       } else if (action === 'publish') {
          // Bulk publish
-         const { error } = await authenticatedClient
-            .from('articles')
-            .update({
-               status: 'published',
-               published_at: new Date().toISOString(),
-            })
-            .in('id', ids);
-
-         if (error) {
-            return createErrorResponse(error, 500, 'POST /api/articles/bulk - publish');
-         }
+         await sql`
+            UPDATE articles 
+            SET 
+               status = 'published',
+               published_at = NOW(),
+               updated_at = NOW(),
+               updated_by = ${user.id}
+            WHERE id = ANY(${ids})
+         `;
 
          return createSuccessResponse({ updated: ids.length });
       } else if (action === 'unpublish') {
          // Bulk unpublish (set to draft)
-         const { error } = await authenticatedClient
-            .from('articles')
-            .update({
-               status: 'draft',
-            })
-            .in('id', ids);
-
-         if (error) {
-            return createErrorResponse(error, 500, 'POST /api/articles/bulk - unpublish');
-         }
+         await sql`
+            UPDATE articles 
+            SET 
+               status = 'draft',
+               updated_at = NOW(),
+               updated_by = ${user.id}
+            WHERE id = ANY(${ids})
+         `;
 
          return createSuccessResponse({ updated: ids.length });
       } else if (action === 'archive') {
          // Bulk archive
-         const { error } = await authenticatedClient
-            .from('articles')
-            .update({
-               status: 'archived',
-            })
-            .in('id', ids);
-
-         if (error) {
-            return createErrorResponse(error, 500, 'POST /api/articles/bulk - archive');
-         }
+         await sql`
+            UPDATE articles 
+            SET 
+               status = 'archived',
+               updated_at = NOW(),
+               updated_by = ${user.id}
+            WHERE id = ANY(${ids})
+         `;
 
          return createSuccessResponse({ updated: ids.length });
       } else {
          return createErrorResponse(new Error('Invalid action'), 400, 'POST /api/articles/bulk');
       }
    } catch (error) {
+      console.error('[POST /api/articles/bulk] Error:', error);
       return createErrorResponse(error, 500, 'POST /api/articles/bulk');
    }
 };
-

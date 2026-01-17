@@ -1,30 +1,27 @@
 import type { APIRoute } from 'astro';
-import { supabase } from '../db/supabase';
+import sql from '../lib/db';
 
 export const GET: APIRoute = async () => {
-   // Fetch all published articles with images
-   const { data: articles } = await supabase
-      .from('articles')
-      .select(
-         `
-      id,
-      slug,
-      title,
-      thumbnail_url,
-      published_at,
-      updated_at,
-      categories:category_id (
-        slug
-      )
-    `
-      )
-      .eq('status', 'published')
-      .not('thumbnail_url', 'is', null)
-      .order('published_at', { ascending: false })
-      .limit(1000);
-
-   // Fetch media library images
-   const { data: mediaImages } = await supabase.from('media').select('url, alt_text, description, created_at').order('created_at', { ascending: false }).limit(500);
+   // Fetch data in parallel using PostgreSQL
+   const [articles, mediaImages] = await Promise.all([
+      sql`
+         SELECT 
+            a.id, a.slug, a.title, a.thumbnail_url, a.published_at, a.updated_at,
+            json_build_object('slug', c.slug) as categories
+         FROM articles a
+         LEFT JOIN categories c ON c.id = a.category_id
+         WHERE a.status = 'published'
+           AND a.thumbnail_url IS NOT NULL
+         ORDER BY a.published_at DESC
+         LIMIT 1000
+      `,
+      sql`
+         SELECT url, alt_text, description, created_at 
+         FROM media 
+         ORDER BY created_at DESC 
+         LIMIT 500
+      `,
+   ]);
 
    // Helper function to normalize URL (remove trailing slash)
    const normalizeUrl = (urlStr: string): string => {

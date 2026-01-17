@@ -1,18 +1,19 @@
 import type { APIRoute } from 'astro';
-import { supabase } from '../../../db/supabase';
+import sql from '../../../lib/db';
+import { getAuthenticatedUser } from '../../../lib/auth';
 
-export const POST: APIRoute = async ({ request, cookies }) => {
+export const POST: APIRoute = async (context) => {
    try {
       // Verify authentication
-      const accessToken = cookies.get('sb-access-token')?.value;
-      if (!accessToken) {
+      const user = await getAuthenticatedUser(context);
+      if (!user) {
          return new Response(JSON.stringify({ error: 'Unauthorized' }), {
             status: 401,
             headers: { 'Content-Type': 'application/json' },
          });
       }
 
-      const body = await request.json();
+      const body = await context.request.json();
 
       // Validate required fields
       if (!body.name || !body.slug) {
@@ -23,9 +24,11 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       }
 
       // Check if slug is unique
-      const { data: existing } = await supabase.from('authors').select('id').eq('slug', body.slug).single();
+      const existing = await sql`
+         SELECT id FROM authors WHERE slug = ${body.slug} LIMIT 1
+      `;
 
-      if (existing) {
+      if (existing.length > 0) {
          return new Response(JSON.stringify({ error: 'Slug already exists' }), {
             status: 400,
             headers: { 'Content-Type': 'application/json' },
@@ -33,34 +36,26 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       }
 
       // Insert author
-      const { data, error } = await supabase
-         .from('authors')
-         .insert([
-            {
-               name: body.name,
-               slug: body.slug,
-               email: body.email || null,
-               bio: body.bio || null,
-               job_title: body.job_title || null,
-               photo_url: body.photo_url || null,
-               credentials: body.credentials || null,
-               expertise_areas: body.expertise_areas || null,
-               social_links: body.social_links || null,
-               is_active: body.is_active !== false,
-            },
-         ])
-         .select()
-         .single();
+      const columns = ['name', 'slug', 'email', 'bio', 'job_title', 'photo_url', 'credentials', 'expertise_areas', 'social_links', 'is_active'];
+      const insertData: any = {
+         name: body.name,
+         slug: body.slug,
+         email: body.email || null,
+         bio: body.bio || null,
+         job_title: body.job_title || null,
+         photo_url: body.photo_url || null,
+         credentials: body.credentials || null,
+         expertise_areas: body.expertise_areas || null,
+         social_links: body.social_links || null,
+         is_active: body.is_active !== false,
+      };
 
-      if (error) {
-         console.error('Error creating author:', error);
-         return new Response(JSON.stringify({ error: error.message }), {
-            status: 500,
-            headers: { 'Content-Type': 'application/json' },
-         });
-      }
+      const result = await sql`
+         INSERT INTO authors ${sql(insertData, columns as any)}
+         RETURNING *
+      `;
 
-      return new Response(JSON.stringify(data), {
+      return new Response(JSON.stringify(result[0]), {
          status: 201,
          headers: { 'Content-Type': 'application/json' },
       });
@@ -73,27 +68,22 @@ export const POST: APIRoute = async ({ request, cookies }) => {
    }
 };
 
-export const GET: APIRoute = async ({ cookies }) => {
+export const GET: APIRoute = async (context) => {
    try {
       // Verify authentication
-      const accessToken = cookies.get('sb-access-token')?.value;
-      if (!accessToken) {
+      const user = await getAuthenticatedUser(context);
+      if (!user) {
          return new Response(JSON.stringify({ error: 'Unauthorized' }), {
             status: 401,
             headers: { 'Content-Type': 'application/json' },
          });
       }
 
-      const { data, error } = await supabase.from('authors').select('*').order('name');
+      const authors = await sql`
+         SELECT * FROM authors ORDER BY name
+      `;
 
-      if (error) {
-         return new Response(JSON.stringify({ error: error.message }), {
-            status: 500,
-            headers: { 'Content-Type': 'application/json' },
-         });
-      }
-
-      return new Response(JSON.stringify(data), {
+      return new Response(JSON.stringify(authors), {
          status: 200,
          headers: { 'Content-Type': 'application/json' },
       });

@@ -1,15 +1,11 @@
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
-import { getAuthenticatedSupabase, isAdmin } from '../../../lib/auth';
+import sql from '../../../lib/db';
+import { isAdmin } from '../../../lib/auth';
 import { csrfProtection } from '../../../lib/csrf';
 import { apiRateLimit } from '../../../lib/ratelimit';
-import {
-   createErrorResponse,
-   createSuccessResponse,
-   createValidationErrorResponse,
-   ErrorMessages,
-} from '../../../lib/error-handler';
+import { createErrorResponse, createSuccessResponse, createValidationErrorResponse, ErrorMessages } from '../../../lib/error-handler';
 import { safeValidateAndSanitize, underwriterSchema } from '../../../lib/validation';
 
 function parseUnderwriterId(id: string | undefined): number | null {
@@ -21,82 +17,65 @@ function parseUnderwriterId(id: string | undefined): number | null {
    return Number.isNaN(parsed) ? null : parsed;
 }
 
-async function requireAdminClient(context: Parameters<APIRoute>[0]) {
-   const authenticatedClient = await getAuthenticatedSupabase(context);
-   if (!authenticatedClient) {
-      return { error: createErrorResponse(ErrorMessages.UNAUTHORIZED, 401, context.request.url) };
-   }
-
-   const admin = await isAdmin(context);
-   if (!admin) {
-      return { error: createErrorResponse(ErrorMessages.FORBIDDEN, 403, context.request.url) };
-   }
-
-   return { client: authenticatedClient };
-}
-
 export const GET: APIRoute = async (context) => {
    const underwriterId = parseUnderwriterId(context.params.id);
    if (underwriterId === null) {
       return createErrorResponse(ErrorMessages.INVALID_INPUT, 400, 'GET /api/underwriters/[id]');
    }
 
-   // Check if include_ipos query param is present (public access for comparison feature)
    const includeIpos = context.url.searchParams.get('include_ipos') === 'true';
-   
-   // Use public client if only fetching IPO data, otherwise require admin
-   let client;
-   if (includeIpos) {
-      const { supabase } = await import('../../../db/supabase');
-      client = supabase;
-   } else {
-      const adminResult = await requireAdminClient(context);
-      if (!adminResult.client) {
-         return adminResult.error!;
+
+   // Admin check only if not public include_ipos
+   if (!includeIpos) {
+      const admin = await isAdmin(context);
+      if (!admin) {
+         return createErrorResponse(ErrorMessages.FORBIDDEN, 403, 'GET /api/underwriters/[id]');
       }
-      client = adminResult.client;
    }
 
-   let query = client
-      .from('underwriters')
-      .select(
-         includeIpos
-            ? `
-            id,
-            name,
-            created_at,
-            updated_at,
-            ipo_underwriters:ipo_underwriters (
-               ipo_listing:ipo_listings (
-                  id,
-                  ticker_symbol,
-                  company_name,
-                  ipo_date,
-                  ipo_price,
-                  ipo_performance_metrics:ipo_performance_metrics (
-                     metric_name,
-                     metric_value,
-                     period_days
-                  )
-               )
-            )
-         `
-            : 'id, name, created_at, updated_at'
-      )
-      .eq('id', underwriterId)
-      .maybeSingle();
+   try {
+      let data;
+      if (includeIpos) {
+         const underwriters = await sql`
+            SELECT 
+               u.*,
+               (
+                  SELECT COALESCE(json_agg(item), '[]'::json)
+                  FROM (
+                     SELECT 
+                        il.id, il.ticker_symbol, il.company_name, il.ipo_date, il.ipo_price,
+                        (
+                           SELECT COALESCE(json_agg(m), '[]'::json)
+                           FROM ipo_performance_metrics m
+                           WHERE m.ipo_listing_id = il.id
+                        ) as ipo_performance_metrics
+                     FROM ipo_underwriters iu
+                     JOIN ipo_listings il ON iu.ipo_listing_id = il.id
+                     WHERE iu.underwriter_id = u.id
+                  ) item
+               ) as ipo_underwriters
+            FROM underwriters u
+            WHERE u.id = ${underwriterId}
+         `;
+         data = underwriters[0];
+      } else {
+         const underwriters = await sql`
+            SELECT id, name, created_at, updated_at 
+            FROM underwriters 
+            WHERE id = ${underwriterId}
+         `;
+         data = underwriters[0];
+      }
 
-   const { data, error: fetchError } = await query;
+      if (!data) {
+         return createErrorResponse(ErrorMessages.NOT_FOUND, 404, 'GET /api/underwriters/[id]');
+      }
 
-   if (fetchError) {
-      return createErrorResponse(fetchError, 500, 'GET /api/underwriters/[id]');
+      return createSuccessResponse(data);
+   } catch (err) {
+      console.error('[GET /api/underwriters/[id]] Error:', err);
+      return createErrorResponse(err, 500, 'GET /api/underwriters/[id]');
    }
-
-   if (!data) {
-      return createErrorResponse(ErrorMessages.NOT_FOUND, 404, 'GET /api/underwriters/[id]');
-   }
-
-   return createSuccessResponse(data);
 };
 
 export const PUT: APIRoute = async (context) => {
@@ -110,14 +89,14 @@ export const PUT: APIRoute = async (context) => {
       return csrfError;
    }
 
+   const admin = await isAdmin(context);
+   if (!admin) {
+      return createErrorResponse(ErrorMessages.FORBIDDEN, 403, 'PUT /api/underwriters/[id]');
+   }
+
    const underwriterId = parseUnderwriterId(context.params.id);
    if (underwriterId === null) {
       return createErrorResponse(ErrorMessages.INVALID_INPUT, 400, 'PUT /api/underwriters/[id]');
-   }
-
-   const { client, error } = await requireAdminClient(context);
-   if (!client) {
-      return error!;
    }
 
    try {
@@ -130,16 +109,14 @@ export const PUT: APIRoute = async (context) => {
 
       const { name } = validationResult.data;
 
-      const { data, error: updateError } = await client
-         .from('underwriters')
-         .update({ name })
-         .eq('id', underwriterId)
-         .select()
-         .maybeSingle();
+      const result = await sql`
+         UPDATE underwriters
+         SET name = ${name}, updated_at = NOW()
+         WHERE id = ${underwriterId}
+         RETURNING *
+      `;
 
-      if (updateError) {
-         return createErrorResponse(updateError, 500, 'PUT /api/underwriters/[id]');
-      }
+      const data = result[0];
 
       if (!data) {
          return createErrorResponse(ErrorMessages.NOT_FOUND, 404, 'PUT /api/underwriters/[id]');
@@ -147,6 +124,7 @@ export const PUT: APIRoute = async (context) => {
 
       return createSuccessResponse(data);
    } catch (err) {
+      console.error('[PUT /api/underwriters/[id]] Error:', err);
       return createErrorResponse(err, 500, 'PUT /api/underwriters/[id]');
    }
 };
@@ -162,35 +140,38 @@ export const DELETE: APIRoute = async (context) => {
       return csrfError;
    }
 
+   const admin = await isAdmin(context);
+   if (!admin) {
+      return createErrorResponse(ErrorMessages.FORBIDDEN, 403, 'DELETE /api/underwriters/[id]');
+   }
+
    const underwriterId = parseUnderwriterId(context.params.id);
    if (underwriterId === null) {
       return createErrorResponse(ErrorMessages.INVALID_INPUT, 400, 'DELETE /api/underwriters/[id]');
    }
 
-   const { client, error } = await requireAdminClient(context);
-   if (!client) {
-      return error!;
+   try {
+      // Usage check
+      const usage = await sql`
+         SELECT id FROM ipo_underwriters WHERE underwriter_id = ${underwriterId} LIMIT 1
+      `;
+
+      if (usage.length > 0) {
+         return createErrorResponse(ErrorMessages.IN_USE, 400, 'DELETE /api/underwriters/[id] - in use');
+      }
+
+      const result = await sql`
+         DELETE FROM underwriters WHERE id = ${underwriterId}
+         RETURNING id
+      `;
+
+      if (result.length === 0) {
+         return createErrorResponse(ErrorMessages.NOT_FOUND, 404, 'DELETE /api/underwriters/[id]');
+      }
+
+      return createSuccessResponse({ success: true });
+   } catch (err) {
+      console.error('[DELETE /api/underwriters/[id]] Error:', err);
+      return createErrorResponse(err, 500, 'DELETE /api/underwriters/[id]');
    }
-
-   const { data: usage, error: usageError } = await client
-      .from('ipo_underwriters')
-      .select('id')
-      .eq('underwriter_id', underwriterId)
-      .limit(1);
-
-   if (usageError) {
-      return createErrorResponse(usageError, 500, 'DELETE /api/underwriters/[id] - usage check');
-   }
-
-   if (usage && usage.length > 0) {
-      return createErrorResponse(ErrorMessages.IN_USE, 400, 'DELETE /api/underwriters/[id] - in use');
-   }
-
-   const { error: deleteError } = await client.from('underwriters').delete().eq('id', underwriterId);
-
-   if (deleteError) {
-      return createErrorResponse(deleteError, 500, 'DELETE /api/underwriters/[id]');
-   }
-
-   return createSuccessResponse({ success: true });
 };

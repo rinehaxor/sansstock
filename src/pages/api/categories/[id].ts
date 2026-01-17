@@ -2,8 +2,8 @@
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
-import { supabase } from '../../../db/supabase';
-import { getAuthenticatedSupabase, isAdmin } from '../../../lib/auth';
+import sql from '../../../lib/db';
+import { isAdmin } from '../../../lib/auth';
 import { csrfProtection } from '../../../lib/csrf';
 
 // GET /api/categories/[id] - Public read
@@ -17,18 +17,13 @@ export const GET: APIRoute = async (context) => {
          });
       }
 
-      const { data: category, error } = await supabase
-         .from('categories')
-         .select('id, name, slug, description, created_at, updated_at')
-         .eq('id', id)
-         .single();
+      const categories = await sql`
+         SELECT id, name, slug, description, created_at, updated_at
+         FROM categories
+         WHERE id = ${parseInt(id)}
+      `;
 
-      if (error) {
-         return new Response(JSON.stringify({ error: error.message }), {
-            status: 500,
-            headers: { 'Content-Type': 'application/json' },
-         });
-      }
+      const category = categories[0];
 
       if (!category) {
          return new Response(JSON.stringify({ error: 'Category not found' }), {
@@ -49,21 +44,12 @@ export const GET: APIRoute = async (context) => {
    }
 };
 
-// PUT /api/categories/[id] - Admin only (RLS enforced)
+// PUT /api/categories/[id] - Admin only
 export const PUT: APIRoute = async (context) => {
    // CSRF Protection
    const csrfError = csrfProtection(context);
    if (csrfError) {
       return csrfError;
-   }
-
-   // Get authenticated Supabase client (will enforce RLS)
-   const authenticatedClient = await getAuthenticatedSupabase(context);
-   if (!authenticatedClient) {
-      return new Response(JSON.stringify({ error: 'Unauthorized - Please login' }), {
-         status: 401,
-         headers: { 'Content-Type': 'application/json' },
-      });
    }
 
    // Check if user is admin
@@ -84,23 +70,23 @@ export const PUT: APIRoute = async (context) => {
          });
       }
 
+      const categoryId = parseInt(id);
       const body = await context.request.json();
       const { name, slug, description } = body;
 
       // Build update object
-      const updateData: any = {};
+      const updateData: any = {
+         updated_at: new Date(),
+      };
 
       if (name) updateData.name = name;
       if (slug) {
-         // Check if slug already exists (excluding current category) using authenticated client
-         const { data: existingCategory } = await authenticatedClient
-            .from('categories')
-            .select('id')
-            .eq('slug', slug)
-            .neq('id', id)
-            .single();
+         // Check if slug already exists (excluding current category)
+         const existing = await sql`
+            SELECT id FROM categories WHERE slug = ${slug} AND id != ${categoryId}
+         `;
 
-         if (existingCategory) {
+         if (existing.length > 0) {
             return new Response(JSON.stringify({ error: 'Category with this slug already exists' }), {
                status: 400,
                headers: { 'Content-Type': 'application/json' },
@@ -109,19 +95,21 @@ export const PUT: APIRoute = async (context) => {
 
          updateData.slug = slug;
       }
-      if (description !== undefined) updateData.description = description;
+      if (description !== undefined) updateData.description = description || null;
 
-      // Update category using authenticated client (RLS will enforce policies)
-      const { data: category, error: categoryError } = await authenticatedClient
-         .from('categories')
-         .update(updateData)
-         .eq('id', id)
-         .select()
-         .single();
+      // Update category using PostgreSQL
+      const categories = await sql`
+         UPDATE categories
+         SET ${sql(updateData)}
+         WHERE id = ${categoryId}
+         RETURNING *
+      `;
 
-      if (categoryError) {
-         return new Response(JSON.stringify({ error: categoryError.message }), {
-            status: 500,
+      const category = categories[0];
+
+      if (!category) {
+         return new Response(JSON.stringify({ error: 'Category not found' }), {
+            status: 404,
             headers: { 'Content-Type': 'application/json' },
          });
       }
@@ -138,21 +126,12 @@ export const PUT: APIRoute = async (context) => {
    }
 };
 
-// DELETE /api/categories/[id] - Admin only (RLS enforced)
+// DELETE /api/categories/[id] - Admin only
 export const DELETE: APIRoute = async (context) => {
    // CSRF Protection
    const csrfError = csrfProtection(context);
    if (csrfError) {
       return csrfError;
-   }
-
-   // Get authenticated Supabase client (will enforce RLS)
-   const authenticatedClient = await getAuthenticatedSupabase(context);
-   if (!authenticatedClient) {
-      return new Response(JSON.stringify({ error: 'Unauthorized - Please login' }), {
-         status: 401,
-         headers: { 'Content-Type': 'application/json' },
-      });
    }
 
    // Check if user is admin
@@ -173,33 +152,30 @@ export const DELETE: APIRoute = async (context) => {
          });
       }
 
+      const categoryId = parseInt(id);
+
       // Check if category is used in articles
-      const { data: articles, error: articlesError } = await authenticatedClient
-         .from('articles')
-         .select('id')
-         .eq('category_id', id)
-         .limit(1);
+      const articles = await sql`
+         SELECT id FROM articles WHERE category_id = ${categoryId} LIMIT 1
+      `;
 
-      if (articlesError) {
-         return new Response(JSON.stringify({ error: articlesError.message }), {
-            status: 500,
-            headers: { 'Content-Type': 'application/json' },
-         });
-      }
-
-      if (articles && articles.length > 0) {
+      if (articles.length > 0) {
          return new Response(JSON.stringify({ error: 'Cannot delete category that is being used by articles' }), {
             status: 400,
             headers: { 'Content-Type': 'application/json' },
          });
       }
 
-      // Delete category using authenticated client (RLS will enforce policies)
-      const { error: deleteError } = await authenticatedClient.from('categories').delete().eq('id', id);
+      // Delete category
+      const result = await sql`
+         DELETE FROM categories 
+         WHERE id = ${categoryId}
+         RETURNING id
+      `;
 
-      if (deleteError) {
-         return new Response(JSON.stringify({ error: deleteError.message }), {
-            status: 500,
+      if (result.length === 0) {
+         return new Response(JSON.stringify({ error: 'Category not found' }), {
+            status: 404,
             headers: { 'Content-Type': 'application/json' },
          });
       }
@@ -215,4 +191,3 @@ export const DELETE: APIRoute = async (context) => {
       });
    }
 };
-

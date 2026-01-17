@@ -1,9 +1,8 @@
 import type { APIRoute } from 'astro';
+import sql from '../../../lib/db';
 import { aiChatRateLimit } from '../../../lib/ratelimit';
 import { GoogleGenAI } from '@google/genai';
-import { supabase } from '../../../db/supabase';
 import { underwriterAnalysisSchema } from '../../../lib/ai-schema';
-import { zodToJsonSchema } from 'zod-to-json-schema';
 
 // POST /api/ai/chat - Chat dengan Gemini 2.5 Flash menggunakan SDK
 export const POST: APIRoute = async (context) => {
@@ -17,6 +16,7 @@ export const POST: APIRoute = async (context) => {
       const body = await context.request.json();
       const { underwriterIds, sector, analysisType, turnstileToken } = body;
 
+      // ... Turnstile verification (unchanged) ...
       // Verify Turnstile token if secret key is configured
       const turnstileSecretKey = import.meta.env.TURNSTILE_SECRET_KEY;
       if (turnstileSecretKey) {
@@ -24,12 +24,9 @@ export const POST: APIRoute = async (context) => {
             return new Response(JSON.stringify({ error: 'Verifikasi keamanan gagal. Silakan refresh halaman dan coba lagi.' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
          }
 
-         // Verify token with Cloudflare Turnstile API
          const verifyResponse = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
             method: 'POST',
-            headers: {
-               'Content-Type': 'application/json',
-            },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                secret: turnstileSecretKey,
                response: turnstileToken,
@@ -38,7 +35,6 @@ export const POST: APIRoute = async (context) => {
          });
 
          const verifyData = await verifyResponse.json();
-
          if (!verifyData.success) {
             return new Response(JSON.stringify({ error: 'Verifikasi keamanan gagal. Silakan refresh halaman dan coba lagi.' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
          }
@@ -49,28 +45,47 @@ export const POST: APIRoute = async (context) => {
          return new Response(JSON.stringify({ error: 'Pilih minimal satu underwriter' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
       }
 
-      if (!analysisType || typeof analysisType !== 'string') {
-         return new Response(JSON.stringify({ error: 'Jenis analisis harus dipilih' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
-      }
+      const numericUnderwriterIds = underwriterIds.map((id: any) => Number(id));
 
-      // Fetch underwriter data from database
-      const { data: underwriters, error: underwritersError } = await supabase.from('underwriters').select('id, name').in('id', underwriterIds);
+      // Fetch required data using PostgreSQL
+      const [underwriters, ipoListings] = await Promise.all([
+         sql`SELECT id, name FROM underwriters WHERE id IN ${sql(numericUnderwriterIds)}`,
+         sql`
+            SELECT 
+               il.id, il.ticker_symbol, il.company_name, il.ipo_date, il.ipo_price, il.general_sector, il.specific_sector,
+               (
+                  SELECT json_agg(json_build_object(
+                     'metric_name', ipm.metric_name,
+                     'metric_value', ipm.metric_value,
+                     'period_days', ipm.period_days
+                  ))
+                  FROM ipo_performance_metrics ipm
+                  WHERE ipm.ipo_listing_id = il.id
+               ) as ipo_performance_metrics,
+               (
+                  SELECT json_agg(json_build_object(
+                     'underwriter', json_build_object(
+                        'id', u.id,
+                        'name', u.name
+                     )
+                  ))
+                  FROM ipo_underwriters iu
+                  JOIN underwriters u ON u.id = iu.underwriter_id
+                  WHERE iu.ipo_listing_id = il.id
+               ) as ipo_underwriters
+            FROM ipo_listings il
+            WHERE il.id IN (
+               SELECT ipo_listing_id FROM ipo_underwriters WHERE underwriter_id IN ${sql(numericUnderwriterIds)}
+            )
+            ${sector && sector !== 'all' ? sql`AND (il.general_sector = ${sector} OR il.specific_sector = ${sector})` : sql``}
+         `,
+      ]);
 
-      if (underwritersError || !underwriters || underwriters.length === 0) {
+      if (!underwriters || underwriters.length === 0) {
          return new Response(JSON.stringify({ error: 'Underwriter tidak ditemukan' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
       }
 
-      // First, get IPO IDs from ipo_underwriters junction table
-      const { data: ipoUnderwriters, error: junctionError } = await supabase.from('ipo_underwriters').select('ipo_listing_id').in('underwriter_id', underwriterIds);
-
-      if (junctionError) {
-         console.error('Error fetching IPO underwriters:', junctionError);
-         return new Response(JSON.stringify({ error: 'Gagal mengambil data IPO' }), { status: 500, headers: { 'Content-Type': 'application/json' } });
-      }
-
-      const ipoIds = [...new Set((ipoUnderwriters || []).map((item: any) => item.ipo_listing_id))];
-
-      if (ipoIds.length === 0) {
+      if (ipoListings.length === 0) {
          return new Response(
             JSON.stringify({
                success: true,
@@ -83,50 +98,11 @@ export const POST: APIRoute = async (context) => {
          );
       }
 
-      // Build query for IPO listings
-      let query = supabase
-         .from('ipo_listings')
-         .select(
-            `
-        id,
-        ticker_symbol,
-        company_name,
-        ipo_date,
-        ipo_price,
-        general_sector,
-        specific_sector,
-        ipo_underwriters:ipo_underwriters (
-          underwriter:underwriters (
-            id,
-            name
-          )
-        ),
-        ipo_performance_metrics:ipo_performance_metrics (
-          metric_name,
-          metric_value,
-          period_days
-        )
-      `
-         )
-         .in('id', ipoIds);
-
-      // Filter by sector if provided
-      if (sector && sector !== 'all') {
-         query = query.or(`general_sector.eq.${sector},specific_sector.eq.${sector}`);
-      }
-
-      const { data: ipoListings, error: ipoError } = await query;
-
-      if (ipoError) {
-         console.error('Error fetching IPO listings:', ipoError);
-         return new Response(JSON.stringify({ error: 'Gagal mengambil data IPO' }), { status: 500, headers: { 'Content-Type': 'application/json' } });
-      }
-
       // Calculate performance stats
       const performanceStats: any = {};
       const metricsByPeriod: Record<number, number[]> = {};
 
-      ipoListings?.forEach((ipo: any) => {
+      ipoListings.forEach((ipo: any) => {
          const metrics = ipo.ipo_performance_metrics || [];
          metrics.forEach((metric: any) => {
             if (metric.period_days && metric.metric_value !== null) {

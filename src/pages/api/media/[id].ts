@@ -1,15 +1,12 @@
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
-import { getAuthenticatedSupabase, isAdmin } from '../../../lib/auth';
+import sql from '../../../lib/db';
+import { isAdmin, getAuthenticatedUser } from '../../../lib/auth';
+import { supabaseAdmin } from '../../../db/supabase';
 import { csrfProtection } from '../../../lib/csrf';
 import { apiRateLimit } from '../../../lib/ratelimit';
-import {
-   createErrorResponse,
-   createSuccessResponse,
-   createValidationErrorResponse,
-   ErrorMessages,
-} from '../../../lib/error-handler';
+import { createErrorResponse, createSuccessResponse, createValidationErrorResponse, ErrorMessages } from '../../../lib/error-handler';
 import { mediaMetadataSchema, safeValidateAndSanitize } from '../../../lib/validation';
 
 function parseNumericId(id: string | undefined): number | null {
@@ -33,8 +30,8 @@ export const PUT: APIRoute = async (context) => {
       return csrfError;
    }
 
-   const authenticatedClient = await getAuthenticatedSupabase(context);
-   if (!authenticatedClient) {
+   const user = await getAuthenticatedUser(context);
+   if (!user) {
       return createErrorResponse(ErrorMessages.UNAUTHORIZED, 401, 'PUT /api/media/[id]');
    }
 
@@ -58,69 +55,68 @@ export const PUT: APIRoute = async (context) => {
 
       const { alt_text, description, file_path } = validationResult.data;
       const numericId = parseNumericId(id);
+      const userId = user.id;
 
-      const {
-         data: userData,
-         error: userError,
-      } = await authenticatedClient.auth.getUser();
-
-      if (userError) {
-         return createErrorResponse(userError, 500, 'PUT /api/media/[id] - auth');
-      }
-
-      const userId = userData?.user?.id;
-
-      let updateQuery = authenticatedClient
-         .from('media_metadata')
-         .update({
-            alt_text: alt_text ?? null,
-            description: description ?? null,
-            updated_by: userId,
-            updated_at: new Date().toISOString(),
-         });
-
+      let result;
       if (numericId !== null) {
-         updateQuery = updateQuery.eq('id', numericId);
-      } else if (file_path) {
-         updateQuery = updateQuery.eq('file_path', file_path);
+         result = await sql`
+            UPDATE media_metadata
+            SET 
+               alt_text = ${alt_text ?? null},
+               description = ${description ?? null},
+               updated_by = ${userId},
+               updated_at = NOW()
+            WHERE id = ${numericId}
+            RETURNING *
+         `;
       } else {
-         updateQuery = updateQuery.eq('file_path', id);
+         const path = file_path || id;
+         result = await sql`
+            UPDATE media_metadata
+            SET 
+               alt_text = ${alt_text ?? null},
+               description = ${description ?? null},
+               updated_by = ${userId},
+               updated_at = NOW()
+            WHERE file_path = ${path}
+            RETURNING *
+         `;
       }
 
-      const { data, error } = await updateQuery.select().maybeSingle();
-
-      if (error) {
-         return createErrorResponse(error, 500, 'PUT /api/media/[id] - update');
-      }
+      const data = result[0];
 
       if (!data) {
          if (!file_path) {
             return createErrorResponse(ErrorMessages.NOT_FOUND, 404, 'PUT /api/media/[id] - missing file path');
          }
 
-         const { data: newData, error: insertError } = await authenticatedClient
-            .from('media_metadata')
-            .insert({
+         const insertResult = await sql`
+            INSERT INTO media_metadata (
                file_path,
-               file_name: file_path.split('/').pop() || 'unknown',
-               file_url: '',
-               alt_text: alt_text ?? null,
-               description: description ?? null,
-               updated_by: userId,
-               created_by: userId,
-            })
-            .select()
-            .single();
+               file_name,
+               file_url,
+               alt_text,
+               description,
+               created_by,
+               updated_by
+            ) VALUES (
+               ${file_path},
+               ${file_path.split('/').pop() || 'unknown'},
+               '', -- URL might be populated by storage elsewhere
+               ${alt_text ?? null},
+               ${description ?? null},
+               ${userId},
+               ${userId}
+            )
+            RETURNING *
+         `;
 
-         if (insertError) {
-            return createErrorResponse(insertError, 500, 'PUT /api/media/[id] - insert');
-         }
-
-         return createSuccessResponse(newData);
+         return createSuccessResponse(insertResult[0]);
       }
 
       return createSuccessResponse(data);
    } catch (error) {
+      console.error('[PUT /api/media/[id]] Error:', error);
       return createErrorResponse(error, 500, 'PUT /api/media/[id]');
    }
 };
@@ -137,8 +133,9 @@ export const DELETE: APIRoute = async (context) => {
       return csrfError;
    }
 
-   const authenticatedClient = await getAuthenticatedSupabase(context);
-   if (!authenticatedClient) {
+   // Local Auth Check
+   const user = await getAuthenticatedUser(context);
+   if (!user) {
       return createErrorResponse(ErrorMessages.UNAUTHORIZED, 401, 'DELETE /api/media/[id]');
    }
 
@@ -147,69 +144,69 @@ export const DELETE: APIRoute = async (context) => {
       return createErrorResponse(ErrorMessages.FORBIDDEN, 403, 'DELETE /api/media/[id]');
    }
 
+   // Use Admin client for Storage deletion (verified by isAdmin check above)
+   const authenticatedClient = supabaseAdmin;
+
    try {
-     const id = context.params.id;
-     if (!id) {
-        return createErrorResponse(ErrorMessages.MISSING_REQUIRED_FIELDS, 400, 'DELETE /api/media/[id]');
-     }
+      const id = context.params.id;
+      if (!id) {
+         return createErrorResponse(ErrorMessages.MISSING_REQUIRED_FIELDS, 400, 'DELETE /api/media/[id]');
+      }
 
-     const numericId = parseNumericId(id);
-     let filePath: string | null = null;
+      const numericId = parseNumericId(id);
+      let filePath: string | null = null;
 
-     if (numericId !== null) {
-        const { data: metadata } = await authenticatedClient
-           .from('media_metadata')
-           .select('file_path')
-           .eq('id', numericId)
-           .maybeSingle();
+      if (numericId !== null) {
+         const result = await sql`
+            SELECT file_path FROM media_metadata WHERE id = ${numericId}
+         `;
+         if (result.length > 0) {
+            filePath = result[0].file_path;
+         }
+      } else {
+         filePath = id;
+      }
 
-        if (metadata) {
-           filePath = metadata.file_path;
-        }
-     } else {
-        filePath = id;
-     }
+      if (!filePath && id) {
+         const result = await sql`
+            SELECT file_path FROM media_metadata WHERE file_path = ${id}
+         `;
+         if (result.length > 0) {
+            filePath = result[0].file_path;
+         }
+      }
 
-     if (!filePath) {
-        const { data: metadata } = await authenticatedClient
-           .from('media_metadata')
-           .select('file_path')
-           .eq('file_path', id)
-           .maybeSingle();
+      // 1. Delete from Storage (Supabase) if we have a path
+      if (filePath && authenticatedClient) {
+         const { error: storageError } = await authenticatedClient.storage.from('article-thumbnails').remove([filePath]);
 
-        if (metadata) {
-           filePath = metadata.file_path;
-        }
-     }
+         if (storageError) {
+            console.error('Error deleting file from storage:', storageError);
+         }
+      }
 
-     if (filePath) {
-        const { error: storageError } = await authenticatedClient.storage
-           .from('article-thumbnails')
-           .remove([filePath]);
+      // 2. Delete from Database (PostgreSQL)
+      let deleteResult;
+      if (numericId !== null) {
+         deleteResult = await sql`
+            DELETE FROM media_metadata WHERE id = ${numericId}
+            RETURNING id
+         `;
+      } else if (filePath) {
+         deleteResult = await sql`
+            DELETE FROM media_metadata WHERE file_path = ${filePath}
+            RETURNING id
+         `;
+      } else {
+         deleteResult = await sql`
+            DELETE FROM media_metadata WHERE file_path = ${id}
+            RETURNING id
+         `;
+      }
 
-        if (storageError) {
-           console.error('Error deleting file from storage:', storageError);
-        }
-     }
-
-     let deleteBuilder = authenticatedClient.from('media_metadata').delete();
-
-     if (numericId !== null) {
-        deleteBuilder = deleteBuilder.eq('id', numericId);
-     } else if (filePath) {
-        deleteBuilder = deleteBuilder.eq('file_path', filePath);
-     } else {
-        deleteBuilder = deleteBuilder.eq('file_path', id);
-     }
-
-     const { error: deleteError } = await deleteBuilder;
-
-     if (deleteError) {
-        return createErrorResponse(deleteError, 500, 'DELETE /api/media/[id]');
-     }
-
-     return createSuccessResponse({ message: 'Media deleted successfully' });
+      return createSuccessResponse({ message: 'Media deleted successfully' });
    } catch (error) {
-     return createErrorResponse(error, 500, 'DELETE /api/media/[id]');
+      console.error('[DELETE /api/media/[id]] Error:', error);
+      return createErrorResponse(error, 500, 'DELETE /api/media/[id]');
    }
 };

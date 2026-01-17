@@ -8,10 +8,10 @@ import logo from '../../assets/logo.png';
 
 const { cookies, redirect } = Astro;
 
-const accessToken = cookies.get('sb-access-token');
-const refreshToken = cookies.get('sb-refresh-token');
+// Check for new session_id cookie (PostgreSQL auth)
+const sessionId = cookies.get('session_id');
 
-if (accessToken && refreshToken) {
+if (sessionId) {
   return redirect('/dashboard');
 }
 ---

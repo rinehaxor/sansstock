@@ -1,5 +1,5 @@
 ---
-import { supabase } from '../db/supabase';
+import sql from '../lib/db';
 
 const currentArticleId = Astro.props.currentArticleId || null;
 const currentCategoryId = Astro.props.currentCategoryId || null;
@@ -9,96 +9,32 @@ if (!currentArticleId) {
   return null;
 }
 
-let relatedArticles: any[] = [];
-const usedArticleIds = new Set<number>([currentArticleId]);
-
-// Strategy 1: Find articles with same category
-if (currentCategoryId) {
-  const { data: categoryArticles } = await supabase
-    .from('articles')
-    .select(`
-      id,
-      title,
-      slug,
-      published_at
-    `)
-    .eq('status', 'published')
-    .eq('category_id', currentCategoryId)
-    .neq('id', currentArticleId)
-    .order('published_at', { ascending: false })
-    .limit(3);
-  
-  if (categoryArticles) {
-    categoryArticles.forEach((article: any) => {
-      if (!usedArticleIds.has(article.id)) {
-        relatedArticles.push(article);
-        usedArticleIds.add(article.id);
-      }
-    });
-  }
-}
-
-// Strategy 2: Find articles with same tags (if we have tags)
-if (currentTagIds.length > 0 && relatedArticles.length < 3) {
-  const { data: articleTags } = await supabase
-    .from('article_tags')
-    .select('article_id')
-    .in('tag_id', currentTagIds)
-    .neq('article_id', currentArticleId);
-  
-  const relatedArticleIds = [...new Set(articleTags?.map((at: any) => at.article_id) || [])];
-  const newArticleIds = relatedArticleIds.filter((id: number) => !usedArticleIds.has(id));
-  
-  if (newArticleIds.length > 0) {
-    const { data: tagArticles } = await supabase
-      .from('articles')
-      .select(`
-        id,
-        title,
-        slug,
-        published_at
-      `)
-      .eq('status', 'published')
-      .in('id', newArticleIds.slice(0, 3 - relatedArticles.length))
-      .order('published_at', { ascending: false })
-      .limit(3 - relatedArticles.length);
-    
-    if (tagArticles) {
-      tagArticles.forEach((article: any) => {
-        if (!usedArticleIds.has(article.id) && relatedArticles.length < 3) {
-          relatedArticles.push(article);
-          usedArticleIds.add(article.id);
-        }
-      });
-    }
-  }
-}
-
-// Strategy 3: If still not enough, fill with latest articles
-if (relatedArticles.length < 3) {
-  const { data: latestArticles } = await supabase
-    .from('articles')
-    .select(`
-      id,
-      title,
-      slug,
-      published_at
-    `)
-    .eq('status', 'published')
-    .order('published_at', { ascending: false })
-    .limit(6);
-  
-  if (latestArticles) {
-    latestArticles.forEach((article: any) => {
-      if (!usedArticleIds.has(article.id) && relatedArticles.length < 3) {
-        relatedArticles.push(article);
-        usedArticleIds.add(article.id);
-      }
-    });
-  }
-}
-
-const uniqueRelatedArticles = relatedArticles.slice(0, 3);
+// Fetch related articles using a single optimized SQL query with scoring
+// Strategy: Same category (weight 10) + matching tags (weight 1 per tag)
+const uniqueRelatedArticles = await sql<any[]>`
+  WITH tag_matches AS (
+    SELECT at.article_id, COUNT(*) as match_count
+    FROM article_tags at
+    WHERE at.tag_id = ANY(${currentTagIds.length > 0 ? currentTagIds : [-1]})
+      AND at.article_id != ${currentArticleId}
+    GROUP BY at.article_id
+  ),
+  combined_scores AS (
+    SELECT 
+      a.id, a.title, a.slug, a.published_at,
+      json_build_object('id', c.id, 'name', c.name, 'slug', c.slug) as categories,
+      (CASE WHEN a.category_id = ${currentCategoryId} THEN 10 ELSE 0 END) +
+      COALESCE(tm.match_count, 0) as score
+    FROM articles a
+    LEFT JOIN categories c ON c.id = a.category_id
+    LEFT JOIN tag_matches tm ON tm.article_id = a.id
+    WHERE a.status = 'published'
+      AND a.id != ${currentArticleId}
+  )
+  SELECT * FROM combined_scores
+  ORDER BY score DESC, published_at DESC
+  LIMIT 3
+`;
 ---
 
 {uniqueRelatedArticles && uniqueRelatedArticles.length > 0 && (

@@ -1,7 +1,7 @@
 export const prerender = false;
 
 import type { APIRoute, APIContext } from 'astro';
-import { supabase, supabaseAdmin } from '../../../../db/supabase';
+import sql from '../../../../lib/db';
 import { viewRateLimit } from '../../../../lib/ratelimit';
 
 /**
@@ -69,8 +69,6 @@ function persistStoredViews(context: APIContext, views: StoredView[]): void {
    const trimmedViews = freshViews.length > MAX_VIEWED_ARTICLES ? freshViews.slice(freshViews.length - MAX_VIEWED_ARTICLES) : freshViews;
 
    // Optimize cookie size: use compact format instead of JSON
-   // Format: "id1:timestamp1,id2:timestamp2,..."
-   // This reduces cookie size significantly (e.g., [[1,1234567890]] -> "1:1234567890")
    const compactValue = trimmedViews.map(([id, timestamp]) => `${id}:${timestamp}`).join(',');
 
    const isSecure = context.url.protocol === 'https:' || import.meta.env.PROD;
@@ -94,9 +92,6 @@ function hasViewedArticle(context: APIContext, articleId: number): boolean {
    });
 }
 
-/**
- * Set cookie to mark article as viewed
- */
 function markArticleAsViewed(context: APIContext, articleId: number): void {
    const now = Date.now();
    const storedViews = getStoredViews(context).filter(([storedId]) => storedId !== articleId);
@@ -135,26 +130,18 @@ function cleanupLegacyViewCookies(context: APIContext): void {
    }
 }
 
-/**
- * Validate referer header to ensure request comes from article page
- */
 function isValidReferer(context: APIContext, articleId: number): boolean {
    const referer = context.request.headers.get('referer');
 
-   // In production, be more lenient with referer validation
-   // Allow requests without referer or from same origin
    if (!referer) {
-      return true; // Allow requests without referer
+      return true;
    }
 
    try {
       const refererUrl = new URL(referer);
       const siteUrl = new URL(context.url.origin);
 
-      // Must be from same origin
       if (refererUrl.origin !== siteUrl.origin) {
-         // In production, sometimes referer might be missing or different
-         // Allow if it's a valid article page path
          if (refererUrl.pathname.startsWith('/artikel/')) {
             return true;
          }
@@ -163,7 +150,6 @@ function isValidReferer(context: APIContext, articleId: number): boolean {
 
       return true;
    } catch (e) {
-      // Invalid referer URL - allow in production to avoid false positives
       return true;
    }
 }
@@ -171,7 +157,7 @@ function isValidReferer(context: APIContext, articleId: number): boolean {
 // POST /api/articles/[id]/view - Public endpoint to increment view count
 export const POST: APIRoute = async (context: APIContext) => {
    try {
-      // 1. Rate limiting - prevent rapid spam
+      // 1. Rate limiting
       const rateLimitResponse = viewRateLimit(context);
       if (rateLimitResponse) {
          return rateLimitResponse;
@@ -194,37 +180,11 @@ export const POST: APIRoute = async (context: APIContext) => {
          });
       }
 
-      // Try to get current views_count and status in one query
-      const { data: articleData, error: selectError } = await supabase.from('articles').select('views_count, id, status').eq('id', articleId).single();
-
-      if (selectError) {
-         // If column doesn't exist, return success but don't increment
-         if (selectError.code === '42703' || selectError.message?.includes('views_count')) {
-            console.warn('views_count column does not exist yet. Please run migration.');
-            return new Response(
-               JSON.stringify({
-                  success: false,
-                  message: 'views_count column does not exist. Please run ADD_VIEWS_COUNT_COLUMN.sql migration.',
-                  views_count: 0,
-               }),
-               {
-                  status: 200,
-                  headers: { 'Content-Type': 'application/json' },
-               }
-            );
-         }
-
-         return new Response(
-            JSON.stringify({
-               error: selectError.message,
-               code: selectError.code,
-            }),
-            {
-               status: 500,
-               headers: { 'Content-Type': 'application/json' },
-            }
-         );
-      }
+      // Get article status and current views using PostgreSQL
+      const articles = await sql`
+         SELECT views_count, id, status FROM articles WHERE id = ${articleId}
+      `;
+      const articleData = articles[0];
 
       if (!articleData) {
          return new Response(JSON.stringify({ error: 'Article not found' }), {
@@ -233,7 +193,7 @@ export const POST: APIRoute = async (context: APIContext) => {
          });
       }
 
-      // 2. Check if article is published (only track views for published articles)
+      // 2. Check if article is published
       if (articleData.status !== 'published') {
          return new Response(
             JSON.stringify({
@@ -248,7 +208,7 @@ export const POST: APIRoute = async (context: APIContext) => {
          );
       }
 
-      // 3. Validate referer (prevent direct API spam)
+      // 3. Validate referer
       if (!isValidReferer(context, articleId)) {
          return new Response(
             JSON.stringify({
@@ -263,9 +223,8 @@ export const POST: APIRoute = async (context: APIContext) => {
          );
       }
 
-      // 4. Cookie-based duplicate view prevention (1 view per article per 24 hours per user)
+      // 4. Cookie-based duplicate view prevention
       if (hasViewedArticle(context, articleId)) {
-         // Return success but don't increment (already viewed)
          return new Response(
             JSON.stringify({
                success: true,
@@ -280,55 +239,17 @@ export const POST: APIRoute = async (context: APIContext) => {
          );
       }
 
-      // Use admin client to bypass RLS for view tracking (server-side only, secure)
-      const clientToUse = supabaseAdmin || supabase;
+      // Atomic increment using PostgreSQL
+      const updatedArticle = await sql`
+         UPDATE articles 
+         SET views_count = COALESCE(views_count, 0) + 1 
+         WHERE id = ${articleId}
+         RETURNING views_count
+      `;
 
-      // Try RPC function first (atomic increment)
-      let updateData: any = null;
-      let updateError: any = null;
+      const finalViewsCount = updatedArticle[0]?.views_count || articleData.views_count + 1;
 
-      try {
-         const rpcResult = await clientToUse.rpc('increment_article_views', {
-            article_id: articleId,
-         });
-
-         if (rpcResult.data !== null && rpcResult.data !== undefined) {
-            // RPC returned a number directly
-            updateData = { views_count: rpcResult.data };
-         } else if (rpcResult.error) {
-            throw rpcResult.error;
-         }
-      } catch (rpcError) {
-         // RPC doesn't exist or failed, use direct update
-         const currentViews = articleData.views_count || 0;
-         const newViewsCount = currentViews + 1;
-
-         const { data, error } = await clientToUse.from('articles').update({ views_count: newViewsCount }).eq('id', articleId).select('views_count').single();
-
-         updateData = data;
-         updateError = error;
-      }
-
-      if (updateError) {
-         console.error('Error updating views_count:', updateError);
-         return new Response(
-            JSON.stringify({
-               error: updateError.message,
-               code: updateError.code,
-               details: updateError.details,
-               hint: updateError.hint || 'Failed to update views_count. Check RLS policies or use service role key.',
-            }),
-            {
-               status: 500,
-               headers: { 'Content-Type': 'application/json' },
-            }
-         );
-      }
-
-      // Get final views count
-      const finalViewsCount = updateData?.views_count || articleData.views_count + 1;
-
-      // 5. Mark article as viewed (set cookie)
+      // 5. Mark article as viewed
       markArticleAsViewed(context, articleId);
 
       return new Response(
@@ -346,7 +267,6 @@ export const POST: APIRoute = async (context: APIContext) => {
       return new Response(
          JSON.stringify({
             error: error instanceof Error ? error.message : 'Internal server error',
-            stack: error instanceof Error ? error.stack : undefined,
          }),
          {
             status: 500,

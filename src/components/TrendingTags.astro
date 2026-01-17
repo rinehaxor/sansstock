@@ -1,59 +1,23 @@
 ---
 export const prerender = false;
 
-import { supabase } from '../db/supabase';
+import sql from '../lib/db';
 
 // Konfigurasi limit untuk tag populer
 const MAX_TRENDING_TAGS = 8; // Maksimal tag yang ditampilkan
-const MIN_TAG_USAGE = 2; // Minimum penggunaan tag untuk dianggap "populer" (filter tag yang hanya digunakan 1 kali)
+const MIN_TAG_USAGE = 2; // Minimum penggunaan tag untuk dianggap "populer"
 
-// Optimasi: Fetch popular tags dengan join query untuk menghindari multiple queries
-// Menggunakan RPC atau query dengan aggregation jika tersedia
-// Fallback ke approach yang lebih efisien dengan limit
-
-// Fetch popular tags dengan join - lebih efisien
-// Limit 1000 cukup untuk menghitung popularitas tanpa membebani database
-const { data: articleTagsWithDetails } = await supabase
-  .from('article_tags')
-  .select(`
-    tag_id,
-    tags:tag_id (
-      id,
-      name,
-      slug
-    )
-  `)
-  .limit(1000); // Limit untuk performa, cukup untuk menghitung popularitas
-
-// Count tag usage dan collect tag details
-const tagUsage: Record<number, { count: number; tag: any }> = {};
-if (articleTagsWithDetails) {
-  articleTagsWithDetails.forEach((at: any) => {
-    const tagId = at.tag_id;
-    if (!tagUsage[tagId]) {
-      tagUsage[tagId] = {
-        count: 0,
-        tag: at.tags,
-      };
-    }
-    tagUsage[tagId].count += 1;
-  });
-}
-
-// Filter, sort, dan limit tag populer
-// Hanya tag yang digunakan minimal MIN_TAG_USAGE kali yang dianggap populer
-// Ini mencegah tag yang hanya digunakan 1 kali muncul di daftar populer
-const trendingTags = Object.values(tagUsage)
-  .filter((item) => item.tag !== null) // Filter out null tags
-  .filter((item) => item.count >= MIN_TAG_USAGE) // Hanya tag yang digunakan minimal MIN_TAG_USAGE kali
-  .sort((a, b) => b.count - a.count) // Sort by usage count (most popular first)
-  .slice(0, MAX_TRENDING_TAGS) // Ambil hanya MAX_TRENDING_TAGS teratas
-  .map((item) => ({
-    id: item.tag.id,
-    name: item.tag.name,
-    slug: item.tag.slug,
-    count: item.count,
-  }));
+// Fetch popular tags directly using SQL aggregation for best performance
+const trendingTags = await sql<any[]>`
+  SELECT 
+    t.id, t.name, t.slug, COUNT(at.article_id) as count
+  FROM tags t
+  JOIN article_tags at ON at.tag_id = t.id
+  GROUP BY t.id, t.name, t.slug
+  HAVING COUNT(at.article_id) >= ${MIN_TAG_USAGE}
+  ORDER BY count DESC
+  LIMIT ${MAX_TRENDING_TAGS}
+`;
 ---
 
 <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 mt-6">

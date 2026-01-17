@@ -36,7 +36,7 @@ const articleFormSchema = z.object({
    status: z.enum(['draft', 'published', 'archived'], {
       errorMap: () => ({ message: 'Status harus draft, published, atau archived' }),
    }),
-   tag_ids: z.array(z.number().int().positive()),
+   tag_ids: z.array(z.coerce.number().int().positive()).default([]),
    url_original: z.string().url('URL original tidak valid').optional().nullable().or(z.literal('')),
    featured: z.boolean(),
    source_name_manual: z.string().optional(), // For manual source input
@@ -219,42 +219,35 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
       };
       reader.readAsDataURL(file);
 
-      // Upload to Supabase Storage
+      // Upload to R2 via server
       try {
-         const uploadFormData = new FormData();
-         uploadFormData.append('file', file);
-         // Kirim alt text kalau diisi
-         if (thumbnailAlt.trim()) {
-            uploadFormData.append('alt_text', thumbnailAlt.trim());
-         }
-         // Kirim deskripsi gambar kalau diisi
-         if (thumbnailDescription.trim()) {
-            uploadFormData.append('description', thumbnailDescription.trim());
-         }
+         const csrfToken = typeof window !== 'undefined' ? localStorage.getItem('sansstocks.csrfToken') : '';
 
-         const uploadResponse = await fetch('/api/upload/thumbnail', {
+         const formData = new FormData();
+         formData.append('file', file);
+         if (thumbnailAlt.trim()) formData.append('alt_text', thumbnailAlt.trim());
+         if (thumbnailDescription.trim()) formData.append('description', thumbnailDescription.trim());
+
+         const response = await fetch('/api/media/upload', {
             method: 'POST',
-            body: uploadFormData,
+            headers: {
+               ...(csrfToken && { 'X-CSRF-Token': csrfToken }),
+            },
+            body: formData,
             credentials: 'include',
          });
 
-         if (uploadResponse.ok) {
-            const uploadResult = await uploadResponse.json();
-            // IMPORTANT: Only save Supabase URL, NOT base64
-            setThumbnailUrl(uploadResult.url);
-            setThumbnailPreview(uploadResult.url);
-         } else {
-            const error = await uploadResponse.json();
-            toast.error('Error uploading image: ' + (error.error || 'Upload failed'));
-            e.target.value = '';
-            // Reset to original thumbnail or empty (don't keep base64)
-            setThumbnailUrl(initialArticle?.thumbnail_url || '');
-            setThumbnailPreview(initialArticle?.thumbnail_url || '');
+         if (!response.ok) {
+            const error = await response.json();
+            throw new Error(error.error || 'Upload failed');
          }
+
+         const result = await response.json();
+         setThumbnailUrl(result.url);
+         setThumbnailPreview(result.url);
       } catch (error) {
          toast.error('Error: Gagal mengupload gambar');
          e.target.value = '';
-         // Reset to original thumbnail or empty (don't keep base64)
          setThumbnailUrl(initialArticle?.thumbnail_url || '');
          setThumbnailPreview(initialArticle?.thumbnail_url || '');
       }
@@ -430,7 +423,12 @@ export default function ArticleForm({ mode = 'create', articleId, initialArticle
                <CardTitle className="text-2xl font-bold text-gray-900">{mode === 'edit' ? 'Edit Artikel' : 'Buat Artikel Baru'}</CardTitle>
             </CardHeader>
             <CardContent className="pt-6">
-               <form onSubmit={handleFormSubmit(onSubmit as any)}>
+               <form
+                  onSubmit={handleFormSubmit(onSubmit as any, (errors) => {
+                     console.log('[FORM] Validation errors:', errors);
+                     Object.entries(errors).forEach(([key, value]) => toast.error(`${key}: ${(value as any)?.message || 'Invalid'}`));
+                  })}
+               >
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                      {/* Main Content - Left Column (7/12 width) */}
                      <div className="lg:col-span-7 space-y-6">

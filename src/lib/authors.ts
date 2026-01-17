@@ -1,5 +1,11 @@
-// Author-related helper functions for database operations
-import { supabase } from '../db/supabase';
+// Author-related helper functions
+import { type ClassValue, clsx } from 'clsx';
+import { twMerge } from 'tailwind-merge';
+import sql from '../lib/db'; // Changed from supabase
+
+export function cn(...inputs: ClassValue[]) {
+   return twMerge(clsx(inputs));
+}
 
 export interface Author {
    id: number;
@@ -30,93 +36,75 @@ export interface AuthorWithStats extends Author {
  * Get author by slug
  */
 export async function getAuthorBySlug(slug: string): Promise<Author | null> {
-   const { data, error } = await supabase.from('authors').select('*').eq('slug', slug).eq('is_active', true).single();
-
-   if (error) {
-      console.error('Error fetching author by slug:', error);
-      return null;
-   }
-
-   return data;
+   const authors = await sql<Author[]>`
+      SELECT * FROM authors 
+      WHERE slug = ${slug} AND is_active = true 
+      LIMIT 1
+   `;
+   return authors[0] || null;
 }
 
 /**
  * Get author by ID
  */
 export async function getAuthorById(id: number): Promise<Author | null> {
-   const { data, error } = await supabase.from('authors').select('*').eq('id', id).single();
-
-   if (error) {
-      console.error('Error fetching author by ID:', error);
-      return null;
-   }
-
-   return data;
+   const authors = await sql<Author[]>`
+      SELECT * FROM authors 
+      WHERE id = ${id} 
+      LIMIT 1
+   `;
+   return authors[0] || null;
 }
 
 /**
  * Get all active authors with article counts
  */
 export async function getAllAuthors(): Promise<AuthorWithStats[]> {
-   const { data: authors, error: authorsError } = await supabase.from('authors').select('*').eq('is_active', true).order('name');
+   // Optimized with a single join to get published article counts
+   const authors = await sql<AuthorWithStats[]>`
+      SELECT 
+         a.*, 
+         COUNT(art.id) FILTER (WHERE art.status = 'published') as article_count
+      FROM authors a
+      LEFT JOIN articles art ON art.author_id = a.id
+      WHERE a.is_active = true
+      GROUP BY a.id, a.name, a.slug, a.email, a.bio, a.photo_url, a.credentials, a.job_title, a.social_links, a.expertise_areas, a.is_active, a.created_at, a.updated_at
+      ORDER BY a.name ASC
+   `;
 
-   if (authorsError) {
-      console.error('Error fetching authors:', authorsError);
-      return [];
-   }
-
-   // Get article counts for each author
-   const authorsWithStats = await Promise.all(
-      (authors || []).map(async (author) => {
-         const { count } = await supabase.from('articles').select('*', { count: 'exact', head: true }).eq('author_id', author.id).eq('status', 'published');
-
-         return {
-            ...author,
-            article_count: count || 0,
-         };
-      })
-   );
-
-   return authorsWithStats;
+   // Ensure article_count is a number
+   return authors.map((author) => ({
+      ...author,
+      article_count: Number(author.article_count || 0),
+   }));
 }
 
 /**
  * Get articles by author
  */
 export async function getAuthorArticles(authorId: number, limit: number = 10, offset: number = 0) {
-   const { data, error, count } = await supabase
-      .from('articles')
-      .select(
-         `
-      id,
-      title,
-      slug,
-      summary,
-      thumbnail_url,
-      published_at,
-      created_at,
-      views_count,
-      categories:category_id (
-        id,
-        name,
-        slug
-      )
-    `,
-         { count: 'exact' }
-      )
-      .eq('author_id', authorId)
-      .eq('status', 'published')
-      .order('published_at', { ascending: false })
-      .range(offset, offset + limit - 1);
-
-   if (error) {
-      console.error('Error fetching author articles:', error);
-      return { articles: [], total: 0 };
-   }
+   // Fetch articles and total count in parallel
+   const [articles, totalResult] = await Promise.all([
+      sql`
+         SELECT 
+            a.id, a.title, a.slug, a.summary, a.thumbnail_url, a.published_at, a.created_at, a.views_count,
+            json_build_object('id', c.id, 'name', c.name, 'slug', c.slug) as categories
+         FROM articles a
+         LEFT JOIN categories c ON c.id = a.category_id
+         WHERE a.author_id = ${authorId} AND a.status = 'published'
+         ORDER BY a.published_at DESC
+         LIMIT ${limit} OFFSET ${offset}
+      `,
+      sql`
+         SELECT COUNT(*) as total 
+         FROM articles 
+         WHERE author_id = ${authorId} AND status = 'published'
+      `,
+   ]);
 
    return {
-      articles: data || [],
-      total: count || 0,
+      articles: articles || [],
+      total: Number(totalResult[0]?.total || 0),
    };
 }
 
@@ -124,41 +112,43 @@ export async function getAuthorArticles(authorId: number, limit: number = 10, of
  * Create new author
  */
 export async function createAuthor(authorData: Partial<Author>) {
-   const { data, error } = await supabase.from('authors').insert([authorData]).select().single();
+   const columns = Object.keys(authorData);
+   if (columns.length === 0) return null;
 
-   if (error) {
-      console.error('Error creating author:', error);
-      throw error;
-   }
+   const result = await sql`
+      INSERT INTO authors ${sql(authorData, columns as any)}
+      RETURNING *
+   `;
 
-   return data;
+   return result[0];
 }
 
 /**
  * Update author
  */
 export async function updateAuthor(id: number, authorData: Partial<Author>) {
-   const { data, error } = await supabase.from('authors').update(authorData).eq('id', id).select().single();
+   const columns = Object.keys(authorData);
+   if (columns.length === 0) return null;
 
-   if (error) {
-      console.error('Error updating author:', error);
-      throw error;
-   }
+   const result = await sql`
+      UPDATE authors 
+      SET ${sql(authorData, columns as any)}, updated_at = NOW()
+      WHERE id = ${id}
+      RETURNING *
+   `;
 
-   return data;
+   return result[0];
 }
 
 /**
  * Delete author (soft delete by setting is_active to false)
  */
 export async function deleteAuthor(id: number) {
-   const { error } = await supabase.from('authors').update({ is_active: false }).eq('id', id);
-
-   if (error) {
-      console.error('Error deleting author:', error);
-      throw error;
-   }
-
+   await sql`
+      UPDATE authors 
+      SET is_active = false, updated_at = NOW() 
+      WHERE id = ${id}
+   `;
    return true;
 }
 
@@ -176,12 +166,11 @@ export function generateAuthorSlug(name: string): string {
  * Validate author slug uniqueness
  */
 export async function isSlugUnique(slug: string, excludeId?: number): Promise<boolean> {
-   let query = supabase.from('authors').select('id').eq('slug', slug);
-
-   if (excludeId) {
-      query = query.neq('id', excludeId);
-   }
-
-   const { data } = await query;
-   return !data || data.length === 0;
+   const result = await sql`
+      SELECT id FROM authors 
+      WHERE slug = ${slug}
+      ${excludeId ? sql`AND id != ${excludeId}` : sql``}
+      LIMIT 1
+   `;
+   return result.length === 0;
 }

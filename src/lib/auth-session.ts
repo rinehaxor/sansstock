@@ -1,6 +1,6 @@
 import type { APIContext } from 'astro';
-import { supabase } from '../db/supabase';
-import { setSecureCookie } from './cookies';
+import { getSession } from './session';
+import sql from './db';
 
 export interface SessionResult {
    isValid: boolean;
@@ -10,62 +10,50 @@ export interface SessionResult {
 }
 
 /**
- * Validate and refresh session if needed
- * This handles automatic token refresh when access token is expired
+ * Validate PostgreSQL session
+ * This checks if the user has a valid session_id cookie and the session exists in the database
  */
 export async function validateAndRefreshSession(context: APIContext): Promise<SessionResult> {
-   const accessToken = context.cookies.get('sb-access-token');
-   const refreshToken = context.cookies.get('sb-refresh-token');
+   const sessionId = context.cookies.get('session_id');
 
-   // No tokens = not authenticated
-   if (!accessToken || !refreshToken) {
-      return { isValid: false, error: 'No authentication tokens found' };
+   // No session cookie = not authenticated
+   if (!sessionId) {
+      return { isValid: false, error: 'No session found' };
    }
 
    try {
-      // Try to set session with existing tokens
-      const { data, error } = await supabase.auth.setSession({
-         access_token: accessToken.value,
-         refresh_token: refreshToken.value,
-      });
+      // Get session from database (auto-validates expiry)
+      const session = await getSession(sessionId.value);
 
-      if (error) {
-         // Session invalid, clear cookies
-         context.cookies.delete('sb-access-token', { path: '/' });
-         context.cookies.delete('sb-refresh-token', { path: '/' });
-         return { isValid: false, error: error.message };
+      if (!session) {
+         // Session expired or invalid, clear cookie
+         context.cookies.delete('session_id', { path: '/' });
+         return { isValid: false, error: 'Session expired or invalid' };
       }
 
-      // Check if we got a new session (token was refreshed)
-      if (data.session) {
-         const newAccessToken = data.session.access_token;
-         const newRefreshToken = data.session.refresh_token;
+      // Get user data from database
+      const users = await sql`
+         SELECT id, email, name, role, is_active
+         FROM users
+         WHERE id = ${session.user_id} AND is_active = true
+      `;
 
-         // Update cookies with new tokens if they changed
-         if (newAccessToken !== accessToken.value) {
-            setSecureCookie(context, 'sb-access-token', newAccessToken, {
-               maxAge: 60 * 60 * 24 * 7, // 7 days
-            });
-         }
+      const user = users[0];
 
-         if (newRefreshToken !== refreshToken.value) {
-            setSecureCookie(context, 'sb-refresh-token', newRefreshToken, {
-               maxAge: 60 * 60 * 24 * 30, // 30 days
-            });
-         }
-
-         return {
-            isValid: true,
-            email: data.user?.email,
-            userId: data.user?.id,
-         };
+      if (!user) {
+         // User not found or inactive, clear session
+         context.cookies.delete('session_id', { path: '/' });
+         return { isValid: false, error: 'User not found or inactive' };
       }
 
-      return { isValid: false, error: 'No session data returned' };
+      return {
+         isValid: true,
+         email: user.email,
+         userId: user.id.toString(),
+      };
    } catch (error) {
-      // Clear cookies on any error
-      context.cookies.delete('sb-access-token', { path: '/' });
-      context.cookies.delete('sb-refresh-token', { path: '/' });
+      // Clear cookie on any error
+      context.cookies.delete('session_id', { path: '/' });
       return {
          isValid: false,
          error: error instanceof Error ? error.message : 'Unknown error',
@@ -77,6 +65,8 @@ export async function validateAndRefreshSession(context: APIContext): Promise<Se
  * Clear all authentication cookies
  */
 export function clearAuthCookies(context: APIContext): void {
+   context.cookies.delete('session_id', { path: '/' });
+   // Also clear old Supabase cookies if they exist
    context.cookies.delete('sb-access-token', { path: '/' });
    context.cookies.delete('sb-refresh-token', { path: '/' });
 }

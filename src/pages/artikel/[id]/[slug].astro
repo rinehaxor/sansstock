@@ -4,7 +4,7 @@
 // IMPORTANT: This file must NEVER be deleted to preserve SEO value
 export const prerender = false;
 
-import { supabase } from '../../../db/supabase';
+import sql from '../../../lib/db';
 
 const { id, slug } = Astro.params;
 
@@ -15,34 +15,33 @@ if (!id || isNaN(Number(id))) {
 
 const articleId = Number(id);
 
-// Fetch article to get category slug (minimal query for performance)
-const { data: article, error: articleError } = await supabase
-  .from('articles')
-  .select(`
-    id,
-    slug,
-    categories:category_id (
-      slug
-    )
-  `)
-  .eq('id', articleId)
-  .eq('status', 'published')
-  .single();
+// Fetch article to get category slug using PostgreSQL
+const articles = await sql`
+  SELECT 
+    a.id,
+    a.slug,
+    c.slug as category_slug
+  FROM articles a
+  LEFT JOIN categories c ON a.category_id = c.id
+  WHERE a.id = ${articleId} AND a.status = 'published'
+  LIMIT 1
+`;
 
-if (articleError || !article) {
+const article = articles[0];
+
+if (!article) {
   return Astro.redirect('/', 301);
 }
 
 // Get category slug
-const categorySlug = article.categories?.slug;
+const categorySlug = article.category_slug;
 
 if (!categorySlug) {
-  // Fallback if article has no category (shouldn't happen based on user's confirmation)
+  // Fallback if article has no category
   return Astro.redirect('/', 301);
 }
 
 // 301 Permanent Redirect to new category-based URL
-// This tells Google: "This page has permanently moved to the new URL"
 return Astro.redirect(`/${categorySlug}/${article.id}/${article.slug}`, 301);
 ---
 

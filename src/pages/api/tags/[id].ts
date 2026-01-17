@@ -1,8 +1,8 @@
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
-import { supabase } from '../../../db/supabase';
-import { isAdmin, getAuthenticatedSupabase } from '../../../lib/auth';
+import sql from '../../../lib/db';
+import { isAdmin } from '../../../lib/auth';
 import { csrfProtection } from '../../../lib/csrf';
 
 // GET /api/tags/[id] - Public
@@ -17,11 +17,15 @@ export const GET: APIRoute = async ({ params }) => {
          });
       }
 
-      const { data, error } = await supabase.from('tags').select('*').eq('id', id).single();
+      const tags = await sql`
+         SELECT * FROM tags WHERE id = ${parseInt(id)}
+      `;
 
-      if (error) {
-         return new Response(JSON.stringify({ error: error.message }), {
-            status: error.code === 'PGRST116' ? 404 : 500,
+      const data = tags[0];
+
+      if (!data) {
+         return new Response(JSON.stringify({ error: 'Tag not found' }), {
+            status: 404,
             headers: { 'Content-Type': 'application/json' },
          });
       }
@@ -38,21 +42,12 @@ export const GET: APIRoute = async ({ params }) => {
    }
 };
 
-// PUT /api/tags/[id] - Admin only (RLS enforced)
+// PUT /api/tags/[id] - Admin only
 export const PUT: APIRoute = async (context) => {
    // CSRF Protection
    const csrfError = csrfProtection(context);
    if (csrfError) {
       return csrfError;
-   }
-
-   // Get authenticated Supabase client (will enforce RLS)
-   const authenticatedClient = await getAuthenticatedSupabase(context);
-   if (!authenticatedClient) {
-      return new Response(JSON.stringify({ error: 'Unauthorized - Please login' }), {
-         status: 401,
-         headers: { 'Content-Type': 'application/json' },
-      });
    }
 
    // Check if user is admin
@@ -73,18 +68,23 @@ export const PUT: APIRoute = async (context) => {
          });
       }
 
+      const tagId = parseInt(id);
       const body = await context.request.json();
       const { name, slug, description } = body;
 
       // Build update object
-      const updateData: any = {};
+      const updateData: any = {
+         updated_at: new Date(),
+      };
 
       if (name) updateData.name = name;
       if (slug) {
-         // Check if slug already exists (excluding current tag) using authenticated client
-         const { data: existingTag } = await authenticatedClient.from('tags').select('id').eq('slug', slug).neq('id', id).single();
+         // Check if slug already exists (excluding current tag)
+         const existing = await sql`
+            SELECT id FROM tags WHERE slug = ${slug} AND id != ${tagId}
+         `;
 
-         if (existingTag) {
+         if (existing.length > 0) {
             return new Response(JSON.stringify({ error: 'Tag with this slug already exists' }), {
                status: 400,
                headers: { 'Content-Type': 'application/json' },
@@ -93,14 +93,21 @@ export const PUT: APIRoute = async (context) => {
 
          updateData.slug = slug;
       }
-      if (description !== undefined) updateData.description = description;
+      if (description !== undefined) updateData.description = description || null;
 
-      // Update tag using authenticated client (RLS will enforce policies)
-      const { data: tag, error: tagError } = await authenticatedClient.from('tags').update(updateData).eq('id', id).select().single();
+      // Update tag using PostgreSQL
+      const tags = await sql`
+         UPDATE tags
+         SET ${sql(updateData)}
+         WHERE id = ${tagId}
+         RETURNING *
+      `;
 
-      if (tagError) {
-         return new Response(JSON.stringify({ error: tagError.message }), {
-            status: 500,
+      const tag = tags[0];
+
+      if (!tag) {
+         return new Response(JSON.stringify({ error: 'Tag not found' }), {
+            status: 404,
             headers: { 'Content-Type': 'application/json' },
          });
       }
@@ -117,21 +124,12 @@ export const PUT: APIRoute = async (context) => {
    }
 };
 
-// DELETE /api/tags/[id] - Admin only (RLS enforced)
+// DELETE /api/tags/[id] - Admin only
 export const DELETE: APIRoute = async (context) => {
    // CSRF Protection
    const csrfError = csrfProtection(context);
    if (csrfError) {
       return csrfError;
-   }
-
-   // Get authenticated Supabase client (will enforce RLS)
-   const authenticatedClient = await getAuthenticatedSupabase(context);
-   if (!authenticatedClient) {
-      return new Response(JSON.stringify({ error: 'Unauthorized - Please login' }), {
-         status: 401,
-         headers: { 'Content-Type': 'application/json' },
-      });
    }
 
    // Check if user is admin
@@ -152,22 +150,30 @@ export const DELETE: APIRoute = async (context) => {
          });
       }
 
-      // Check if tag is used in articles using authenticated client
-      const { data: articleTags } = await authenticatedClient.from('article_tags').select('article_id').eq('tag_id', id).limit(1);
+      const tagId = parseInt(id);
 
-      if (articleTags && articleTags.length > 0) {
+      // Check if tag is used in articles
+      const articleTags = await sql`
+         SELECT article_id FROM article_tags WHERE tag_id = ${tagId} LIMIT 1
+      `;
+
+      if (articleTags.length > 0) {
          return new Response(JSON.stringify({ error: 'Cannot delete tag because it is used in one or more articles' }), {
             status: 400,
             headers: { 'Content-Type': 'application/json' },
          });
       }
 
-      // Delete tag using authenticated client (RLS will enforce policies)
-      const { error } = await authenticatedClient.from('tags').delete().eq('id', id);
+      // Delete tag
+      const result = await sql`
+         DELETE FROM tags 
+         WHERE id = ${tagId}
+         RETURNING id
+      `;
 
-      if (error) {
-         return new Response(JSON.stringify({ error: error.message }), {
-            status: 500,
+      if (result.length === 0) {
+         return new Response(JSON.stringify({ error: 'Tag not found' }), {
+            status: 404,
             headers: { 'Content-Type': 'application/json' },
          });
       }

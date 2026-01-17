@@ -2,7 +2,7 @@
 export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
-import { supabase } from '../../../db/supabase';
+import sql from '../../../lib/db';
 import { validateAndRefreshSession } from '../../../lib/auth-session';
 import { ViewTransitions } from 'astro:transitions';
 
@@ -16,10 +16,9 @@ if (!sessionResult.isValid) {
 const email = sessionResult.email;
 
 // Fetch all ads
-const { data: ads, error } = await supabase
-  .from('ads')
-  .select('*')
-  .order('created_at', { ascending: false });
+const ads = await sql`
+  SELECT * FROM ads ORDER BY created_at DESC
+`;
 ---
 
 <ViewTransitions />

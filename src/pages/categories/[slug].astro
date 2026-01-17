@@ -2,7 +2,7 @@
 export const prerender = false;
 
 import Layout from '../../layouts/Layout.astro';
-import { supabase } from '../../db/supabase';
+import sql from '../../lib/db';
 import PopularNews from '../../components/PopularNews.astro';
 import ArticleCard from '../../components/ArticleCard.astro';
 import NewsPagination from '../../components/NewsPagination.tsx';
@@ -10,13 +10,15 @@ import NewsPagination from '../../components/NewsPagination.tsx';
 const { slug } = Astro.params;
 
 // Fetch category by slug
-const { data: category, error: categoryError } = await supabase
-   .from('categories')
-   .select('id, name, slug, description')
-   .eq('slug', slug)
-   .single();
+const categories = await sql<any[]>`
+   SELECT id, name, slug, description
+   FROM categories
+   WHERE slug = ${slug as string}
+   LIMIT 1
+`;
+const category = categories[0];
 
-if (categoryError || !category) {
+if (!category) {
    return new Response('Category not found', { status: 404 });
 }
 
@@ -27,103 +29,56 @@ const pageTitle = `${category.name} - EmitenHub`;
 const pageDescription = category.description || `Semua artikel tentang ${category.name} di EmitenHub. Dapatkan insight terbaru dan analisis mendalam tentang ${category.name}.`;
 const pageImage = `${siteUrl}/logo.png`;
 
-// Fetch 3 latest articles from this category for featured section
-const { data: featuredArticles, error: featuredError } = await supabase
-   .from('articles')
-   .select(`
-      id,
-      title,
-      slug,
-      summary,
-      thumbnail_url,
-      published_at,
-      created_at,
-      category_id,
-      categories:category_id (
-         id,
-         name,
-         slug
-      )
-   `)
-   .eq('status', 'published')
-   .eq('category_id', category.id)
-   .order('published_at', { ascending: false })
-   .limit(3);
-
-// Helper function untuk get alt text dari media_metadata
-async function getAltText(thumbnailUrl: string | null): Promise<string | null> {
-   if (!thumbnailUrl) return null;
-   
-   try {
-      const { data: mediaMetadata } = await supabase
-         .from('media_metadata')
-         .select('alt_text')
-         .eq('file_url', thumbnailUrl)
-         .single();
-      
-      return mediaMetadata?.alt_text || null;
-   } catch (e) {
-      return null;
-   }
-}
-
-// Get alt text untuk semua artikel dari media_metadata
-const articlesWithAltText = await Promise.all(
-   (featuredArticles || []).map(async (article: any) => {
-      const altText = await getAltText(article.thumbnail_url);
-      return {
-         ...article,
-         thumbnail_alt: altText,
-      };
-   })
-);
-
 // Fetch articles for list section with pagination
 const page = parseInt(Astro.url.searchParams.get('page') || '1');
 const limit = 10;
 const offset = (page - 1) * limit;
 
-const { data: categoryArticles, error: categoryArticlesError, count } = await supabase
-   .from('articles')
-   .select(`
-      id,
-      title,
-      slug,
-      summary,
-      thumbnail_url,
-      published_at,
-      created_at,
-      views_count,
-      categories:category_id (
-         id,
-         name,
-         slug
-      )
-   `, { count: 'exact' })
-   .eq('status', 'published')
-   .eq('category_id', category.id)
-   .order('published_at', { ascending: false })
-   .range(offset, offset + limit - 1);
+const [featuredArticles, categoryArticles, totalCountResult] = await Promise.all([
+   // Featured articles (latest 3)
+   sql`
+      SELECT 
+         a.id, a.title, a.slug, a.summary, a.thumbnail_url, a.published_at, a.created_at, a.category_id,
+         json_build_object('id', c.id, 'name', c.name, 'slug', c.slug) as categories,
+         m.alt_text as thumbnail_alt
+      FROM articles a
+      JOIN categories c ON c.id = a.category_id
+      LEFT JOIN media_metadata m ON m.file_url = a.thumbnail_url
+      WHERE a.status = 'published' AND a.category_id = ${category.id}
+      ORDER BY a.published_at DESC
+      LIMIT 3
+   `,
+   // Paginated articles
+   sql`
+      SELECT 
+         a.id, a.title, a.slug, a.summary, a.thumbnail_url, a.published_at, a.created_at, a.views_count,
+         json_build_object('id', c.id, 'name', c.name, 'slug', c.slug) as categories,
+         m.alt_text as thumbnail_alt
+      FROM articles a
+      JOIN categories c ON c.id = a.category_id
+      LEFT JOIN media_metadata m ON m.file_url = a.thumbnail_url
+      WHERE a.status = 'published' AND a.category_id = ${category.id}
+      ORDER BY a.published_at DESC
+      LIMIT ${limit} OFFSET ${offset}
+   `,
+   // Total count for pagination
+   sql`
+      SELECT COUNT(*) as count 
+      FROM articles 
+      WHERE status = 'published' AND category_id = ${category.id}
+   `
+]);
 
-// Get alt text untuk semua artikel dari kategori
-const categoryArticlesWithAltText = await Promise.all(
-   (categoryArticles || []).map(async (article: any) => {
-      const altText = await getAltText(article.thumbnail_url);
-      return {
-         ...article,
-         thumbnail_alt: altText,
-      };
-   })
-);
-
-const totalArticles = count || 0;
+const articlesWithAltText = featuredArticles as any[];
+const categoryArticlesWithAltText = categoryArticles as any[];
+const totalArticles = parseInt(totalCountResult[0].count);
 const totalPages = Math.ceil(totalArticles / limit);
 
 // Helper function to format time ago
-function getTimeAgo(dateString: string | null): string {
+function getTimeAgo(dateString: string | Date | null): string {
    if (!dateString) return 'Baru saja';
    
-   const date = new Date(dateString);
+   const date = dateString instanceof Date ? dateString : new Date(dateString);
    const now = new Date();
    const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);
 

@@ -1,38 +1,21 @@
 ---
 import ArticleCard from './ArticleCard.astro';
-import { supabase } from '../db/supabase';
-import { batchGetAltText } from '../lib/utils';
+import sql from '../lib/db';
 
-// Fetch featured articles
-const { data: featuredArticles } = await supabase
-  .from('articles')
-  .select(`
-    id,
-    title,
-    slug,
-    summary,
-    thumbnail_url,
-    published_at,
-    categories:category_id (
-      id,
-      name,
-      slug
-    )
-  `)
-  .eq('status', 'published')
-  .eq('featured', true)
-  .order('published_at', { ascending: false })
-  .limit(3);
-
-// Batch fetch alt text untuk semua artikel sekaligus (optimasi N+1 query)
-const thumbnailUrls = (featuredArticles || []).map((article: any) => article.thumbnail_url);
-const altTextMap = await batchGetAltText(thumbnailUrls);
-
-// Map alt text ke artikel
-const articlesWithAltText = (featuredArticles || []).map((article: any) => ({
-  ...article,
-  thumbnail_alt: article.thumbnail_url ? (altTextMap.get(article.thumbnail_url) || null) : null,
-}));
+// Fetch featured articles with categories and alt text using single SQL join
+const articlesWithAltText = await sql<any[]>`
+  SELECT 
+    a.id, a.title, a.slug, a.summary, a.thumbnail_url, a.published_at,
+    json_build_object('id', c.id, 'name', c.name, 'slug', c.slug) as categories,
+    m.alt_text as thumbnail_alt
+  FROM articles a
+  LEFT JOIN categories c ON c.id = a.category_id
+  LEFT JOIN media_metadata m ON m.file_url = a.thumbnail_url
+  WHERE a.status = 'published'
+    AND a.featured = true
+  ORDER BY a.published_at DESC
+  LIMIT 3
+`;
 
 // Helper function untuk format waktu relatif
 function getTimeAgo(dateString: string | null): string {

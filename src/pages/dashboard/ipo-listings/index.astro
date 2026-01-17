@@ -4,79 +4,54 @@ export const prerender = false;
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import AdminPagination from '../../../components/AdminPagination.tsx';
 import DeleteConfirmButton from '../../../components/DeleteConfirmButton.tsx';
-import { supabase } from '../../../db/supabase';
+import sql from '../../../lib/db';
+import { validateAndRefreshSession } from '../../../lib/auth-session';
 
-const accessToken = Astro.cookies.get('sb-access-token');
-const refreshToken = Astro.cookies.get('sb-refresh-token');
+// Validate session
+const sessionResult = await validateAndRefreshSession(Astro);
 
-if (!accessToken || !refreshToken) {
+if (!sessionResult.isValid) {
   return Astro.redirect('/portal/access');
 }
 
-let session;
-
-try {
-  session = await supabase.auth.setSession({
-    refresh_token: refreshToken.value,
-    access_token: accessToken.value,
-  });
-
-  if (session.error) {
-    Astro.cookies.delete('sb-access-token', { path: '/' });
-    Astro.cookies.delete('sb-refresh-token', { path: '/' });
-    return Astro.redirect('/portal/access');
-  }
-} catch (error) {
-  Astro.cookies.delete('sb-access-token', { path: '/' });
-  Astro.cookies.delete('sb-refresh-token', { path: '/' });
-  return Astro.redirect('/portal/access');
-}
-
-const email = session.data.user?.email;
+const email = sessionResult.email;
 
 // Fetch IPO listings with pagination
 const page = parseInt(Astro.url.searchParams.get('page') || '1');
 const limit = 10;
 const search = Astro.url.searchParams.get('search') || '';
 
-let query = supabase
-  .from('ipo_listings')
-  .select(`
-    id,
-    ticker_symbol,
-    company_name,
-    ipo_date,
-    general_sector,
-    specific_sector,
-    shares_offered,
-    total_value,
-    ipo_price,
-    assets_growth_1y,
-    liabilities_growth_1y,
-    revenue_growth_1y,
-    net_income_growth_1y,
-    lead_underwriter,
-    accounting_firm,
-    legal_consultant,
-    created_at,
-    updated_at,
-    ipo_underwriters:ipo_underwriters (
-      underwriter:underwriters (
-        id,
-        name
-      )
-    )
-  `, { count: 'exact' })
-  .order('ipo_date', { ascending: false })
-  .range((page - 1) * limit, page * limit - 1);
+// Fetch IPO listings with pagination and underwriters
+const searchPattern = search ? `%${search}%` : null;
 
-if (search) {
-  query = query.or(`ticker_symbol.ilike.%${search}%,company_name.ilike.%${search}%`);
-}
+const [ipoListingsResult, totalCountResult] = await Promise.all([
+  sql<any[]>`
+    SELECT 
+      il.*,
+      (
+        SELECT COALESCE(json_agg(json_build_object(
+          'underwriter', (SELECT json_build_object('id', u.id, 'name', u.name) FROM underwriters u WHERE u.id = iu.underwriter_id)
+        )), '[]'::json)
+        FROM ipo_underwriters iu
+        WHERE iu.ipo_listing_id = il.id
+      ) as ipo_underwriters
+    FROM ipo_listings il
+    WHERE 1=1
+    ${searchPattern ? sql`AND (il.ticker_symbol ILIKE ${searchPattern} OR il.company_name ILIKE ${searchPattern})` : sql``}
+    ORDER BY il.ipo_date DESC
+    LIMIT ${limit} OFFSET ${(page - 1) * limit}
+  `,
+  sql`
+    SELECT COUNT(*) as count 
+    FROM ipo_listings il
+    WHERE 1=1
+    ${searchPattern ? sql`AND (il.ticker_symbol ILIKE ${searchPattern} OR il.company_name ILIKE ${searchPattern})` : sql``}
+  `
+]);
 
-const { data: ipoListings, error, count } = await query;
-
-const totalPages = count ? Math.ceil(count / limit) : 0;
+const ipoListings = ipoListingsResult;
+const count = parseInt(totalCountResult[0].count);
+const totalPages = Math.ceil(count / limit);
 
 // Helper functions
 function formatCurrency(num: number | null | undefined): string {
@@ -204,8 +179,8 @@ function formatDate(dateString: string): string {
 									<td class="px-6 py-5 align-middle">
 										{validUnderwriters.length > 0 ? (
 											<div class="flex flex-wrap gap-1.5 max-w-md">
-												{validUnderwriters.map((item: any, idx: number) => (
-													<span key={idx} class="inline-flex items-center px-2 py-1 rounded-lg bg-gray-100 text-gray-700 text-xs font-medium">
+												{validUnderwriters.map((item: any) => (
+													<span class="inline-flex items-center px-2 py-1 rounded-lg bg-gray-100 text-gray-700 text-xs font-medium">
 														{item.underwriter.name}
 													</span>
 												))}

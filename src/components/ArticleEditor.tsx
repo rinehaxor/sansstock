@@ -1069,41 +1069,89 @@ export default function ArticleEditor({ content = '', onChange, placeholder = 'M
                            setImageUrl('');
                            setImageAlt('');
                            setImageDescription('');
-                        } else if (imageUploadMethod === 'file' && imagePreview) {
-                           // Insert new image from file
-                           editor
-                              .chain()
-                              .focus()
-                              .setImage({
-                                 src: imagePreview,
-                                 alt: imageAlt || undefined,
-                              } as any)
-                              .run();
-                           // Update description attribute separately after a short delay
-                           if (imageDescription) {
-                              setTimeout(() => {
-                                 const { state } = editor;
-                                 const { selection } = state;
-                                 const node = state.doc.nodeAt(selection.from);
-                                 if (node?.type.name === 'image') {
-                                    editor
-                                       .chain()
-                                       .focus()
-                                       .updateAttributes('image', {
-                                          'data-description': imageDescription,
-                                       } as any)
-                                       .run();
-                                 }
-                              }, 10);
+                        } else if (imageUploadMethod === 'file' && imageFile) {
+                           // Upload file to R2 via server
+                           try {
+                              const uploadButton = document.querySelector('[data-upload-button]') as HTMLButtonElement;
+                              if (uploadButton) {
+                                 uploadButton.disabled = true;
+                                 uploadButton.textContent = 'Uploading...';
+                              }
+
+                              const csrfToken = typeof window !== 'undefined' ? localStorage.getItem('sansstocks.csrfToken') : '';
+
+                              const formData = new FormData();
+                              formData.append('file', imageFile);
+                              if (imageAlt) formData.append('alt_text', imageAlt);
+                              if (imageDescription) formData.append('description', imageDescription);
+
+                              const response = await fetch('/api/media/upload', {
+                                 method: 'POST',
+                                 headers: {
+                                    ...(csrfToken && { 'X-CSRF-Token': csrfToken }),
+                                 },
+                                 body: formData,
+                                 credentials: 'include',
+                              });
+
+                              if (!response.ok) {
+                                 const error = await response.json();
+                                 throw new Error(error.error || 'Upload failed');
+                              }
+
+                              const result = await response.json();
+                              const publicUrl = result.url;
+
+                              // Insert image with R2 URL
+                              editor
+                                 .chain()
+                                 .focus()
+                                 .setImage({
+                                    src: publicUrl,
+                                    alt: imageAlt || undefined,
+                                 } as any)
+                                 .run();
+
+                              // Update description attribute if provided
+                              if (imageDescription) {
+                                 setTimeout(() => {
+                                    const { state } = editor;
+                                    const { selection } = state;
+                                    const node = state.doc.nodeAt(selection.from);
+                                    if (node?.type.name === 'image') {
+                                       editor
+                                          .chain()
+                                          .focus()
+                                          .updateAttributes('image', {
+                                             'data-description': imageDescription,
+                                          } as any)
+                                          .run();
+                                    }
+                                 }, 10);
+                              }
+
+                              setShowImageDialog(false);
+                              setImageFile(null);
+                              setImagePreview('');
+                              setImageAlt('');
+                              setImageDescription('');
+
+                              console.log('[EDITOR] Image uploaded to R2:', publicUrl);
+                           } catch (error) {
+                              console.error('[EDITOR] Upload failed:', error);
+                              alert(error instanceof Error ? error.message : 'Failed to upload image');
+
+                              // Reset button state
+                              const uploadButton = document.querySelector('[data-upload-button]') as HTMLButtonElement;
+                              if (uploadButton) {
+                                 uploadButton.disabled = false;
+                                 uploadButton.textContent = 'Insert';
+                              }
                            }
-                           setShowImageDialog(false);
-                           setImageFile(null);
-                           setImagePreview('');
-                           setImageAlt('');
-                           setImageDescription('');
                         }
                      }}
-                     disabled={isEditingImage ? !imageUrl.trim() : (imageUploadMethod === 'url' && !imageUrl.trim()) || (imageUploadMethod === 'file' && !imagePreview)}
+                     disabled={isEditingImage ? !imageUrl.trim() : (imageUploadMethod === 'url' && !imageUrl.trim()) || (imageUploadMethod === 'file' && !imageFile)}
+                     data-upload-button
                   >
                      {isEditingImage ? 'Update' : 'Insert'}
                   </Button>

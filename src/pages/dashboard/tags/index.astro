@@ -4,7 +4,7 @@ export const prerender = false;
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import AdminPagination from '../../../components/AdminPagination.tsx';
 import DeleteConfirmButton from '../../../components/DeleteConfirmButton.tsx';
-import { supabase } from '../../../db/supabase';
+import sql from '../../../lib/db';
 import { validateAndRefreshSession } from '../../../lib/auth-session';
 
 // Validate session and auto-refresh if needed
@@ -21,42 +21,37 @@ const page = parseInt(Astro.url.searchParams.get('page') || '1');
 const limit = 10;
 const search = Astro.url.searchParams.get('search') || '';
 
-// Fetch tags with pagination
-let query = supabase
-  .from('tags')
-  .select('id, name, slug, description, created_at', { count: 'exact' })
-  .order('created_at', { ascending: false })
-  .range((page - 1) * limit, page * limit - 1);
+// Fetch tags with pagination and usage count
+const searchPattern = search ? `%${search}%` : null;
 
-if (search) {
-  query = query.or(`name.ilike.%${search}%,slug.ilike.%${search}%`);
-}
+const [tagsResult, totalCountResult] = await Promise.all([
+  sql<any[]>`
+    SELECT 
+      t.id, t.name, t.slug, t.description, t.created_at,
+      COUNT(at.article_id) as usage_count
+    FROM tags t
+    LEFT JOIN article_tags at ON at.tag_id = t.id
+    WHERE 1=1
+    ${searchPattern ? sql`AND (t.name ILIKE ${searchPattern} OR t.slug ILIKE ${searchPattern})` : sql``}
+    GROUP BY t.id
+    ORDER BY t.created_at DESC
+    LIMIT ${limit} OFFSET ${(page - 1) * limit}
+  `,
+  sql`
+    SELECT COUNT(*) as count 
+    FROM tags 
+    WHERE 1=1
+    ${searchPattern ? sql`AND (name ILIKE ${searchPattern} OR slug ILIKE ${searchPattern})` : sql``}
+  `
+]);
 
-const { data: tags, error, count } = await query;
+const count = parseInt(totalCountResult[0].count);
+const totalPages = Math.ceil(count / limit);
 
-const totalPages = count ? Math.ceil(count / limit) : 0;
-
-// Get tag usage count (how many articles use each tag)
-const tagIds = tags?.map((t: any) => t.id) || [];
-let tagUsage: Record<number, number> = {};
-
-if (tagIds.length > 0) {
-  const { data: articleTags } = await supabase
-    .from('article_tags')
-    .select('tag_id');
-  
-  if (articleTags) {
-    articleTags.forEach((at: any) => {
-      tagUsage[at.tag_id] = (tagUsage[at.tag_id] || 0) + 1;
-    });
-  }
-}
-
-const tagsWithUsage =
-  tags?.map((tag: any) => ({
-    ...tag,
-    usageCount: tagUsage[tag.id] || 0,
-  })) || [];
+const tagsWithUsage = tagsResult.map((tag: any) => ({
+  ...tag,
+  usageCount: parseInt(tag.usage_count) || 0,
+}));
 
 ---
 

@@ -1,7 +1,7 @@
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
-import { supabase } from '../db/supabase';
+import sql from '../lib/db';
 
 export const GET: APIRoute = async ({ site, url }) => {
    // Helper function to normalize URL (remove trailing slash)
@@ -21,29 +21,16 @@ export const GET: APIRoute = async ({ site, url }) => {
 
    try {
       // Fetch latest 20 published articles with category slugs
-      const { data: articles, error } = await supabase
-         .from('articles')
-         .select(
-            `
-            id,
-            title,
-            slug,
-            summary,
-            thumbnail_url,
-            published_at,
-            created_at,
-            updated_at,
-            categories:category_id(slug)
-         `
-         )
-         .eq('status', 'published')
-         .order('published_at', { ascending: false })
-         .limit(20);
-
-      if (error) {
-         console.error('Error fetching articles:', error);
-         return new Response('Error generating RSS feed', { status: 500 });
-      }
+      const articles = await sql<any[]>`
+         SELECT 
+            a.id, a.title, a.slug, a.summary, a.thumbnail_url, a.published_at, a.created_at, a.updated_at,
+            json_build_object('slug', c.slug) as categories
+         FROM articles a
+         LEFT JOIN categories c ON c.id = a.category_id
+         WHERE a.status = 'published'
+         ORDER BY a.published_at DESC
+         LIMIT 20
+      `;
 
       const items = (articles || [])
          .map((article: any) => {

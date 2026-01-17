@@ -2,79 +2,59 @@
 export const prerender = false;
 
 import AdminLayout from '../../../../layouts/AdminLayout.astro';
-import { supabase } from '../../../../db/supabase';
+import sql from '../../../../lib/db';
 import UnderwriterSelectWrapper from '../../../../components/UnderwriterSelectWrapper';
+import { validateAndRefreshSession } from '../../../../lib/auth-session';
 
-const accessToken = Astro.cookies.get('sb-access-token');
-const refreshToken = Astro.cookies.get('sb-refresh-token');
+// Validate session
+const sessionResult = await validateAndRefreshSession(Astro);
 
-if (!accessToken || !refreshToken) {
+if (!sessionResult.isValid) {
   return Astro.redirect('/portal/access');
 }
 
-let session;
-
-try {
-  session = await supabase.auth.setSession({
-    refresh_token: refreshToken.value,
-    access_token: accessToken.value,
-  });
-
-  if (session.error) {
-    Astro.cookies.delete('sb-access-token', { path: '/' });
-    Astro.cookies.delete('sb-refresh-token', { path: '/' });
-    return Astro.redirect('/portal/access');
-  }
-} catch (error) {
-  Astro.cookies.delete('sb-access-token', { path: '/' });
-  Astro.cookies.delete('sb-refresh-token', { path: '/' });
-  return Astro.redirect('/portal/access');
-}
-
-const email = session.data.user?.email;
+const email = sessionResult.email;
 
 const listingId = Astro.params.id ? parseInt(Astro.params.id, 10) : null;
 if (!listingId || Number.isNaN(listingId)) {
   return Astro.redirect('/dashboard/ipo-listings');
 }
 
-const { data: ipoListing, error } = await supabase
-  .from('ipo_listings')
-  .select(`
-    id,
-    ticker_symbol,
-    company_name,
-    ipo_date,
-    general_sector,
-    specific_sector,
-    shares_offered,
-    total_value,
-    ipo_price,
-    ipo_underwriters:ipo_underwriters (
-      underwriter_id,
-      underwriter:underwriters (
-        id,
-        name
-      )
-    ),
-    ipo_performance_metrics:ipo_performance_metrics (
-      id,
-      metric_name,
-      metric_value,
-      period_days
-    )
-  `)
-  .eq('id', listingId)
-  .maybeSingle();
+// Fetch IPO listing with underwriters and performance metrics
+const [ipoListingResult, underwritersResult] = await Promise.all([
+  sql<any[]>`
+    SELECT 
+      il.*,
+      (
+        SELECT COALESCE(json_agg(json_build_object(
+          'underwriter_id', iu.underwriter_id,
+          'underwriter', (SELECT json_build_object('id', u.id, 'name', u.name) FROM underwriters u WHERE u.id = iu.underwriter_id)
+        )), '[]'::json)
+        FROM ipo_underwriters iu
+        WHERE iu.ipo_listing_id = il.id
+      ) as ipo_underwriters,
+      (
+        SELECT COALESCE(json_agg(json_build_object(
+          'id', ipm.id,
+          'metric_name', ipm.metric_name,
+          'metric_value', ipm.metric_value,
+          'period_days', ipm.period_days
+        )), '[]'::json)
+        FROM ipo_performance_metrics ipm
+        WHERE ipm.ipo_listing_id = il.id
+      ) as ipo_performance_metrics
+    FROM ipo_listings il
+    WHERE il.id = ${listingId}
+  `,
+  sql`SELECT id, name FROM underwriters ORDER BY name ASC`
+]);
 
-if (error || !ipoListing) {
+const ipoListing = ipoListingResult[0];
+const underwriters = underwritersResult;
+
+if (!ipoListing) {
   return Astro.redirect('/dashboard/ipo-listings');
 }
-
-const { data: underwriters } = await supabase
-  .from('underwriters')
-  .select('id, name')
-  .order('name', { ascending: true });
 
 const selectedUnderwriterIds = new Set(
   (ipoListing.ipo_underwriters || []).map((item: any) => item.underwriter_id || item.underwriter?.id)

@@ -1,7 +1,7 @@
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
-import { supabase } from '../db/supabase';
+import sql from '../lib/db';
 import { sanitizeSlug } from '../lib/sanitize';
 
 export const GET: APIRoute = async ({ site, url }) => {
@@ -22,26 +22,19 @@ export const GET: APIRoute = async ({ site, url }) => {
    };
 
    try {
-      // Fetch all published articles with category slugs
-      const { data: articles, error: articlesError } = await supabase.from('articles').select('id, slug, updated_at, published_at, categories:category_id(slug)').eq('status', 'published').order('published_at', { ascending: false });
-
-      if (articlesError) {
-         console.error('Error fetching articles:', articlesError);
-      }
-
-      // Fetch all categories
-      const { data: categories, error: categoriesError } = await supabase.from('categories').select('slug, updated_at').order('name');
-
-      if (categoriesError) {
-         console.error('Error fetching categories:', categoriesError);
-      }
-
-      // Fetch all tags
-      const { data: tags, error: tagsError } = await supabase.from('tags').select('slug, updated_at').order('name');
-
-      if (tagsError) {
-         console.error('Error fetching tags:', tagsError);
-      }
+      // Fetch all required data in parallel using PostgreSQL
+      const [articles, categories, tags, underwriters] = await Promise.all([
+         sql`
+            SELECT a.id, a.slug, a.updated_at, a.published_at, json_build_object('slug', c.slug) as categories 
+            FROM articles a 
+            LEFT JOIN categories c ON c.id = a.category_id 
+            WHERE a.status = 'published' 
+            ORDER BY a.published_at DESC
+         `,
+         sql`SELECT slug, updated_at FROM categories ORDER BY name`,
+         sql`SELECT slug, updated_at FROM tags ORDER BY name`,
+         sql`SELECT name, created_at, updated_at FROM underwriters ORDER BY name`,
+      ]);
 
       // Build sitemap XML
       const urls: string[] = [];
@@ -159,9 +152,7 @@ export const GET: APIRoute = async ({ site, url }) => {
   </url>`);
 
       // Underwriter detail pages
-      const { data: underwriters, error: underwritersError } = await supabase.from('underwriters').select('name, created_at, updated_at').order('name');
-
-      if (!underwritersError && underwriters && underwriters.length > 0) {
+      if (underwriters && underwriters.length > 0) {
          underwriters.forEach((underwriter: any) => {
             const lastmod = underwriter.updated_at || underwriter.created_at || currentDate;
             const slug = sanitizeSlug(underwriter.name);

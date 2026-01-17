@@ -2,7 +2,7 @@
 export const prerender = false;
 
 import Layout from '../layouts/Layout.astro';
-import { supabase } from '../db/supabase';
+import sql from '../lib/db';
 import PopularNews from '../components/PopularNews.astro';
 import NewsPagination from '../components/NewsPagination.tsx';
 
@@ -20,7 +20,7 @@ const pageDescription = searchQuery
 const pageImage = `${siteUrl}/logo.png`;
 
 // Fetch articles based on search query
-let articles: any[] = [];
+let articlesWithAltText: any[] = [];
 let totalArticles = 0;
 let totalPages = 1;
 
@@ -29,67 +29,35 @@ if (searchQuery.trim()) {
    const sanitizedSearch = searchQuery.replace(/[%_\\]/g, '').trim();
    
    if (sanitizedSearch.length > 0) {
-      // Escape special characters for LIKE query
-      const escapedSearch = sanitizedSearch.replace(/[%_\\]/g, '\\$&');
+      const pattern = `%${sanitizedSearch}%`;
       
-      let query = supabase
-         .from('articles')
-         .select(`
-            id,
-            title,
-            slug,
-            summary,
-            thumbnail_url,
-            published_at,
-            created_at,
-            categories:category_id (
-               id,
-               name,
-               slug
-            )
-         `, { count: 'exact' })
-         .eq('status', 'published')
-         .or(`title.ilike.%${escapedSearch}%,summary.ilike.%${escapedSearch}%,content.ilike.%${escapedSearch}%`)
-         .order('published_at', { ascending: false })
-         .range(offset, offset + limit - 1);
+      const [articlesResult, totalCountResult] = await Promise.all([
+         sql<any[]>`
+            SELECT 
+               a.id, a.title, a.slug, a.summary, a.thumbnail_url, a.published_at, a.created_at,
+               json_build_object('id', c.id, 'name', c.name, 'slug', c.slug) as categories,
+               m.alt_text as thumbnail_alt
+            FROM articles a
+            JOIN categories c ON c.id = a.category_id
+            LEFT JOIN media_metadata m ON m.file_url = a.thumbnail_url
+            WHERE a.status = 'published' 
+            AND (a.title ILIKE ${pattern} OR a.summary ILIKE ${pattern} OR a.content ILIKE ${pattern})
+            ORDER BY a.published_at DESC
+            LIMIT ${limit} OFFSET ${offset}
+         `,
+         sql`
+            SELECT COUNT(*) as count 
+            FROM articles 
+            WHERE status = 'published' 
+            AND (title ILIKE ${pattern} OR summary ILIKE ${pattern} OR content ILIKE ${pattern})
+         `
+      ]);
 
-      const { data, error, count } = await query;
-
-      if (!error && data) {
-         articles = data;
-         totalArticles = count || 0;
-         totalPages = Math.ceil(totalArticles / limit);
-      }
+      articlesWithAltText = articlesResult;
+      totalArticles = parseInt(totalCountResult[0].count);
+      totalPages = Math.ceil(totalArticles / limit);
    }
 }
-
-// Helper function untuk get alt text dari media_metadata
-async function getAltText(thumbnailUrl: string | null): Promise<string | null> {
-   if (!thumbnailUrl) return null;
-   
-   try {
-      const { data: mediaMetadata } = await supabase
-         .from('media_metadata')
-         .select('alt_text')
-         .eq('file_url', thumbnailUrl)
-         .single();
-      
-      return mediaMetadata?.alt_text || null;
-   } catch (e) {
-      return null;
-   }
-}
-
-// Get alt text untuk semua artikel
-const articlesWithAltText = await Promise.all(
-   articles.map(async (article: any) => {
-      const altText = await getAltText(article.thumbnail_url);
-      return {
-         ...article,
-         thumbnail_alt: altText,
-      };
-   })
-);
 ---
 
 <Layout 

@@ -3,7 +3,7 @@ export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import AdminPagination from '../../../components/AdminPagination.tsx';
-import { supabase } from '../../../db/supabase';
+import sql from '../../../lib/db';
 import { validateAndRefreshSession } from '../../../lib/auth-session';
 
 // Validate session
@@ -20,34 +20,37 @@ const page = parseInt(Astro.url.searchParams.get('page') || '1');
 const limit = 20;
 const search = Astro.url.searchParams.get('search') || '';
 
-let query = supabase
-  .from('authors')
-  .select('*', { count: 'exact' })
-  .order('name', { ascending: true })
-  .range((page - 1) * limit, page * limit - 1);
+// Fetch authors with pagination and article counts
+const searchPattern = search ? `%${search}%` : null;
 
-if (search) {
-  query = query.or(`name.ilike.%${search}%,email.ilike.%${search}%,slug.ilike.%${search}%`);
-}
+const [authorsResult, totalCountResult] = await Promise.all([
+  sql<any[]>`
+    SELECT 
+      au.*,
+      COUNT(a.id) as article_count
+    FROM authors au
+    LEFT JOIN articles a ON a.author_id = au.id
+    WHERE 1=1
+    ${searchPattern ? sql`AND (au.name ILIKE ${searchPattern} OR au.email ILIKE ${searchPattern} OR au.slug ILIKE ${searchPattern})` : sql``}
+    GROUP BY au.id
+    ORDER BY au.name ASC
+    LIMIT ${limit} OFFSET ${(page - 1) * limit}
+  `,
+  sql`
+    SELECT COUNT(*) as count 
+    FROM authors 
+    WHERE 1=1
+    ${searchPattern ? sql`AND (name ILIKE ${searchPattern} OR email ILIKE ${searchPattern} OR slug ILIKE ${searchPattern})` : sql``}
+  `
+]);
 
-const { data: authors, error, count } = await query;
+const count = parseInt(totalCountResult[0].count);
+const totalPages = Math.ceil(count / limit);
 
-// Get article counts for each author
-const authorsWithCounts = await Promise.all(
-  (authors || []).map(async (author) => {
-    const { count: articleCount } = await supabase
-      .from('articles')
-      .select('*', { count: 'exact', head: true })
-      .eq('author_id', author.id);
-    
-    return {
-      ...author,
-      article_count: articleCount || 0
-    };
-  })
-);
-
-const totalPages = count ? Math.ceil(count / limit) : 0;
+const authorsWithCounts = authorsResult.map((author: any) => ({
+  ...author,
+  article_count: parseInt(author.article_count) || 0
+}));
 
 function formatDate(dateString: string | null): string {
   if (!dateString) return '-';

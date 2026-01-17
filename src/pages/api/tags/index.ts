@@ -1,8 +1,8 @@
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
-import { supabase } from '../../../db/supabase';
-import { isAdmin, getAuthenticatedUser, getAuthenticatedSupabase } from '../../../lib/auth';
+import sql from '../../../lib/db';
+import { isAdmin, getAuthenticatedUser } from '../../../lib/auth';
 import { csrfProtection } from '../../../lib/csrf';
 import { tagSchema, safeValidateAndSanitize } from '../../../lib/validation';
 import { apiRateLimit } from '../../../lib/ratelimit';
@@ -13,24 +13,32 @@ export const GET: APIRoute = async ({ url }) => {
       const searchParams = url.searchParams;
       const search = searchParams.get('search');
 
-      let query = supabase.from('tags').select('id, name, slug, description, created_at').order('name', { ascending: true });
-
-      // Search - sanitize input to prevent SQL injection
+      let data;
       if (search) {
          const sanitizedSearch = search.replace(/[%_\\]/g, '').trim();
          if (sanitizedSearch.length > 0) {
-            const escapedSearch = sanitizedSearch.replace(/[%_\\]/g, '\\$&');
-            query = query.or(`name.ilike.%${escapedSearch}%,slug.ilike.%${escapedSearch}%,description.ilike.%${escapedSearch}%`);
+            const searchPattern = `%${sanitizedSearch}%`;
+            data = await sql`
+               SELECT id, name, slug, description, created_at
+               FROM tags
+               WHERE name ILIKE ${searchPattern} 
+                  OR slug ILIKE ${searchPattern} 
+                  OR description ILIKE ${searchPattern}
+               ORDER BY name ASC
+            `;
+         } else {
+            data = await sql`
+               SELECT id, name, slug, description, created_at
+               FROM tags
+               ORDER BY name ASC
+            `;
          }
-      }
-
-      const { data, error } = await query;
-
-      if (error) {
-         return new Response(JSON.stringify({ error: error.message }), {
-            status: 500,
-            headers: { 'Content-Type': 'application/json' },
-         });
+      } else {
+         data = await sql`
+            SELECT id, name, slug, description, created_at
+            FROM tags
+            ORDER BY name ASC
+         `;
       }
 
       return new Response(
@@ -64,15 +72,6 @@ export const POST: APIRoute = async (context) => {
       return csrfError;
    }
 
-   // Get authenticated Supabase client (will enforce RLS)
-   const authenticatedClient = await getAuthenticatedSupabase(context);
-   if (!authenticatedClient) {
-      return new Response(JSON.stringify({ error: 'Unauthorized - Please login' }), {
-         status: 401,
-         headers: { 'Content-Type': 'application/json' },
-      });
-   }
-
    // Check if user is admin
    const admin = await isAdmin(context);
    if (!admin) {
@@ -99,27 +98,30 @@ export const POST: APIRoute = async (context) => {
                headers: { 'Content-Type': 'application/json' },
             });
          }
-         
+
          // Generate slug from name
          slug = name
             .toLowerCase()
             .replace(/[^a-z0-9]+/g, '-')
             .replace(/(^-|-$)/g, '');
-         
+
          description = body.description || null;
       } else {
          // Full validation mode
-      const validationResult = safeValidateAndSanitize(tagSchema, body);
+         const validationResult = safeValidateAndSanitize(tagSchema, body);
 
-      if (!validationResult.success) {
-         const errors = validationResult.error.errors.map((err) => `${err.path.join('.')}: ${err.message}`).join(', ');
-         return new Response(JSON.stringify({ error: 'Validation failed', details: errors }), {
-            status: 400,
-            headers: { 'Content-Type': 'application/json' },
-         });
-      }
+         if (!validationResult.success) {
+            const errors = validationResult.error.errors.map((err) => `${err.path.join('.')}: ${err.message}`).join(', ');
+            return new Response(JSON.stringify({ error: 'Validation failed', details: errors }), {
+               status: 400,
+               headers: { 'Content-Type': 'application/json' },
+            });
+         }
 
-         ({ name, slug, description } = validationResult.data);
+         const validatedData = validationResult.data as any;
+         name = validatedData.name;
+         slug = validatedData.slug;
+         description = validatedData.description || null;
       }
 
       // Sanitize name
@@ -131,22 +133,16 @@ export const POST: APIRoute = async (context) => {
          });
       }
 
-      // Check if tag with same name or slug already exists
-      const { data: existingTagByName } = await authenticatedClient
-         .from('tags')
-         .select('id, name')
-         .ilike('name', name)
-         .limit(1)
-         .maybeSingle();
+      // Check if tag with same name or slug already exists using PostgreSQL
+      const existingByName = await sql`
+         SELECT id, name FROM tags WHERE LOWER(name) = LOWER(${name}) LIMIT 1
+      `;
 
-      const { data: existingTagBySlug } = await authenticatedClient
-         .from('tags')
-         .select('id, name')
-         .eq('slug', slug)
-         .limit(1)
-         .maybeSingle();
+      const existingBySlug = await sql`
+         SELECT id, name FROM tags WHERE slug = ${slug} LIMIT 1
+      `;
 
-      const existingTag = existingTagByName || existingTagBySlug;
+      const existingTag = existingByName[0] || existingBySlug[0];
 
       if (existingTag) {
          // Return existing tag ID
@@ -156,23 +152,14 @@ export const POST: APIRoute = async (context) => {
          });
       }
 
-      // Create tag using authenticated client (RLS will enforce policies)
-      const { data: tag, error: tagError } = await authenticatedClient
-         .from('tags')
-         .insert({
-            name,
-            slug,
-            description: description || null,
-         })
-         .select()
-         .single();
+      // Create tag using PostgreSQL
+      const tags = await sql`
+         INSERT INTO tags (name, slug, description)
+         VALUES (${name}, ${slug}, ${description || null})
+         RETURNING *
+      `;
 
-      if (tagError) {
-         return new Response(JSON.stringify({ error: tagError.message }), {
-            status: 500,
-            headers: { 'Content-Type': 'application/json' },
-         });
-      }
+      const tag = tags[0];
 
       return new Response(JSON.stringify({ data: tag }), {
          status: 201,

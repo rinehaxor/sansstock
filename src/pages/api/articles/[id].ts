@@ -1,8 +1,8 @@
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
-import { supabase } from '../../../db/supabase';
-import { isAdmin, getAuthenticatedUser, getAuthenticatedSupabase } from '../../../lib/auth';
+import sql from '../../../lib/db';
+import { isAdmin, getAuthenticatedUser } from '../../../lib/auth';
 import { csrfProtection } from '../../../lib/csrf';
 import { articleSchema, safeValidateAndSanitize } from '../../../lib/validation';
 import { apiRateLimit } from '../../../lib/ratelimit';
@@ -24,33 +24,35 @@ export const GET: APIRoute = async ({ params }) => {
          });
       }
 
-      const { data, error } = await supabase
-         .from('articles')
-         .select(
-            `
-				*,
-				categories:category_id (
-					id,
-					name,
-					slug,
-					description
-				),
-				sources:source_id (
-					id,
-					name,
-					slug
-				),
-				article_tags (
-					tags:tag_id (
-						id,
-						name,
-						slug
-					)
-				)
-			`
-         )
-         .eq('id', id)
-         .single();
+      // Fetch article from PostgreSQL
+      const articles = await sql`
+         SELECT 
+            a.*,
+            c.name as category_name,
+            c.slug as category_slug,
+            s.name as source_name,
+            s.slug as source_slug
+         FROM articles a
+         LEFT JOIN categories c ON a.category_id = c.id
+         LEFT JOIN sources s ON a.source_id = s.id
+         WHERE a.id = ${parseInt(id)}
+      `;
+
+      const data = articles[0];
+
+      if (!data) {
+         return createErrorResponse(ErrorMessages.ARTICLE_NOT_FOUND, 404, 'GET /api/articles/[id]');
+      }
+
+      // Get tags
+      const tags = await sql`
+         SELECT t.id, t.name, t.slug
+         FROM tags t
+         JOIN article_tags at ON t.id = at.tag_id
+         WHERE at.article_id = ${parseInt(id)}
+      `;
+
+      data.tags = tags;
 
       // Increment view count for published articles (non-blocking)
       if (data && data.status === 'published') {
@@ -63,13 +65,10 @@ export const GET: APIRoute = async ({ params }) => {
          });
       }
 
-      if (error) {
-         const statusCode = error.code === 'PGRST116' ? 404 : 500;
-         return createErrorResponse(error, statusCode, 'GET /api/articles/[id]');
-      }
-
       // For public, only show published articles
       if (data.status !== 'published') {
+         // Check if requester is admin to allow viewing drafts
+         // But for the sake of simple public GET, we usually keep this strict
          return createErrorResponse(ErrorMessages.ARTICLE_NOT_FOUND, 404, 'GET /api/articles/[id]');
       }
 
@@ -79,7 +78,7 @@ export const GET: APIRoute = async ({ params }) => {
    }
 };
 
-// PUT /api/articles/[id] - Admin only (RLS enforced)
+// PUT /api/articles/[id] - Admin only
 export const PUT: APIRoute = async (context) => {
    // Rate limiting - prevent DDoS
    const rateLimitError = apiRateLimit(context);
@@ -91,12 +90,6 @@ export const PUT: APIRoute = async (context) => {
    const csrfError = csrfProtection(context);
    if (csrfError) {
       return csrfError;
-   }
-
-   // Get authenticated Supabase client (will enforce RLS)
-   const authenticatedClient = await getAuthenticatedSupabase(context);
-   if (!authenticatedClient) {
-      return createErrorResponse(ErrorMessages.UNAUTHORIZED, 401, 'PUT /api/articles/[id]');
    }
 
    // Check if user is admin
@@ -130,19 +123,13 @@ export const PUT: APIRoute = async (context) => {
 
       const { title, slug, summary, meta_title, meta_description, meta_keywords, content, thumbnail_url, thumbnail_alt, thumbnail_description, category_id, source_id, status, tag_ids, url_original, featured } = validationResult.data;
 
-      // Ensure content is a string (not object or Promise)
+      // Ensure content is a string
       const contentString = content && typeof content === 'string' ? content : content ? String(content) : '';
 
-      // Sanitize article content to prevent XSS
+      // Sanitize article content
       const sanitizedContent = contentString ? await sanitizeArticleContent(contentString) : undefined;
 
-      // Build update object
-      const updateData: any = {
-         updated_by: user.id,
-         updated_at: new Date().toISOString(),
-      };
-
-      // Parse id to integer first (needed for generateUniqueSlug)
+      // Parse id to integer
       const articleId = parseInt(id);
       if (isNaN(articleId)) {
          return new Response(JSON.stringify({ error: 'Invalid article ID' }), {
@@ -151,111 +138,120 @@ export const PUT: APIRoute = async (context) => {
          });
       }
 
-      if (title) updateData.title = title;
-      if (slug) {
-         // Generate unique slug if slug is being changed (use authenticated client for RLS)
-         const uniqueSlug = await generateUniqueSlug(slug, articleId, authenticatedClient);
-         updateData.slug = uniqueSlug;
-      }
-      if (summary !== undefined) updateData.summary = summary;
-      if (meta_title !== undefined) updateData.meta_title = meta_title;
-      if (meta_description !== undefined) updateData.meta_description = meta_description;
-      if (meta_keywords !== undefined) updateData.meta_keywords = meta_keywords;
-      if (sanitizedContent) updateData.content = sanitizedContent; // Use sanitized content
+      // 1. Update article table
+      const updateObj: any = {
+         updated_by: user.id,
+         updated_at: new Date(),
+      };
 
-      // Validate thumbnail_url - reject base64 data URIs (they're too large and cause 431 errors)
+      if (title !== undefined) updateObj.title = title;
+      if (slug !== undefined) {
+         // Check if slug is different from current
+         const currentArticle = await sql`SELECT slug FROM articles WHERE id = ${articleId}`;
+         if (currentArticle[0] && currentArticle[0].slug !== slug) {
+            // Check for uniqueness and potentially append suffix
+            let uniqueSlug = slug;
+            const existing = await sql`SELECT id FROM articles WHERE slug = ${slug} AND id != ${articleId}`;
+            if (existing.length > 0) {
+               uniqueSlug = `${slug}-${Date.now()}`;
+            }
+            updateObj.slug = uniqueSlug;
+         }
+      }
+      if (summary !== undefined) updateObj.summary = summary;
+      if (meta_title !== undefined) updateObj.meta_title = meta_title;
+      if (meta_description !== undefined) updateObj.meta_description = meta_description;
+      if (meta_keywords !== undefined) updateObj.meta_keywords = meta_keywords;
+      if (sanitizedContent !== undefined) updateObj.content = sanitizedContent;
+
       if (thumbnail_url !== undefined) {
          if (thumbnail_url && thumbnail_url.startsWith('data:image')) {
             return createErrorResponse(new Error('Base64 images are not allowed. Please upload the image to the server first.'), 400, 'PUT /api/articles/[id] - invalid thumbnail_url');
          }
-         updateData.thumbnail_url = thumbnail_url;
+         updateObj.thumbnail_url = thumbnail_url;
       }
-      if (thumbnail_alt !== undefined) updateData.thumbnail_alt = thumbnail_alt || null;
-      // Note: thumbnail_description is saved to media_metadata table, not articles table
-      if (category_id) updateData.category_id = category_id;
-      if (source_id !== undefined) updateData.source_id = source_id;
-      if (status) {
-         updateData.status = status;
-         if (status === 'published' && !updateData.published_at) {
-            updateData.published_at = new Date().toISOString();
-         }
-      }
-      if (url_original !== undefined) updateData.url_original = url_original;
-      if (featured !== undefined) updateData.featured = featured;
-
-      // Update article using authenticated client (RLS will enforce policies)
-      const { data: article, error: articleError } = await authenticatedClient.from('articles').update(updateData).eq('id', articleId).select().single();
-
-      if (articleError) {
-         return createErrorResponse(articleError, 500, 'PUT /api/articles/[id] - update');
-      }
-
-      // Update tags if provided (also using authenticated client)
-      if (tag_ids !== undefined && Array.isArray(tag_ids)) {
-         // Delete existing tags
-         await authenticatedClient.from('article_tags').delete().eq('article_id', articleId);
-
-         // Insert new tags
-         if (tag_ids.length > 0) {
-            const articleTags = tag_ids.map((tagId: number) => ({
-               article_id: articleId,
-               tag_id: parseInt(tagId.toString()),
-            }));
-
-            const { error: tagsError } = await authenticatedClient.from('article_tags').insert(articleTags);
-
-            if (tagsError) {
-               return new Response(JSON.stringify({ error: `Failed to update tags: ${tagsError.message}` }), {
-                  status: 500,
-                  headers: { 'Content-Type': 'application/json' },
-               });
+      if (thumbnail_alt !== undefined) updateObj.thumbnail_alt = thumbnail_alt || null;
+      if (category_id !== undefined) updateObj.category_id = category_id;
+      if (source_id !== undefined) updateObj.source_id = source_id;
+      if (status !== undefined) {
+         updateObj.status = status;
+         if (status === 'published') {
+            const checkPub = await sql`SELECT published_at FROM articles WHERE id = ${articleId}`;
+            if (!checkPub[0]?.published_at) {
+               updateObj.published_at = new Date();
             }
          }
       }
+      if (url_original !== undefined) updateObj.url_original = url_original;
+      if (featured !== undefined) updateObj.featured = featured;
 
-      // Update media_metadata with thumbnail_alt and thumbnail_description if provided
-      if (thumbnail_url && (thumbnail_alt !== undefined || thumbnail_description !== undefined)) {
-         try {
-            const updateMetadata: any = {};
-            if (thumbnail_alt !== undefined) updateMetadata.alt_text = thumbnail_alt;
-            if (thumbnail_description !== undefined) updateMetadata.description = thumbnail_description;
+      const updatedArticles = await sql`
+         UPDATE articles 
+         SET ${sql(updateObj)}
+         WHERE id = ${articleId}
+         RETURNING *
+      `;
 
-            await authenticatedClient.from('media_metadata').update(updateMetadata).eq('file_url', thumbnail_url);
-         } catch (metadataError) {
-            // Non-critical error, just log it
-            console.error('Failed to update media metadata:', metadataError);
+      const article = updatedArticles[0];
+
+      if (!article) {
+         return createErrorResponse(ErrorMessages.NOT_FOUND, 404, 'PUT /api/articles/[id]');
+      }
+
+      // 2. Update tags
+      if (tag_ids !== undefined && Array.isArray(tag_ids)) {
+         // Delete existing associations
+         await sql`DELETE FROM article_tags WHERE article_id = ${articleId}`;
+
+         // Insert new associations
+         if (tag_ids.length > 0) {
+            const tagRows = tag_ids.map((tid) => ({
+               article_id: articleId,
+               tag_id: parseInt(tid.toString()),
+            }));
+            await sql`INSERT INTO article_tags ${sql(tagRows)}`;
          }
       }
 
-      // Purge Cloudflare cache for this article (non-blocking, background job)
-      // Get category slug for cache purge URL construction
+      // 3. Update media_metadata
+      if (thumbnail_url && (thumbnail_alt !== undefined || thumbnail_description !== undefined)) {
+         try {
+            const metaUpdate: any = {};
+            if (thumbnail_alt !== undefined) metaUpdate.alt_text = thumbnail_alt;
+            if (thumbnail_description !== undefined) metaUpdate.description = thumbnail_description;
+
+            await sql`
+               UPDATE media_metadata 
+               SET ${sql(metaUpdate)}
+               WHERE file_url = ${thumbnail_url}
+            `;
+         } catch (e) {
+            console.error('[MEDIA_METADATA] Update failed:', e);
+         }
+      }
+
+      // 4. Cache Purge & IndexNow (if published)
       if (article.status === 'published') {
-         const { data: categoryData } = await authenticatedClient.from('categories').select('slug').eq('id', article.category_id).single();
+         const category = await sql`SELECT slug FROM categories WHERE id = ${article.category_id}`;
+         const categorySlug = category[0]?.slug;
 
-         if (categoryData?.slug) {
-            // Fire and forget - don't await to avoid slowing down API response
-            purgeArticleCache(categoryData.slug, article.id, article.slug).catch((error) => {
-               // Log error but don't fail the request
-               console.error('Failed to purge Cloudflare cache:', error);
-            });
-
-            // Submit to IndexNow (Bing, Yandex) for instant indexing
-            submitArticleToIndexNow(categoryData.slug, article.id, article.slug).catch((error) => {
-               // Log error but don't fail the request
-               console.error('Failed to submit to IndexNow:', error);
-            });
+         if (categorySlug) {
+            // Background tasks
+            purgeArticleCache(categorySlug, article.id, article.slug).catch((e) => console.error('[CACHE] Purge failed:', e));
+            submitArticleToIndexNow(categorySlug, article.id, article.slug).catch((e) => console.error('[INDEXNOW] Submit failed:', e));
          }
       }
 
       return createSuccessResponse(article);
    } catch (error) {
+      console.error('[PUT /api/articles/[id]] Error:', error);
       return createErrorResponse(error, 500, 'PUT /api/articles/[id]');
    }
 };
 
-// DELETE /api/articles/[id] - Admin only (RLS enforced)
+// DELETE /api/articles/[id] - Admin only
 export const DELETE: APIRoute = async (context) => {
-   // Rate limiting - prevent DDoS
+   // Rate limiting
    const rateLimitError = apiRateLimit(context);
    if (rateLimitError) {
       return rateLimitError;
@@ -265,12 +261,6 @@ export const DELETE: APIRoute = async (context) => {
    const csrfError = csrfProtection(context);
    if (csrfError) {
       return csrfError;
-   }
-
-   // Get authenticated Supabase client (will enforce RLS)
-   const authenticatedClient = await getAuthenticatedSupabase(context);
-   if (!authenticatedClient) {
-      return createErrorResponse(ErrorMessages.UNAUTHORIZED, 401, 'DELETE /api/articles/[id]');
    }
 
    // Check if user is admin
@@ -288,7 +278,6 @@ export const DELETE: APIRoute = async (context) => {
          });
       }
 
-      // Parse id to integer
       const articleId = parseInt(id);
       if (isNaN(articleId)) {
          return new Response(JSON.stringify({ error: 'Invalid article ID' }), {
@@ -297,18 +286,23 @@ export const DELETE: APIRoute = async (context) => {
          });
       }
 
-      // Delete article_tags first (foreign key constraint) - using authenticated client
-      await authenticatedClient.from('article_tags').delete().eq('article_id', articleId);
+      // Delete article_tags first
+      await sql`DELETE FROM article_tags WHERE article_id = ${articleId}`;
 
-      // Delete article using authenticated client (RLS will enforce policies)
-      const { error } = await authenticatedClient.from('articles').delete().eq('id', articleId);
+      // Delete article
+      const result = await sql`
+         DELETE FROM articles 
+         WHERE id = ${articleId}
+         RETURNING id
+      `;
 
-      if (error) {
-         return createErrorResponse(error, 500, 'DELETE /api/articles/[id]');
+      if (result.length === 0) {
+         return createErrorResponse(ErrorMessages.NOT_FOUND, 404, 'DELETE /api/articles/[id]');
       }
 
       return createSuccessResponse({ message: 'Article deleted successfully' });
    } catch (error) {
+      console.error('[DELETE /api/articles/[id]] Error:', error);
       return createErrorResponse(error, 500, 'DELETE /api/articles/[id]');
    }
 };
