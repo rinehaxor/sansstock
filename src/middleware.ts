@@ -84,6 +84,8 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
             // Frames: Ads, TradingView, Cloudflare Turnstile, Social Media
             "frame-src 'self' " +
             'https://www.googletagmanager.com https://pagead2.googlesyndication.com https://tpc.googlesyndication.com https://googleads.g.doubleclick.net ' +
+            'https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google ' +
+            'https://www.google.com ' +
             'https://challenges.cloudflare.com ' +
             'https://www.tradingview.com https://s3.tradingview.com https://www.tradingview-widget.com https://s.tradingview.com ' +
             'https://www.facebook.com https://twitter.com https://platform.twitter.com; ' +
