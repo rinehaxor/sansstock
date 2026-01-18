@@ -61,6 +61,7 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
             'https://www.googletagmanager.com https://www.google-analytics.com https://ssl.google-analytics.com ' +
             'https://pagead2.googlesyndication.com https://adservice.google.com https://googleads.g.doubleclick.net ' +
             'https://www.google.com https://www.gstatic.com https://fundingchoicesmessages.google.com ' +
+            'https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google ' +
             'https://challenges.cloudflare.com https://static.cloudflareinsights.com ' +
             'https://s3.tradingview.com https://www.tradingview.com ' +
             'https://connect.facebook.net; ' +
@@ -74,7 +75,8 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
             "connect-src 'self' " +
             'https://www.google-analytics.com https://ssl.google-analytics.com https://www.googletagmanager.com ' +
             'https://pagead2.googlesyndication.com https://adservice.google.com https://googleads.g.doubleclick.net ' +
-            'https://ep1.adtrafficquality.google ' +
+            'https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google ' +
+            'https://fundingchoicesmessages.google.com ' +
             'https://challenges.cloudflare.com https://static.cloudflareinsights.com ' +
             'https://aitfpijkletoyuxujmnc.supabase.co https://supabase.co ' +
             'https://www.tradingview.com ' +
