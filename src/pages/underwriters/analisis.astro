@@ -226,6 +226,7 @@ const serializedUnderwriters = JSON.stringify(underwritersList || []);
 				lalu menggabungkannya menjadi satu nilai performa gabungan. Tidak perlu IPO yang sama, cukup rata-rata performa masing-masing.
 			</p>
 				</div>
+				<!-- AI Chat Button - Temporarily disabled due to Gemini API key issue
 				<button
 					id="open-ai-chat"
 					type="button"
@@ -237,6 +238,7 @@ const serializedUnderwriters = JSON.stringify(underwritersList || []);
 					</svg>
 					<span>Tanya AI</span>
 				</button>
+				-->
 			</div>
 		</div>
 
@@ -262,8 +264,9 @@ const serializedUnderwriters = JSON.stringify(underwritersList || []);
 		<UnderwriterAnalysis client:load underwritersData={serializedUnderwriters} />
 	</div>
 
-	<!-- AI Chat Component -->
+	<!-- AI Chat Component - Temporarily disabled due to Gemini API key issue
 	<UnderwriterAIChat client:load underwritersData={serializedUnderwriters} />
+	-->
 
 	<style>
 		/* Breadcrumb alignment fix */

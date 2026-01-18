@@ -52,17 +52,43 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
       // Referrer policy
       response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
 
-      // Content Security Policy (permissive for TipTap editor, GA, Turnstile, TradingView)
+      // Content Security Policy - Comprehensive whitelist for all services
       response.headers.set(
          'Content-Security-Policy',
          "default-src 'self'; " +
-            "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com https://challenges.cloudflare.com; " +
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
-            "font-src 'self' https://fonts.gstatic.com; " +
-            "img-src 'self' data: https: blob:; " +
-            "connect-src 'self' https://www.google-analytics.com https://challenges.cloudflare.com; " +
-            "frame-src 'self' https://challenges.cloudflare.com https://www.tradingview.com; " +
+            // Scripts: TipTap, Google (Ads, Analytics, Tag Manager, Fonts), TradingView, Cloudflare
+            "script-src 'self' 'unsafe-inline' 'unsafe-eval' " +
+            'https://www.googletagmanager.com https://www.google-analytics.com https://ssl.google-analytics.com ' +
+            'https://pagead2.googlesyndication.com https://adservice.google.com https://googleads.g.doubleclick.net ' +
+            'https://www.google.com https://www.gstatic.com ' +
+            'https://challenges.cloudflare.com https://static.cloudflareinsights.com ' +
+            'https://s3.tradingview.com https://www.tradingview.com ' +
+            'https://connect.facebook.net; ' +
+            // Styles: Google Fonts, inline styles for TipTap
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://www.gstatic.com; " +
+            // Fonts: Google Fonts
+            "font-src 'self' data: https://fonts.gstatic.com https://www.gstatic.com; " +
+            // Images: Allow all HTTPS images for flexibility (articles, ads, embeds)
+            "img-src 'self' data: https: blob: http:; " +
+            // Connections: Google Analytics, Ads, Cloudflare, Supabase
+            "connect-src 'self' " +
+            'https://www.google-analytics.com https://ssl.google-analytics.com https://www.googletagmanager.com ' +
+            'https://pagead2.googlesyndication.com https://adservice.google.com https://googleads.g.doubleclick.net ' +
+            'https://challenges.cloudflare.com https://static.cloudflareinsights.com ' +
+            'https://aitfpijkletoyuxujmnc.supabase.co https://supabase.co ' +
+            'https://www.tradingview.com ' +
+            'https://generativelanguage.googleapis.com; ' +
+            // Frames: Ads, TradingView, Cloudflare Turnstile, Social Media
+            "frame-src 'self' " +
+            'https://www.googletagmanager.com https://pagead2.googlesyndication.com https://tpc.googlesyndication.com https://googleads.g.doubleclick.net ' +
+            'https://challenges.cloudflare.com ' +
+            'https://www.tradingview.com https://s3.tradingview.com ' +
+            'https://www.facebook.com https://twitter.com https://platform.twitter.com; ' +
+            // Media: Allow videos from trusted sources
+            "media-src 'self' data: blob: https:; " +
+            // Object/Embed: Block for security
             "object-src 'none'; " +
+            // Base URI: Only same origin
             "base-uri 'self';",
       );
    }
