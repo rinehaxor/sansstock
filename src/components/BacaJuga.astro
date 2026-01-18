@@ -10,7 +10,7 @@ if (!currentArticleId) {
 }
 
 // Fetch related articles using a single optimized SQL query with scoring
-// Strategy: Same category (weight 10) + matching tags (weight 1 per tag)
+// Strategy: Matching tags (weight 10 per tag) + same category (weight 2)
 const uniqueRelatedArticles = await sql<any[]>`
   WITH tag_matches AS (
     SELECT at.article_id, COUNT(*) as match_count
@@ -23,8 +23,8 @@ const uniqueRelatedArticles = await sql<any[]>`
     SELECT 
       a.id, a.title, a.slug, a.published_at,
       json_build_object('id', c.id, 'name', c.name, 'slug', c.slug) as categories,
-      (CASE WHEN a.category_id = ${currentCategoryId} THEN 10 ELSE 0 END) +
-      COALESCE(tm.match_count, 0) as score
+      (COALESCE(tm.match_count, 0) * 10) +
+      (CASE WHEN a.category_id = ${currentCategoryId} THEN 2 ELSE 0 END) as score
     FROM articles a
     LEFT JOIN categories c ON c.id = a.category_id
     LEFT JOIN tag_matches tm ON tm.article_id = a.id
