@@ -60,7 +60,7 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
             "script-src 'self' 'unsafe-inline' 'unsafe-eval' " +
             'https://www.googletagmanager.com https://www.google-analytics.com https://ssl.google-analytics.com ' +
             'https://pagead2.googlesyndication.com https://adservice.google.com https://googleads.g.doubleclick.net ' +
-            'https://www.google.com https://www.gstatic.com ' +
+            'https://www.google.com https://www.gstatic.com https://fundingchoicesmessages.google.com ' +
             'https://challenges.cloudflare.com https://static.cloudflareinsights.com ' +
             'https://s3.tradingview.com https://www.tradingview.com ' +
             'https://connect.facebook.net; ' +
@@ -74,6 +74,7 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
             "connect-src 'self' " +
             'https://www.google-analytics.com https://ssl.google-analytics.com https://www.googletagmanager.com ' +
             'https://pagead2.googlesyndication.com https://adservice.google.com https://googleads.g.doubleclick.net ' +
+            'https://ep1.adtrafficquality.google ' +
             'https://challenges.cloudflare.com https://static.cloudflareinsights.com ' +
             'https://aitfpijkletoyuxujmnc.supabase.co https://supabase.co ' +
             'https://www.tradingview.com ' +
@@ -82,7 +83,7 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
             "frame-src 'self' " +
             'https://www.googletagmanager.com https://pagead2.googlesyndication.com https://tpc.googlesyndication.com https://googleads.g.doubleclick.net ' +
             'https://challenges.cloudflare.com ' +
-            'https://www.tradingview.com https://s3.tradingview.com ' +
+            'https://www.tradingview.com https://s3.tradingview.com https://www.tradingview-widget.com https://s.tradingview.com ' +
             'https://www.facebook.com https://twitter.com https://platform.twitter.com; ' +
             // Media: Allow videos from trusted sources
             "media-src 'self' data: blob: https:; " +
