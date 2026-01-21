@@ -17,6 +17,7 @@ interface Article {
    featured?: boolean;
    categories?: {
       name: string;
+      slug: string;
    };
 }
 
@@ -28,7 +29,7 @@ interface ArticleTableProps {
 export default function ArticleTable({ articles: articlesProp, onRefresh }: ArticleTableProps) {
    // Default refresh function if not provided
    const refresh = onRefresh || (() => window.location.reload());
-   
+
    // Parse articles - memoized
    const articles: Article[] = useMemo(() => {
       try {
@@ -176,6 +177,11 @@ export default function ArticleTable({ articles: articlesProp, onRefresh }: Arti
       return 'bg-gray-50 text-gray-700 border border-gray-200';
    };
 
+   const getArticleUrl = (article: Article): string => {
+      const categorySlug = article.categories?.slug || 'uncategorized';
+      return `/${categorySlug}/${article.id}/${article.slug}`;
+   };
+
    return (
       <>
          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden overflow-x-auto">
@@ -183,12 +189,7 @@ export default function ArticleTable({ articles: articlesProp, onRefresh }: Arti
                <thead>
                   <tr className="border-b border-gray-100 bg-gray-50/50">
                      <th className="h-14 px-6 text-left align-middle">
-                        <input
-                           type="checkbox"
-                           checked={selectedIds.length === articles.length && articles.length > 0}
-                           onChange={handleSelectAll}
-                           className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-                        />
+                        <input type="checkbox" checked={selectedIds.length === articles.length && articles.length > 0} onChange={handleSelectAll} className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500" />
                      </th>
                      <th className="h-14 px-6 text-left align-middle font-semibold text-gray-700 text-xs uppercase tracking-wider">Judul</th>
                      <th className="h-14 px-6 text-left align-middle font-semibold text-gray-700 text-xs uppercase tracking-wider">Kategori</th>
@@ -203,53 +204,47 @@ export default function ArticleTable({ articles: articlesProp, onRefresh }: Arti
                      articles.map((article) => (
                         <tr key={article.id} className="hover:bg-gray-50/50 transition-colors duration-150">
                            <td className="px-6 py-5 align-middle">
-                              <input
-                                 type="checkbox"
-                                 checked={selectedIds.includes(article.id)}
-                                 onChange={(e) => handleSelectOne(article.id, e.target.checked)}
-                                 className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-                              />
+                              <input type="checkbox" checked={selectedIds.includes(article.id)} onChange={(e) => handleSelectOne(article.id, e.target.checked)} className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500" />
                            </td>
                            <td className="px-6 py-5 align-middle">
                               <div className="space-y-1.5">
                                  <div className="flex items-center gap-2.5">
                                     <h3 className="font-semibold text-gray-900 text-sm leading-tight">{article.title || '-'}</h3>
-                                    {article.featured && (
-                                       <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 text-[10px] font-medium border border-amber-200">
-                                          ⭐ Featured
-                                       </span>
-                                    )}
+                                    {article.featured && <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 text-[10px] font-medium border border-amber-200">⭐ Featured</span>}
                                  </div>
                                  <div className="text-xs text-gray-400 font-mono">{article.slug || '-'}</div>
-                                 {article.summary && (
-                                    <p className="text-xs text-gray-500 line-clamp-1 max-w-md">{article.summary}</p>
-                                 )}
+                                 {article.summary && <p className="text-xs text-gray-500 line-clamp-1 max-w-md">{article.summary}</p>}
                               </div>
                            </td>
                            <td className="px-6 py-5 align-middle">
-                              <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-xs font-medium">
-                                 {article.categories?.name || '-'}
-                              </span>
+                              <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-xs font-medium">{article.categories?.name || '-'}</span>
                            </td>
                            <td className="px-6 py-5 align-middle">
-                              <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-medium ${getStatusBadgeClass(article.status || 'draft')}`}>
-                                 {article.status || 'draft'}
-                              </span>
+                              <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-medium ${getStatusBadgeClass(article.status || 'draft')}`}>{article.status || 'draft'}</span>
                            </td>
                            <td className="px-6 py-5 align-middle">
-                              <span className="text-sm font-medium text-gray-700">
-                                 {article.views_count !== undefined && article.views_count !== null
-                                    ? article.views_count.toLocaleString('id-ID')
-                                    : '0'}
-                              </span>
+                              <span className="text-sm font-medium text-gray-700">{article.views_count !== undefined && article.views_count !== null ? article.views_count.toLocaleString('id-ID') : '0'}</span>
                            </td>
                            <td className="px-6 py-5 align-middle">
-                              <span className="text-sm text-gray-600">
-                                 {formatDate(article.published_at || article.created_at)}
-                              </span>
+                              <span className="text-sm text-gray-600">{formatDate(article.published_at || article.created_at)}</span>
                            </td>
                            <td className="px-6 py-5 align-middle text-right">
                               <div className="flex items-center gap-2 justify-end">
+                                 {article.status === 'published' && (
+                                    <a
+                                       href={getArticleUrl(article)}
+                                       target="_blank"
+                                       rel="noopener noreferrer"
+                                       className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-purple-600 bg-purple-50 hover:bg-purple-100 hover:text-purple-700 rounded-lg border border-purple-200 transition-all duration-150"
+                                       title="Lihat artikel yang dipublish"
+                                    >
+                                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                                       </svg>
+                                       Lihat
+                                    </a>
+                                 )}
                                  <button
                                     type="button"
                                     onClick={() => handleToggleStatus(article.id)}
@@ -297,7 +292,12 @@ export default function ArticleTable({ articles: articlesProp, onRefresh }: Arti
                                     ) : (
                                        <>
                                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                                             <path
+                                                strokeLinecap="round"
+                                                strokeLinejoin="round"
+                                                strokeWidth={2}
+                                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                                             ></path>
                                           </svg>
                                           Hapus
                                        </>
@@ -325,11 +325,13 @@ export default function ArticleTable({ articles: articlesProp, onRefresh }: Arti
                </tbody>
             </table>
          </div>
-         <ArticleBulkActions selectedIds={selectedIds} onSuccess={() => {
-            setSelectedIds([]);
-            refresh();
-         }} />
+         <ArticleBulkActions
+            selectedIds={selectedIds}
+            onSuccess={() => {
+               setSelectedIds([]);
+               refresh();
+            }}
+         />
       </>
    );
 }
-

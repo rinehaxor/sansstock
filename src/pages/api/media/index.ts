@@ -46,27 +46,37 @@ export const GET: APIRoute = async (context) => {
       const r2Response = await R2.send(listCommand);
       const allFiles = (r2Response.Contents || []).filter((file) => file.Key && !file.Key.endsWith('/'));
 
-      // Get all file paths for metadata lookup
+      // Get all file paths for initial metadata lookup (for sorting)
       const allFilePaths = allFiles.map((file) => file.Key!);
 
-      // 2. Fetch metadata from PostgreSQL
-      let metadataRecords = [];
+      // 2. Fetch metadata from PostgreSQL for sorting and filtering
+      let allMetadataRecords: any[] = [];
       if (allFilePaths.length > 0) {
-         metadataRecords = await sql`
-            SELECT * FROM media_metadata 
+         allMetadataRecords = await sql`
+            SELECT id, file_path, alt_text, description, created_at, updated_at, file_size
+            FROM media_metadata 
             WHERE file_path = ANY(${allFilePaths})
          `;
       }
 
-      const metadataMap = new Map((metadataRecords || []).map((meta: any) => [meta.file_path, meta]));
+      const allMetadataMap = new Map((allMetadataRecords || []).map((meta: any) => [meta.file_path, meta]));
 
-      // 3. Filter by search term
+      // 3. Sort files by created date descending (newest first) BEFORE filtering
+      allFiles.sort((a, b) => {
+         const metaA = allMetadataMap.get(a.Key!);
+         const metaB = allMetadataMap.get(b.Key!);
+         const dateA = new Date(metaA?.created_at || a.LastModified || 0).getTime();
+         const dateB = new Date(metaB?.created_at || b.LastModified || 0).getTime();
+         return dateB - dateA;
+      });
+
+      // 4. Filter by search term
       let filteredFiles = allFiles;
       if (search) {
          const searchLower = search.toLowerCase();
          filteredFiles = allFiles.filter((file) => {
             const filePath = file.Key!;
-            const metadata = metadataMap.get(filePath);
+            const metadata = allMetadataMap.get(filePath);
 
             const nameMatch = file.Key!.toLowerCase().includes(searchLower);
             const altTextMatch = metadata?.alt_text?.toLowerCase().includes(searchLower);
@@ -76,14 +86,14 @@ export const GET: APIRoute = async (context) => {
          });
       }
 
-      // 4. Pagination
+      // 5. Pagination
       const paginatedFiles = filteredFiles.slice(offset, offset + limit);
 
-      // 5. Build public URLs and return
+      // 6. Build public URLs and return
       const publicUrl = import.meta.env.R2_PUBLIC_URL;
       const mediaItems = paginatedFiles.map((file) => {
          const filePath = file.Key!;
-         const metadata = metadataMap.get(filePath);
+         const metadata = allMetadataMap.get(filePath);
 
          // Extract filename from path
          const fileName = filePath.split('/').pop() || filePath;
@@ -99,13 +109,6 @@ export const GET: APIRoute = async (context) => {
             updated_at: metadata?.updated_at || file.LastModified?.toISOString() || new Date().toISOString(),
             file_path: filePath,
          };
-      });
-
-      // Sort by created date descending
-      mediaItems.sort((a, b) => {
-         const dateA = new Date(a.created_at).getTime();
-         const dateB = new Date(b.created_at).getTime();
-         return dateB - dateA;
       });
 
       return new Response(
