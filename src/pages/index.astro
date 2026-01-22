@@ -215,10 +215,11 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 		<link rel="preconnect" href="https://aitfpijkletoyuxujmnc.supabase.co" crossorigin />
 		<link rel="dns-prefetch" href="https://aitfpijkletoyuxujmnc.supabase.co" />
 		
-		{/* Preload initial category articles API request */}
-		{availableCategories && availableCategories.length > 0 && (
+		{/* PREFETCH DISABLED: Causes 503 errors in production, especially in Edge browser */}
+		{/* API will be fetched by CategoryTabs on demand with proper error handling */}
+		{/* {availableCategories && availableCategories.length > 0 && (
 			<link rel="prefetch" href={`/api/articles?category_id=${availableCategories[0].id}&status=published&limit=4`} as="fetch" crossorigin="anonymous" />
-		)}
+		)} */}
 		
 		{/* Robots Meta */}
 		<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />

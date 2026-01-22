@@ -6,6 +6,13 @@ import Layout from '../layouts/Layout.astro';
 const siteUrl = import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321');
 const pageTitle = 'Kebijakan Privasi - EmitenHub';
 const pageDescription = 'Kebijakan privasi EmitenHub.com. Pelajari bagaimana kami mengumpulkan, menggunakan, dan melindungi informasi pribadi Anda saat menggunakan platform kami.';
+
+// Calculate last updated date on server-side to prevent hydration mismatch
+const lastUpdatedDate = new Date().toLocaleDateString('id-ID', { 
+  year: 'numeric', 
+  month: 'long', 
+  day: 'numeric' 
+});
 ---
 
 <Layout 
@@ -73,11 +80,7 @@ const pageDescription = 'Kebijakan privasi EmitenHub.com. Pelajari bagaimana kam
       <h1 class="text-4xl font-bold text-gray-900 mb-4">Kebijakan Privasi</h1>
       <p class="text-lg text-gray-600">Kami menghormati privasi Anda dan berkomitmen untuk melindungi informasi pribadi Anda</p>
       <p class="text-sm text-gray-500 mt-2">
-        <strong>Terakhir diperbarui:</strong> {new Date().toLocaleDateString('id-ID', { 
-          year: 'numeric', 
-          month: 'long', 
-          day: 'numeric' 
-        })}
+        <strong>Terakhir diperbarui:</strong> {lastUpdatedDate}
       </p>
     </div>
 

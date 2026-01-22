@@ -96,7 +96,7 @@ export default function CategoryTabs({ categories: categoriesProp, initialCatego
                      const articlesData = result.data || result.articles || [];
                      return Array.isArray(articlesData) ? articlesData : [];
                   }),
-            5 * 60 * 1000 // Cache for 5 minutes
+            5 * 60 * 1000, // Cache for 5 minutes
          )
          .then((articlesData) => {
             setArticles(articlesData);
@@ -124,7 +124,7 @@ export default function CategoryTabs({ categories: categoriesProp, initialCatego
    }
 
    return (
-      <section className="mb-16">
+      <section className="mb-16" suppressHydrationWarning>
          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
             {/* Tabs Navigation - Scrollable untuk mobile */}
             <div className="border-b border-gray-200 mb-6 overflow-x-auto scrollbar-hide" style={{ WebkitOverflowScrolling: 'touch' }}>

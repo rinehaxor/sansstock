@@ -6,6 +6,13 @@ import Layout from '../layouts/Layout.astro';
 const siteUrl = import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321');
 const pageTitle = 'Disclaimer - EmitenHub';
 const pageDescription = 'Disclaimer dan ketentuan penggunaan EmitenHub.com. Informasi penting tentang penggunaan konten, analisis, dan data yang tersedia di platform ini.';
+
+// Calculate last updated date on server-side to prevent hydration mismatch
+const lastUpdatedDate = new Date().toLocaleDateString('id-ID', { 
+  year: 'numeric', 
+  month: 'long', 
+  day: 'numeric' 
+});
 ---
 
 <Layout 
@@ -206,11 +213,7 @@ const pageDescription = 'Disclaimer dan ketentuan penggunaan EmitenHub.com. Info
       </div>
 
       <p class="text-sm text-gray-500 mt-8">
-        <strong>Terakhir diperbarui:</strong> {new Date().toLocaleDateString('id-ID', { 
-          year: 'numeric', 
-          month: 'long', 
-          day: 'numeric' 
-        })}
+        <strong>Terakhir diperbarui:</strong> {lastUpdatedDate}
       </p>
     </div>
   </div>
