@@ -140,7 +140,6 @@ export const PUT: APIRoute = async (context) => {
 
       // 1. Update article table
       const updateObj: any = {
-         updated_by: user.id,
          updated_at: new Date(),
       };
 
