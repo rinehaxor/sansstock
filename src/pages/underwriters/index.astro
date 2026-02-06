@@ -4,7 +4,6 @@ export const prerender = false;
 import Layout from '../../layouts/Layout.astro';
 import sql from '../../lib/db';
 import UnderwriterPerformance from '../../components/UnderwriterPerformance';
-import AdDisplay from '../../components/AdDisplay.astro';
 
 // Fetch all underwriters with their performance stats and IPO listings
 const underwriters = await sql<any[]>`
@@ -147,10 +146,6 @@ console.log('Final underwritersWithStats:', {
 					</li>
 				</ol>
 			</nav>
-
-			<!-- Ad: After Breadcrumb -->
-			<AdDisplay position="before_content" currentLocation="all" />
-
 			<div class="flex flex-col sm:flex-row items-start sm:items-start justify-between gap-4 mb-3">
 				<div class="flex-1">
 					<h1 class="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-900 mb-2 sm:mb-3">History Underwriter IPO</h1>
@@ -199,9 +194,6 @@ console.log('Final underwritersWithStats:', {
 			client:load
 			underwriters={JSON.stringify(underwritersWithStats || [])}
 		/>
-
-		<!-- Ad: After Content -->
-		<AdDisplay position="after_content" currentLocation="all" />
 	</div>
 
 	<style>
