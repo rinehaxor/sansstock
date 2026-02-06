@@ -2,7 +2,7 @@
 // Component untuk display iklan berdasarkan position & location
 export interface Props {
   position: 'sidebar' | 'in_article' | 'before_content' | 'after_content';
-  currentLocation: 'homepage' | 'article' | 'category' | 'tag';
+  currentLocation: 'homepage' | 'article' | 'category' | 'tag' | 'all';
 }
 
 const { position, currentLocation } = Astro.props;
