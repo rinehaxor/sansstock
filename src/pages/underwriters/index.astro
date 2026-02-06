@@ -194,17 +194,16 @@ console.log('Final underwritersWithStats:', {
 					</div>
 				</div>
 
-				<!-- Ad: Before Content -->
-				<AdDisplay position="before_content" currentLocation="all" />
+				<!-- Ad: Before Content (Mobile Only) -->
+				<div class="lg:hidden mb-6">
+					<AdDisplay position="before_content" currentLocation="all" />
+				</div>
 
 				<!-- Underwriter Performance -->
 				<UnderwriterPerformance 
 					client:load
 					underwriters={JSON.stringify(underwritersWithStats || [])}
 				/>
-
-				<!-- Ad: After Content -->
-				<AdDisplay position="after_content" currentLocation="all" />
 			</div>
 
 			<!-- Sidebar -->
