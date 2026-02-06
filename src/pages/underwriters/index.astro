@@ -130,89 +130,78 @@ console.log('Final underwritersWithStats:', {
 	keywords="underwriter IPO, history IPO, performa IPO, BEI, IHSG, Bursa Efek Indonesia, analisis IPO"
 >
 	<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-		<!-- Grid layout: main content + sidebar -->
-		<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 md:gap-8">
-			<!-- Main Content -->
-			<div class="w-full lg:col-span-8">
-				<!-- Header -->
-				<div class="mb-8">
-					<nav class="mb-4 sm:mb-6 breadcrumb-nav" aria-label="Breadcrumb">
-						<ol class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs sm:text-sm">
-							<li class="flex items-center shrink-0">
-								<a href="/" class="text-gray-600 hover:text-gray-900 transition-colors whitespace-nowrap">Beranda</a>
-							</li>
-							<li class="flex items-center shrink-0 text-gray-400">
-								<span class="mx-1" aria-hidden="true">/</span>
-							</li>
-							<li class="flex items-center min-w-0 flex-1">
-								<span class="text-gray-900 font-medium truncate" title="Underwriter IPO">
-									Underwriter IPO
-								</span>
-							</li>
-						</ol>
-					</nav>
-					<div class="flex flex-col sm:flex-row items-start sm:items-start justify-between gap-4 mb-3">
-						<div class="flex-1">
-							<h1 class="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-900 mb-2 sm:mb-3">History Underwriter IPO</h1>
-							<p class="text-sm sm:text-base lg:text-lg text-gray-600 max-w-3xl">
-								Analisis lengkap history dan performa IPO yang ditangani oleh berbagai underwriter di Bursa Efek Indonesia (BEI/IHSG). 
-								Lihat track record, rata-rata performa, dan daftar IPO yang pernah ditangani.
-							</p>
-						</div>
-						<a 
-							href="/underwriters/analisis" 
-							class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium flex items-center justify-center gap-2 whitespace-nowrap w-full sm:w-auto"
-						>
-							<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-							</svg>
-							Analisis Underwriter IPO
-						</a>
-					</div>
-				</div>
+		<!-- Header -->
+		<div class="mb-8">
+			<nav class="mb-4 sm:mb-6 breadcrumb-nav" aria-label="Breadcrumb">
+				<ol class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs sm:text-sm">
+					<li class="flex items-center shrink-0">
+						<a href="/" class="text-gray-600 hover:text-gray-900 transition-colors whitespace-nowrap">Beranda</a>
+					</li>
+					<li class="flex items-center shrink-0 text-gray-400">
+						<span class="mx-1" aria-hidden="true">/</span>
+					</li>
+					<li class="flex items-center min-w-0 flex-1">
+						<span class="text-gray-900 font-medium truncate" title="Underwriter IPO">
+							Underwriter IPO
+						</span>
+					</li>
+				</ol>
+			</nav>
 
-				<!-- Stats Summary -->
-				<div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mb-8">
-					<div class="bg-gradient-to-br from-blue-50 to-blue-100 rounded-xl p-4 sm:p-6 border border-blue-200">
-						<div class="text-xs sm:text-sm font-medium text-blue-700 mb-1">Total Underwriter</div>
-						<div class="text-2xl sm:text-3xl font-bold text-blue-900">{underwritersWithStats.length}</div>
-						<div class="text-xs text-blue-600 mt-1">Dengan history IPO</div>
-					</div>
-					<div class="bg-gradient-to-br from-green-50 to-green-100 rounded-xl p-4 sm:p-6 border border-green-200">
-						<div class="text-xs sm:text-sm font-medium text-green-700 mb-1">Total IPO</div>
-						<div class="text-2xl sm:text-3xl font-bold text-green-900">
-							{totalIPOs}
-						</div>
-						<div class="text-xs text-green-600 mt-1">Seluruh IPO yang ditangani</div>
-					</div>
-					<div class="bg-gradient-to-br from-purple-50 to-purple-100 rounded-xl p-4 sm:p-6 border border-purple-200 sm:col-span-2 md:col-span-1">
-						<div class="text-xs sm:text-sm font-medium text-purple-700 mb-1">Rata-rata IPO/Underwriter</div>
-						<div class="text-2xl sm:text-3xl font-bold text-purple-900">
-							{avgIPOsPerUnderwriter}
-						</div>
-						<div class="text-xs text-purple-600 mt-1">Per underwriter</div>
-					</div>
-				</div>
+			<!-- Ad: After Breadcrumb -->
+			<AdDisplay position="before_content" currentLocation="all" />
 
-				<!-- Ad: Before Content (Mobile Only) -->
-				<div class="lg:hidden mb-6">
-					<AdDisplay position="before_content" currentLocation="all" />
+			<div class="flex flex-col sm:flex-row items-start sm:items-start justify-between gap-4 mb-3">
+				<div class="flex-1">
+					<h1 class="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-900 mb-2 sm:mb-3">History Underwriter IPO</h1>
+					<p class="text-sm sm:text-base lg:text-lg text-gray-600 max-w-3xl">
+						Analisis lengkap history dan performa IPO yang ditangani oleh berbagai underwriter di Bursa Efek Indonesia (BEI/IHSG). 
+						Lihat track record, rata-rata performa, dan daftar IPO yang pernah ditangani.
+					</p>
 				</div>
-
-				<!-- Underwriter Performance -->
-				<UnderwriterPerformance 
-					client:load
-					underwriters={JSON.stringify(underwritersWithStats || [])}
-				/>
+				<a 
+					href="/underwriters/analisis" 
+					class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium flex items-center justify-center gap-2 whitespace-nowrap w-full sm:w-auto"
+				>
+					<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+					</svg>
+					Analisis Underwriter IPO
+				</a>
 			</div>
-
-			<!-- Sidebar -->
-			<aside class="lg:col-span-4">
-				<div class="sticky top-8 space-y-4">
-					<AdDisplay position="sidebar" currentLocation="all" />
-				</div>
-			</aside>
 		</div>
+
+		<!-- Stats Summary -->
+		<div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mb-8">
+			<div class="bg-gradient-to-br from-blue-50 to-blue-100 rounded-xl p-4 sm:p-6 border border-blue-200">
+				<div class="text-xs sm:text-sm font-medium text-blue-700 mb-1">Total Underwriter</div>
+				<div class="text-2xl sm:text-3xl font-bold text-blue-900">{underwritersWithStats.length}</div>
+				<div class="text-xs text-blue-600 mt-1">Dengan history IPO</div>
+			</div>
+			<div class="bg-gradient-to-br from-green-50 to-green-100 rounded-xl p-4 sm:p-6 border border-green-200">
+				<div class="text-xs sm:text-sm font-medium text-green-700 mb-1">Total IPO</div>
+				<div class="text-2xl sm:text-3xl font-bold text-green-900">
+					{totalIPOs}
+				</div>
+				<div class="text-xs text-green-600 mt-1">Seluruh IPO yang ditangani</div>
+			</div>
+			<div class="bg-gradient-to-br from-purple-50 to-purple-100 rounded-xl p-4 sm:p-6 border border-purple-200 sm:col-span-2 md:col-span-1">
+				<div class="text-xs sm:text-sm font-medium text-purple-700 mb-1">Rata-rata IPO/Underwriter</div>
+				<div class="text-2xl sm:text-3xl font-bold text-purple-900">
+					{avgIPOsPerUnderwriter}
+				</div>
+				<div class="text-xs text-purple-600 mt-1">Per underwriter</div>
+			</div>
+		</div>
+
+		<!-- Underwriter Performance -->
+		<UnderwriterPerformance 
+			client:load
+			underwriters={JSON.stringify(underwritersWithStats || [])}
+		/>
+
+		<!-- Ad: After Content -->
+		<AdDisplay position="after_content" currentLocation="all" />
 	</div>
 
 	<style>
