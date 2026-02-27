@@ -20,7 +20,7 @@ const underwriters = await sql<any[]>`
     u.id,
     u.name,
     COALESCE(
-      json_agg(
+      json_agg( 
         json_build_object(
           'ipo_listing', json_build_object(
             'id', il.id,

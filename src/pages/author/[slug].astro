@@ -51,6 +51,27 @@ function getTimeAgo(dateString: string): string {
 
 <Layout title={title} description={description}>
   <Fragment slot="head">
+    <!-- Robots Meta -->
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="googlebot" content="index, follow" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="profile" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={author.photo_url || `${siteUrl}/logo.png`} />
+    <meta property="og:image:width" content="400" />
+    <meta property="og:image:height" content="400" />
+    <meta property="og:url" content={authorUrl} />
+    <meta property="og:site_name" content="EmitenHub" />
+    <meta property="og:locale" content="id_ID" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={author.photo_url || `${siteUrl}/logo.png`} />
+
     <!-- Canonical URL -->
     <link rel="canonical" href={authorUrl} />
     

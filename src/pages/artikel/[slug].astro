@@ -11,11 +11,12 @@ if (!slug) {
   return Astro.redirect('/artikel');
 }
 
-// Fetch article by slug to get ID for redirect using PostgreSQL
+// Fetch article with category for correct redirect URL
 const articles = await sql`
-  SELECT id, slug
-  FROM articles
-  WHERE slug = ${slug} AND status = 'published'
+  SELECT a.id, a.slug, c.slug as category_slug
+  FROM articles a
+  LEFT JOIN categories c ON c.id = a.category_id
+  WHERE a.slug = ${slug} AND a.status = 'published'
   LIMIT 1
 `;
 
@@ -25,13 +26,11 @@ if (!article) {
   return Astro.redirect('/artikel');
 }
 
-// 301 Permanent Redirect to new ID-based URL structure
-// This preserves SEO and ensures old URLs (indexed in Google) still work
-return Astro.redirect(`/artikel/${article.id}/${article.slug}`, 301);
-
-// 301 Permanent Redirect to new ID-based URL structure
-// This preserves SEO and ensures old URLs (indexed in Google) still work
-return Astro.redirect(`/artikel/${article.id}/${article.slug}`, 301);
+// 301 Permanent Redirect ke URL yang benar: /[category]/[id]/[slug]
+const redirectUrl = article.category_slug
+  ? `/${article.category_slug}/${article.id}/${article.slug}`
+  : `/artikel/${article.id}/${article.slug}`;
+return Astro.redirect(redirectUrl, 301);
 
 // Helper function to format date
 function formatDate(dateString: string): string {

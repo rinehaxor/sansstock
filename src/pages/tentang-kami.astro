@@ -4,8 +4,10 @@ export const prerender = false;
 import Layout from '../layouts/Layout.astro';
 
 const siteUrl = import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321');
+const pageUrl = `${siteUrl}/tentang-kami`;
 const pageTitle = 'Tentang Kami - EmitenHub';
 const pageDescription = 'EmitenHub.com adalah platform media digital yang berfokus pada berita, analisis, dan informasi seputar pasar modal Indonesia. Pelajari lebih lanjut tentang visi, misi, dan komitmen kami.';
+const pageImage = `${siteUrl}/logo.png`;
 ---
 
 <Layout 
@@ -15,23 +17,28 @@ const pageDescription = 'EmitenHub.com adalah platform media digital yang berfok
 >
   <Fragment slot="head">
     {/* Robots Meta */}
-    <meta name="robots" content="index, follow" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="googlebot" content="index, follow" />
     
     {/* Open Graph */}
     <meta property="og:type" content="website" />
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={pageDescription} />
-    <meta property="og:url" content={`${siteUrl}/tentang-kami`} />
+    <meta property="og:image" content={pageImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:url" content={pageUrl} />
     <meta property="og:site_name" content="EmitenHub" />
     <meta property="og:locale" content="id_ID" />
     
     {/* Twitter Card */}
-    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={pageTitle} />
-    <meta property="twitter:description" content={pageDescription} />
+    <meta name="twitter:description" content={pageDescription} />
+    <meta name="twitter:image" content={pageImage} />
     
     {/* Canonical URL */}
-    <link rel="canonical" href={`${siteUrl}/tentang-kami`} />
+    <link rel="canonical" href={pageUrl} />
     
     {/* Structured Data (JSON-LD) - AboutPage */}
     <script type="application/ld+json" set:html={JSON.stringify({

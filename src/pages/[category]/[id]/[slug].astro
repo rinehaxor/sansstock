@@ -787,20 +787,6 @@ const tags = allKeywords.join(', ') || '';
               </div>
             )}
 
-            {/* Tags */}
-            {article.article_tags && article.article_tags.length > 0 && (
-              <div class="flex flex-wrap gap-2 mb-6">
-                {article.article_tags.map((at: any) => at.tags && (
-                  <a 
-                    href={`/tags/${at.tags.slug}`}
-                    class="inline-flex items-center px-3 py-1.5 bg-gray-100 text-gray-700 rounded-full text-xs sm:text-sm hover:bg-gray-200 hover:text-gray-900 transition-all duration-200 font-medium"
-                  >
-                    <span>#{at.tags.name}</span>
-                  </a>
-                ))}
-              </div>
-            )}
-
             {/* Featured Image */}
             {article.thumbnail_url && (
               <div class="mb-8">
@@ -848,6 +834,24 @@ const tags = allKeywords.join(', ') || '';
 
           {/* Article Footer */}
           <footer class="pt-8 border-t border-gray-200">
+
+            {/* Tags */}
+            {article.article_tags && article.article_tags.length > 0 && (
+              <div class="mb-6">
+                <p class="text-sm font-medium text-gray-700 mb-2">Tags:</p>
+                <div class="flex flex-wrap gap-2">
+                  {article.article_tags.map((at: any) => at.tags && (
+                    <a 
+                      href={`/tags/${at.tags.slug}`}
+                      class="inline-flex items-center px-3 py-1.5 bg-gray-100 text-gray-700 rounded-full text-xs sm:text-sm hover:bg-gray-200 hover:text-gray-900 transition-all duration-200 font-medium"
+                    >
+                      <span>#{at.tags.name}</span>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {article.url_original && (
               <div class="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
                 <p class="text-sm text-gray-700 mb-2">

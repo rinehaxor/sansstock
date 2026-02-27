@@ -52,6 +52,7 @@ const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href
 		<meta property="og:title" content={title} />
 		<meta property="og:description" content={description} />
 		<meta property="og:image" content={ogImage} />
+		<meta property="og:image:alt" content={title} />
 		<meta property="og:site_name" content="EmitenHub" />
 		
 		<!-- Twitter -->
@@ -292,48 +293,21 @@ const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href
 		}
 	})} />
 		
-		<!-- Google AdSense - Delayed Loading for Better UX -->
-		<!-- Homepage: 2.5s delay | Articles: Immediate -->
+		<!-- Google AdSense - Load Immediately -->
 		<script is:inline>
 		(function() {
 			'use strict';
 			const isProduction = window.location.hostname !== 'localhost' && !window.location.hostname.includes('127.0.0.1');
 			if (!isProduction) return;
 			
-			// Detect article page pattern: /category/id/slug
-			const isArticlePage = window.location.pathname.match(/\/[^/]+\/\d+\/[^/]+$/);
+			if (window.adsenseLoaded) return;
+			window.adsenseLoaded = true;
 			
-			function loadAdSense() {
-				// Prevent duplicate loading
-				if (window.adsenseLoaded) return;
-				window.adsenseLoaded = true;
-				
-				const adsScript = document.createElement('script');
-				adsScript.async = true;
-				adsScript.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6449480993818690';
-				adsScript.crossOrigin = 'anonymous';
-				adsScript.setAttribute('fetchpriority', 'low');
-				document.head.appendChild(adsScript);
-			}
-			
-		if (isArticlePage) {
-			// Mobile detection: Defer AdSense to improve LCP
-			const isMobile = window.innerWidth < 768;
-			
-			if (isMobile) {
-				// Mobile: Delay 1s to allow LCP to complete first
-				// This improves Core Web Vitals without significantly impacting revenue
-				setTimeout(loadAdSense, 1000);
-			} else {
-				// Desktop: Load immediately for maximum revenue
-				loadAdSense();
-			}
-		} else {
-				// Homepage/other pages: 2.5s delay for best UX
-				window.addEventListener('load', function() {
-					setTimeout(loadAdSense, 2500);
-				});
-			}
+			const adsScript = document.createElement('script');
+			adsScript.async = true;
+			adsScript.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6449480993818690';
+			adsScript.crossOrigin = 'anonymous';
+			document.head.appendChild(adsScript);
 		})();
 		</script>
 		

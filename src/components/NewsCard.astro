@@ -19,6 +19,7 @@ interface Props {
 }
 
 const { 
+  id,
   title, 
   slug, 
   summary, 
@@ -47,7 +48,7 @@ function getTimeAgo(dateString: string | null): string {
 
 const category = categories?.name || 'Umum';
 const timeAgo = getTimeAgo(published_at || created_at);
-const articleUrl = `/artikel/${slug}`;
+const articleUrl = categories?.slug ? `/${categories.slug}/${id}/${slug}` : `/artikel/${id}/${slug}`;
 ---
 
 <article class="group bg-white rounded-xl border border-gray-200 p-4 sm:p-6 hover:shadow-md transition-shadow">

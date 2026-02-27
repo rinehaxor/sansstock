@@ -217,7 +217,7 @@ function getCategoryColor(categoryName: string): string {
                      timeAgo={getTimeAgo(articlesWithAltText[0].published_at)}
                      author="Tim Redaksi Emitenhub"
                      authorInitials="TR"
-                     link={`/artikel/${articlesWithAltText[0].slug}`}
+                     link={`/${articlesWithAltText[0].categories?.slug || 'artikel'}/${articlesWithAltText[0].id}/${articlesWithAltText[0].slug}`}
                      isLarge={true}
                      thumbnailUrl={articlesWithAltText[0].thumbnail_url}
                      thumbnailAlt={articlesWithAltText[0].thumbnail_alt}

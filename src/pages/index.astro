@@ -426,6 +426,8 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 	</Fragment>
 
 	<div class="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-6 xl:px-8 py-4 sm:py-6 md:py-6 lg:py-8">
+	<!-- H1 untuk SEO - visually hidden supaya tidak mengganggu tampilan -->
+	<h1 class="sr-only">{pageTitle}</h1>
 	<!-- MarketTicker DISABLED for performance - causing 10+ requests and 500ms overhead -->
 	<!-- <MarketTicker /> -->
 	<!-- FeaturedNews is LCP element - load first -->

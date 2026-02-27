@@ -58,16 +58,21 @@ export default function NewsList({ articles: articlesJson, initialPage = 1 }: Ne
    }, [articlesJson]);
 
    const [currentPage, setCurrentPage] = useState(initialPage);
-   const [isMobile, setIsMobile] = useState(false);
+   // Inisialisasi langsung dari window.innerWidth agar tidak ada "flip" saat hydration
+   const [isMobile, setIsMobile] = useState<boolean>(() => {
+      if (typeof window !== 'undefined') {
+         return window.innerWidth < 640;
+      }
+      return false;
+   });
    const itemsPerPage = 10;
 
-   // Detect mobile on client-side
+   // Update isMobile on resize
    useEffect(() => {
       const checkMobile = () => {
          setIsMobile(window.innerWidth < 640);
       };
 
-      checkMobile();
       window.addEventListener('resize', checkMobile);
       return () => window.removeEventListener('resize', checkMobile);
    }, []);
