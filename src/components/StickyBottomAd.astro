@@ -1,0 +1,123 @@
+---
+// StickyBottomAd - Mobile sticky anchor ad
+// Tampil di bagian bawah layar mobile untuk CTR tinggi
+// Auto-hide setelah user scroll ke footer
+---
+
+<div id="sticky-bottom-ad" class="sticky-bottom-ad" aria-label="Iklan" role="complementary">
+  <button id="sticky-ad-close" class="close-btn" aria-label="Tutup iklan">✕</button>
+  <div class="ad-label">Iklan</div>
+  <ins class="adsbygoogle"
+    style="display:block"
+    data-ad-client="ca-pub-6449480993818690"
+    data-ad-slot="2483677314"
+    data-ad-format="auto"
+    data-full-width-responsive="true">
+  </ins>
+  <script is:inline>
+    (function initStickyAd() {
+      if (typeof window.adsbygoogle !== 'undefined') {
+        try {
+          (window.adsbygoogle = window.adsbygoogle || []).push({});
+        } catch (e) {
+          console.warn('StickyBottomAd init error:', e);
+        }
+      } else {
+        setTimeout(initStickyAd, 150);
+      }
+    })();
+
+    // Close button
+    document.addEventListener('DOMContentLoaded', function () {
+      const stickyAd = document.getElementById('sticky-bottom-ad');
+      const closeBtn = document.getElementById('sticky-ad-close');
+
+      if (closeBtn && stickyAd) {
+        closeBtn.addEventListener('click', function () {
+          stickyAd.style.display = 'none';
+        });
+      }
+
+      // Auto-hide when user reaches footer
+      const footer = document.querySelector('footer');
+      if (footer && stickyAd) {
+        const observer = new IntersectionObserver(
+          function (entries) {
+            entries.forEach(function (entry) {
+              if (entry.isIntersecting) {
+                stickyAd.classList.add('hidden-by-scroll');
+              } else {
+                stickyAd.classList.remove('hidden-by-scroll');
+              }
+            });
+          },
+          { threshold: 0.1 }
+        );
+        observer.observe(footer);
+      }
+    });
+  </script>
+</div>
+
+<style>
+  .sticky-bottom-ad {
+    /* Only show on mobile */
+    display: none;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 999;
+    background: #ffffff;
+    border-top: 1px solid #e5e7eb;
+    padding: 6px 8px 4px;
+    box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.08);
+    text-align: center;
+    max-height: 100px;
+    overflow: hidden;
+  }
+
+  /* Show only on mobile (max-width: 768px) */
+  @media (max-width: 768px) {
+    .sticky-bottom-ad {
+      display: block;
+    }
+  }
+
+  .sticky-bottom-ad.hidden-by-scroll {
+    display: none !important;
+  }
+
+  .close-btn {
+    position: absolute;
+    top: 4px;
+    right: 8px;
+    background: none;
+    border: none;
+    font-size: 0.7rem;
+    color: #9ca3af;
+    cursor: pointer;
+    padding: 2px 4px;
+    line-height: 1;
+    z-index: 1000;
+  }
+
+  .close-btn:hover {
+    color: #374151;
+  }
+
+  .ad-label {
+    font-size: 0.6rem;
+    color: #d1d5db;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 2px;
+  }
+
+  /* Prevent layout shift from sticky bar on mobile */
+  @media (max-width: 768px) {
+    body {
+      padding-bottom: 70px;
+    }
+  }
+</style>

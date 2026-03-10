@@ -1,0 +1,47 @@
+---
+// AfterContentAd - Iklan setelah konten artikel selesai
+// Posisi ini sangat efektif karena user sudah selesai membaca = engaged
+---
+
+<div class="after-content-ad-wrapper" aria-label="Iklan">
+  <div class="ad-label">Iklan</div>
+  <ins class="adsbygoogle"
+    style="display:block"
+    data-ad-client="ca-pub-6449480993818690"
+    data-ad-slot="2483677314"
+    data-ad-format="auto"
+    data-full-width-responsive="true">
+  </ins>
+  <script is:inline>
+    (function initAfterContentAd() {
+      if (typeof window.adsbygoogle !== 'undefined') {
+        try {
+          (window.adsbygoogle = window.adsbygoogle || []).push({});
+        } catch (e) {
+          console.warn('AfterContentAd init error:', e);
+        }
+      } else {
+        setTimeout(initAfterContentAd, 150);
+      }
+    })();
+  </script>
+</div>
+
+<style>
+  .after-content-ad-wrapper {
+    margin: 2rem 0 1rem;
+    padding: 1rem;
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 0.75rem;
+    text-align: center;
+  }
+
+  .ad-label {
+    font-size: 0.65rem;
+    color: #9ca3af;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 6px;
+  }
+</style>

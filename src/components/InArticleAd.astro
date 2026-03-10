@@ -1,0 +1,47 @@
+---
+// InArticleAd - Google AdSense In-Article Native Ad Format
+// Format "fluid/in-article" menampilkan iklan yang menyatu dengan konten
+// Letakan setelah paragraf ke-3 dalam artikel
+---
+
+<div class="in-article-ad-wrapper" aria-label="Iklan">
+  <div class="ad-label">Iklan</div>
+  <ins class="adsbygoogle"
+    style="display:block; text-align:center;"
+    data-ad-layout="in-article"
+    data-ad-format="fluid"
+    data-ad-client="ca-pub-6449480993818690"
+    data-ad-slot="2483677314">
+  </ins>
+  <script>
+    (function initInArticleAd() {
+      if (typeof window.adsbygoogle !== 'undefined') {
+        try {
+          (window.adsbygoogle = window.adsbygoogle || []).push({});
+        } catch (e) {
+          console.warn('InArticleAd init error:', e);
+        }
+      } else {
+        setTimeout(initInArticleAd, 150);
+      }
+    })();
+  </script>
+</div>
+
+<style>
+  .in-article-ad-wrapper {
+    margin: 2rem 0;
+    padding: 0;
+    border-radius: 0.5rem;
+    overflow: hidden;
+  }
+
+  .ad-label {
+    font-size: 0.65rem;
+    color: #9ca3af;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    text-align: center;
+    margin-bottom: 4px;
+  }
+</style>

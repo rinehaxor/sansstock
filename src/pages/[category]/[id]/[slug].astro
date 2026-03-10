@@ -9,6 +9,10 @@ import PopularNews from '../../../components/PopularNews.astro';
 import FeaturedArticles from '../../../components/FeaturedArticles.astro';
 import RelatedArticles from '../../../components/RelatedArticles.astro';
 import AdDisplay from '../../../components/AdDisplay.astro';
+import AdsWidget from '../../../components/AdsWidget.astro';
+import InArticleAd from '../../../components/InArticleAd.astro';
+import AfterContentAd from '../../../components/AfterContentAd.astro';
+import StickyBottomAd from '../../../components/StickyBottomAd.astro';
 import ImageDescription from '../../../components/ImageDescription.astro';
 import AuthorByline from '../../../components/AuthorByline.astro';
 import AuthorCard from '../../../components/AuthorCard.astro';
@@ -820,8 +824,7 @@ const tags = allKeywords.join(', ') || '';
             )}
           </header>
 
-          {/* Ad: Before Content */}
-          <AdDisplay position="before_content" currentLocation="article" />
+          {/* Ad: Before Content - removed, iklan di-inject via injectInArticleAd() */}
 
           {/* Article Content */}
           <div class="prose prose-lg max-w-none bg-white rounded-xl p-4 sm:p-6 md:p-8 shadow-sm mb-8 overflow-x-hidden">
@@ -830,7 +833,7 @@ const tags = allKeywords.join(', ') || '';
           </div>
 
           {/* Ad: After Content */}
-          <AdDisplay position="after_content" currentLocation="article" />
+          <AfterContentAd />
 
           {/* Article Footer */}
           <footer class="pt-8 border-t border-gray-200">
@@ -984,7 +987,7 @@ const tags = allKeywords.join(', ') || '';
     <aside class="lg:col-span-4">
       <div class="sticky top-8 space-y-4">
         <FeaturedArticles currentArticleId={article.id} />
-        <AdDisplay position="sidebar" currentLocation="article" />
+        <AdsWidget />
         <PopularNews currentArticleId={article.id} />
       </div>
     </aside>
@@ -994,6 +997,7 @@ const tags = allKeywords.join(', ') || '';
   </main>
 
 
+  <StickyBottomAd />
 </Layout>
 
 <style>

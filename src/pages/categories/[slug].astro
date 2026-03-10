@@ -6,6 +6,8 @@ import sql from '../../lib/db';
 import PopularNews from '../../components/PopularNews.astro';
 import ArticleCard from '../../components/ArticleCard.astro';
 import NewsPagination from '../../components/NewsPagination.tsx';
+import AdsWidget from '../../components/AdsWidget.astro';
+import StickyBottomAd from '../../components/StickyBottomAd.astro';
 
 const { slug } = Astro.params;
 
@@ -275,6 +277,9 @@ function getCategoryColor(categoryName: string): string {
             <!-- Popular News Widget -->
             <PopularNews />
 
+            <!-- Ads Widget -->
+            <AdsWidget />
+
             <!-- Category Info -->
                <div class="bg-gradient-to-br from-blue-50 to-blue-100 rounded-xl border border-blue-200 p-6 mt-6">
                <h4 class="text-lg font-bold text-gray-900 mb-2">Tentang Kategori</h4>
@@ -286,5 +291,6 @@ function getCategoryColor(categoryName: string): string {
          </div>
       </section>
    </div>
+  <StickyBottomAd />
 </Layout>
 
