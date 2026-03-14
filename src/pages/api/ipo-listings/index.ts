@@ -191,6 +191,22 @@ export const POST: APIRoute = async (context) => {
          });
       }
 
+      // Helper: safe number conversion
+      const toSafeNumber = (val: unknown): number | null => {
+         if (val === null || val === undefined || val === '') return null;
+         const num = Number(val);
+         return isNaN(num) ? null : num;
+      };
+
+      const toSafeBigInt = (val: unknown): bigint | null => {
+         if (val === null || val === undefined || val === '') return null;
+         try {
+            return BigInt(Math.round(Number(val)));
+         } catch {
+            return null;
+         }
+      };
+
       // 1. Create IPO listing
       const listings = await sql`
          INSERT INTO ipo_listings (
@@ -199,11 +215,11 @@ export const POST: APIRoute = async (context) => {
             revenue_growth_1y, net_income_growth_1y, lead_underwriter, accounting_firm, legal_consultant
          ) VALUES (
             ${ticker_symbol}, ${company_name}, ${ipo_date}, ${general_sector || null}, ${specific_sector || null},
-            ${(shares_offered != null ? BigInt(shares_offered) : null) as any}, 
-            ${(total_value != null ? BigInt(total_value) : null) as any}, 
-            ${(ipo_price != null ? parseInt(ipo_price) : null) as any},
-            ${(assets_growth_1y ?? null) as any}, ${(liabilities_growth_1y ?? null) as any},
-            ${(revenue_growth_1y ?? null) as any}, ${(net_income_growth_1y ?? null) as any},
+            ${toSafeBigInt(shares_offered) as any}, 
+            ${toSafeBigInt(total_value) as any}, 
+            ${toSafeNumber(ipo_price) as any},
+            ${toSafeNumber(assets_growth_1y) as any}, ${toSafeNumber(liabilities_growth_1y) as any},
+            ${toSafeNumber(revenue_growth_1y) as any}, ${toSafeNumber(net_income_growth_1y) as any},
             ${(lead_underwriter || null) as any}, ${(accounting_firm || null) as any}, ${(legal_consultant || null) as any}
          )
          RETURNING *
@@ -213,7 +229,9 @@ export const POST: APIRoute = async (context) => {
 
       // 2. Add underwriters
       if (underwriter_ids.length > 0) {
-         for (const underwriterId of underwriter_ids) {
+         for (const uid of underwriter_ids) {
+            const underwriterId = typeof uid === 'string' ? parseInt(uid, 10) : Number(uid);
+            if (isNaN(underwriterId) || underwriterId <= 0) continue;
             await sql`
                INSERT INTO ipo_underwriters (ipo_listing_id, underwriter_id)
                VALUES (${ipoListing.id}, ${underwriterId})
@@ -226,7 +244,7 @@ export const POST: APIRoute = async (context) => {
          for (const metric of performance_metrics) {
             await sql`
                INSERT INTO ipo_performance_metrics (ipo_listing_id, metric_name, metric_value, period_days)
-               VALUES (${ipoListing.id}, ${metric.metric_name || 'return'}, ${metric.metric_value || null}, ${metric.period_days || null})
+               VALUES (${ipoListing.id}, ${metric.metric_name || 'return'}, ${toSafeNumber(metric.metric_value) as any}, ${toSafeNumber(metric.period_days) as any})
             `;
          }
       }
@@ -261,9 +279,10 @@ export const POST: APIRoute = async (context) => {
          status: 201,
          headers: { 'Content-Type': 'application/json' },
       });
-   } catch (error) {
+   } catch (error: any) {
       console.error('[POST /api/ipo-listings] Error:', error);
-      return new Response(JSON.stringify({ error: 'Internal server error' }), {
+      const errorMessage = error?.message || 'Internal server error';
+      return new Response(JSON.stringify({ error: errorMessage }), {
          status: 500,
          headers: { 'Content-Type': 'application/json' },
       });

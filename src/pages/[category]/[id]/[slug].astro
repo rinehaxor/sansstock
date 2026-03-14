@@ -105,91 +105,38 @@ const metaTitle = article.meta_title || article.title;
 const metaDescription = article.meta_description || article.summary || '';
 
 // Function to fetch related articles for BacaJuga widget
+// Strategy: Tag-priority (weight 10 per tag) + same category (weight 2)
 async function getRelatedArticlesForBacaJuga(currentArticleId: number, categoryId: number | null, tagIds: number[]) {
-  let relatedArticles: any[] = [];
-  const usedArticleIds = new Set<number>([currentArticleId]);
+  const validTagIds = tagIds.filter(id => typeof id === 'number' && !isNaN(id));
+  const tagIdsParam = validTagIds.length > 0 ? validTagIds : [-1];
+  const catIdParam = categoryId ?? -1;
 
-  // Strategy 1: Find articles with same category
-  if (categoryId) {
-    const categoryArticles = await sql`
-      SELECT a.id, a.title, a.slug, json_build_object('slug', c.slug) as categories
+  const articles = await sql`
+    WITH tag_matches AS (
+      SELECT at.article_id, COUNT(*) as match_count
+      FROM article_tags at
+      WHERE at.tag_id = ANY(${tagIdsParam})
+        AND at.article_id != ${currentArticleId}
+      GROUP BY at.article_id
+    ),
+    combined_scores AS (
+      SELECT
+        a.id, a.title, a.slug,
+        json_build_object('slug', c.slug) as categories,
+        (COALESCE(tm.match_count, 0) * 10) +
+        (CASE WHEN a.category_id = ${catIdParam} THEN 2 ELSE 0 END) as score
       FROM articles a
       JOIN categories c ON c.id = a.category_id
-      WHERE a.status = 'published' AND a.category_id = ${categoryId} AND a.id != ${currentArticleId}
-      ORDER BY a.published_at DESC
-      LIMIT 3
-    `;
-    
-    if (categoryArticles && categoryArticles.length > 0) {
-      categoryArticles.forEach((article: any) => {
-        if (!usedArticleIds.has(article.id)) {
-          relatedArticles.push(article);
-          usedArticleIds.add(article.id);
-        }
-      });
-    }
-  }
-
-  // Strategy 2: Find articles with same tags
-  if (tagIds.length > 0 && relatedArticles.length < 3) {
-    // Ensure tagIds are valid numbers
-    const validTagIds = tagIds.filter(id => typeof id === 'number' && !isNaN(id));
-    if (validTagIds.length > 0) {
-      const articleTags = await sql`
-        SELECT article_id
-        FROM article_tags
-        WHERE tag_id = ANY(${validTagIds}) AND article_id != ${currentArticleId}
-      `;
-    
-    const relatedArticleIdsRaw = articleTags?.map((at: any) => at.article_id) ?? [];
-    const relatedArticleIds = Array.from(new Set<number>(relatedArticleIdsRaw));
-    const newArticleIds = relatedArticleIds.filter((id: number) => !usedArticleIds.has(id));
-    
-    if (newArticleIds.length > 0) {
-      const limit = 3 - relatedArticles.length;
-      const tagArticles = await sql`
-        SELECT a.id, a.title, a.slug, json_build_object('slug', c.slug) as categories
-        FROM articles a
-        JOIN categories c ON c.id = a.category_id
-        WHERE a.status = 'published' AND a.id = ANY(${newArticleIds})
-        ORDER BY a.published_at DESC
-        LIMIT ${limit}
-      `;
-      
-      if (tagArticles && tagArticles.length > 0) {
-        tagArticles.forEach((article: any) => {
-          if (!usedArticleIds.has(article.id) && relatedArticles.length < 3) {
-            relatedArticles.push(article);
-            usedArticleIds.add(article.id);
-          }
-        });
-      }
-    }
-    } // Close if (validTagIds.length > 0)
-  }
-
-  // Strategy 3: Fill with latest articles if needed
-  if (relatedArticles.length < 3) {
-    const latestArticles = await sql`
-      SELECT a.id, a.title, a.slug, json_build_object('slug', c.slug) as categories
-      FROM articles a
-      JOIN categories c ON c.id = a.category_id
+      LEFT JOIN tag_matches tm ON tm.article_id = a.id
       WHERE a.status = 'published'
-      ORDER BY a.published_at DESC
-      LIMIT 6
-    `;
-    
-    if (latestArticles && latestArticles.length > 0) {
-      latestArticles.forEach((article: any) => {
-        if (!usedArticleIds.has(article.id) && relatedArticles.length < 3) {
-          relatedArticles.push(article);
-          usedArticleIds.add(article.id);
-        }
-      });
-    }
-  }
+        AND a.id != ${currentArticleId}
+    )
+    SELECT * FROM combined_scores
+    ORDER BY score DESC, id DESC
+    LIMIT 3
+  `;
 
-  return relatedArticles.slice(0, 3);
+  return articles;
 }
 
 // Function to escape HTML

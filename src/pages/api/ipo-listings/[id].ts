@@ -164,23 +164,39 @@ export const PUT: APIRoute = async (context) => {
          legal_consultant,
       } = body;
 
+      // Helper: safe number conversion
+      const toSafeNumber = (val: unknown): number | null => {
+         if (val === null || val === undefined || val === '') return null;
+         const num = Number(val);
+         return isNaN(num) ? null : num;
+      };
+
+      const toSafeBigInt = (val: unknown): bigint | null => {
+         if (val === null || val === undefined || val === '') return null;
+         try {
+            return BigInt(Math.round(Number(val)));
+         } catch {
+            return null;
+         }
+      };
+
       // Update IPO listing
       const updateData: any = {};
       if (ticker_symbol) updateData.ticker_symbol = ticker_symbol;
       if (company_name) updateData.company_name = company_name;
       if (ipo_date) updateData.ipo_date = ipo_date;
-      if (general_sector !== undefined) updateData.general_sector = general_sector;
-      if (specific_sector !== undefined) updateData.specific_sector = specific_sector;
-      if (shares_offered !== undefined) updateData.shares_offered = shares_offered ? BigInt(shares_offered) : null;
-      if (total_value !== undefined) updateData.total_value = total_value ? BigInt(total_value) : null;
-      if (ipo_price !== undefined) updateData.ipo_price = ipo_price;
-      if (assets_growth_1y !== undefined) updateData.assets_growth_1y = assets_growth_1y;
-      if (liabilities_growth_1y !== undefined) updateData.liabilities_growth_1y = liabilities_growth_1y;
-      if (revenue_growth_1y !== undefined) updateData.revenue_growth_1y = revenue_growth_1y;
-      if (net_income_growth_1y !== undefined) updateData.net_income_growth_1y = net_income_growth_1y;
-      if (lead_underwriter !== undefined) updateData.lead_underwriter = lead_underwriter;
-      if (accounting_firm !== undefined) updateData.accounting_firm = accounting_firm;
-      if (legal_consultant !== undefined) updateData.legal_consultant = legal_consultant;
+      if (general_sector !== undefined) updateData.general_sector = general_sector || null;
+      if (specific_sector !== undefined) updateData.specific_sector = specific_sector || null;
+      if (shares_offered !== undefined) updateData.shares_offered = toSafeBigInt(shares_offered);
+      if (total_value !== undefined) updateData.total_value = toSafeBigInt(total_value);
+      if (ipo_price !== undefined) updateData.ipo_price = toSafeNumber(ipo_price);
+      if (assets_growth_1y !== undefined) updateData.assets_growth_1y = toSafeNumber(assets_growth_1y);
+      if (liabilities_growth_1y !== undefined) updateData.liabilities_growth_1y = toSafeNumber(liabilities_growth_1y);
+      if (revenue_growth_1y !== undefined) updateData.revenue_growth_1y = toSafeNumber(revenue_growth_1y);
+      if (net_income_growth_1y !== undefined) updateData.net_income_growth_1y = toSafeNumber(net_income_growth_1y);
+      if (lead_underwriter !== undefined) updateData.lead_underwriter = lead_underwriter || null;
+      if (accounting_firm !== undefined) updateData.accounting_firm = accounting_firm || null;
+      if (legal_consultant !== undefined) updateData.legal_consultant = legal_consultant || null;
 
       await sql`
          UPDATE ipo_listings
@@ -192,7 +208,9 @@ export const PUT: APIRoute = async (context) => {
       if (underwriter_ids !== undefined) {
          await sql`DELETE FROM ipo_underwriters WHERE ipo_listing_id = ${ipoId}`;
          if (underwriter_ids.length > 0) {
-            for (const underwriterId of underwriter_ids) {
+            for (const uid of underwriter_ids) {
+               const underwriterId = typeof uid === 'string' ? parseInt(uid, 10) : Number(uid);
+               if (isNaN(underwriterId) || underwriterId <= 0) continue;
                await sql`INSERT INTO ipo_underwriters (ipo_listing_id, underwriter_id) VALUES (${ipoId}, ${underwriterId})`;
             }
          }
@@ -205,7 +223,7 @@ export const PUT: APIRoute = async (context) => {
             for (const metric of performance_metrics) {
                await sql`
                   INSERT INTO ipo_performance_metrics (ipo_listing_id, metric_name, metric_value, period_days)
-                  VALUES (${ipoId}, ${metric.metric_name || 'return'}, ${metric.metric_value || null}, ${metric.period_days || null})
+                  VALUES (${ipoId}, ${metric.metric_name || 'return'}, ${toSafeNumber(metric.metric_value) as any}, ${toSafeNumber(metric.period_days) as any})
                `;
             }
          }
@@ -241,9 +259,10 @@ export const PUT: APIRoute = async (context) => {
          status: 200,
          headers: { 'Content-Type': 'application/json' },
       });
-   } catch (error) {
+   } catch (error: any) {
       console.error('[PUT /api/ipo-listings/[id]] Error:', error);
-      return new Response(JSON.stringify({ error: 'Internal server error' }), {
+      const errorMessage = error?.message || 'Internal server error';
+      return new Response(JSON.stringify({ error: errorMessage }), {
          status: 500,
          headers: { 'Content-Type': 'application/json' },
       });

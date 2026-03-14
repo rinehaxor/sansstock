@@ -291,7 +291,7 @@ export default function IPOListingForm({ mode, listingId, underwriters, initialD
          {/* Profesi Penunjang */}
          <section className="space-y-4">
             <h2 className="text-lg font-semibold text-gray-900">Profesi Penunjang</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                <div>
                   <Label htmlFor="lead_underwriter">Penjamin Pelaksana Emisi</Label>
                   <Input id="lead_underwriter" {...register('lead_underwriter')} placeholder="Nama penjamin pelaksana" />
@@ -299,6 +299,10 @@ export default function IPOListingForm({ mode, listingId, underwriters, initialD
                <div>
                   <Label htmlFor="accounting_firm">Kantor Akuntan Publik</Label>
                   <Input id="accounting_firm" {...register('accounting_firm')} placeholder="Nama KAP" />
+               </div>
+               <div>
+                  <Label htmlFor="legal_consultant">Konsultan Hukum</Label>
+                  <Input id="legal_consultant" {...register('legal_consultant')} placeholder="Nama konsultan hukum" />
                </div>
             </div>
          </section>
