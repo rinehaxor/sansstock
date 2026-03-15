@@ -1,0 +1,205 @@
+---
+export const prerender = false;
+
+import Layout from '../layouts/Layout.astro';
+
+const siteUrl = import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321');
+const pageTitle = 'Pedoman Siber - EmitenHub';
+const pageDescription = 'Pedoman siber EmitenHub.com. Panduan keamanan digital, etika berinternet, dan perlindungan data bagi pengguna platform kami sesuai regulasi di Indonesia.';
+
+const lastUpdatedDate = new Date().toLocaleDateString('id-ID', { 
+  year: 'numeric', 
+  month: 'long', 
+  day: 'numeric' 
+});
+---
+
+<Layout 
+  title={pageTitle}
+  description={pageDescription}
+  keywords="pedoman siber, keamanan digital, etika internet, perlindungan data, UU ITE, EmitenHub"
+>
+  <Fragment slot="head">
+    {/* Robots Meta */}
+    <meta name="robots" content="index, follow" />
+    
+    {/* Open Graph */}
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={pageDescription} />
+    <meta property="og:url" content={`${siteUrl}/pedoman-siber`} />
+    <meta property="og:site_name" content="EmitenHub" />
+    <meta property="og:locale" content="id_ID" />
+    
+    {/* Twitter Card */}
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={pageTitle} />
+    <meta property="twitter:description" content={pageDescription} />
+    
+    {/* Canonical URL */}
+    <link rel="canonical" href={`${siteUrl}/pedoman-siber`} />
+    
+    {/* Structured Data (JSON-LD) - WebPage */}
+    <script type="application/ld+json" set:html={JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      "name": "Pedoman Siber",
+      "description": pageDescription,
+      "url": `${siteUrl}/pedoman-siber`,
+      "breadcrumb": {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Beranda",
+            "item": siteUrl
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Pedoman Siber",
+            "item": `${siteUrl}/pedoman-siber`
+          }
+        ]
+      }
+    })} />
+  </Fragment>
+
+  <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+    {/* Breadcrumb */}
+    <nav class="mb-6 sm:mb-8 text-sm text-gray-600">
+      <a href="/" class="hover:text-gray-900">Beranda</a>
+      <span class="mx-2">/</span>
+      <span class="text-gray-900">Pedoman Siber</span>
+    </nav>
+
+    {/* Header */}
+    <div class="mb-6 sm:mb-8">
+      <h1 class="text-3xl sm:text-4xl font-bold text-gray-900 mb-3 sm:mb-4">Pedoman Siber</h1>
+      <p class="text-base sm:text-lg text-gray-600">Panduan keamanan digital dan etika berinternet bagi seluruh pengguna EmitenHub</p>
+      <p class="text-sm text-gray-500 mt-2">
+        <strong>Terakhir diperbarui:</strong> {lastUpdatedDate}
+      </p>
+    </div>
+
+    {/* Content */}
+    <div class="prose prose-lg max-w-none">
+      {/* Intro Banner */}
+      <div class="bg-blue-50 border-l-4 border-blue-500 p-4 sm:p-6 mb-8 rounded-r-lg">
+        <div class="flex items-start">
+          <svg class="w-5 h-5 sm:w-6 sm:h-6 text-blue-600 flex-shrink-0 mt-0.5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+          </svg>
+          <div>
+            <h3 class="text-base sm:text-lg font-semibold text-blue-800 mb-2">Keamanan Digital adalah Tanggung Jawab Bersama</h3>
+            <p class="text-sm sm:text-base text-blue-700">
+              Pedoman ini disusun sebagai panduan bagi seluruh pengguna EmitenHub.com untuk menjaga keamanan digital, 
+              melindungi data pribadi, dan menerapkan etika berinternet sesuai dengan peraturan perundang-undangan yang berlaku di Indonesia.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Section 1 */}
+      <section class="mb-6 sm:mb-8">
+        <h2 class="text-xl sm:text-2xl font-bold text-gray-900 mb-3 sm:mb-4">1. Dasar Hukum</h2>
+        <p class="text-sm sm:text-base text-gray-700 mb-4">
+          Pedoman siber ini disusun dengan mengacu pada peraturan perundang-undangan yang berlaku di Indonesia, antara lain:
+        </p>
+        <ul class="list-disc list-inside text-sm sm:text-base text-gray-700 space-y-2">
+          <li><strong>Undang-Undang Nomor 11 Tahun 2008</strong> tentang Informasi dan Transaksi Elektronik (UU ITE) beserta perubahannya (UU No. 19 Tahun 2016)</li>
+          <li><strong>Undang-Undang Nomor 27 Tahun 2022</strong> tentang Pelindungan Data Pribadi (UU PDP)</li>
+          <li><strong>Peraturan Pemerintah Nomor 71 Tahun 2019</strong> tentang Penyelenggaraan Sistem dan Transaksi Elektronik</li>
+          <li><strong>Peraturan Menteri Kominfo Nomor 5 Tahun 2020</strong> tentang Penyelenggara Sistem Elektronik Lingkup Privat</li>
+          <li><strong>Peraturan OJK</strong> terkait informasi dan komunikasi di bidang pasar modal</li>
+        </ul>
+      </section>
+
+      {/* Section 2 */}
+      <section class="mb-6 sm:mb-8">
+        <h2 class="text-xl sm:text-2xl font-bold text-gray-900 mb-3 sm:mb-4">2. Etika Pengguna di Platform</h2>
+        <p class="text-sm sm:text-base text-gray-700 mb-4">
+          Seluruh pengguna EmitenHub.com wajib mematuhi etika berinternet sebagai berikut:
+        </p>
+
+        <h3 class="text-lg sm:text-xl font-semibold text-gray-900 mb-3 mt-5 sm:mt-6">2.1 Konten yang Dilarang</h3>
+        <p class="text-sm sm:text-base text-gray-700 mb-3">Pengguna <strong>dilarang keras</strong> menyebarkan konten yang:</p>
+        <ul class="list-disc list-inside text-sm sm:text-base text-gray-700 space-y-2">
+          <li>Mengandung informasi palsu atau hoaks terkait pasar modal dan emiten</li>
+          <li>Bersifat manipulatif terhadap harga saham atau instrumen keuangan lainnya</li>
+          <li>Mengandung ujaran kebencian, SARA, pornografi, atau kekerasan</li>
+          <li>Melanggar hak cipta atau hak kekayaan intelektual pihak lain</li>
+          <li>Bersifat spam, phishing, atau upaya penipuan</li>
+          <li>Mengganggu ketertiban dan kenyamanan pengguna lain</li>
+        </ul>
+
+        <h3 class="text-lg sm:text-xl font-semibold text-gray-900 mb-3 mt-5 sm:mt-6">2.2 Kewajiban Pengguna</h3>
+        <ul class="list-disc list-inside text-sm sm:text-base text-gray-700 space-y-2">
+          <li>Menggunakan identitas yang benar dan bertanggung jawab</li>
+          <li>Menyampaikan informasi yang akurat dan dapat dipertanggungjawabkan</li>
+          <li>Menghormati privasi pengguna lain</li>
+          <li>Melaporkan konten yang melanggar pedoman ini kepada tim EmitenHub</li>
+        </ul>
+      </section>
+
+      {/* Section 3 */}
+      <section class="mb-6 sm:mb-8">
+        <h2 class="text-xl sm:text-2xl font-bold text-gray-900 mb-3 sm:mb-4">3. Keamanan Akun dan Data Pribadi</h2>
+        
+        <h3 class="text-lg sm:text-xl font-semibold text-gray-900 mb-3 mt-5 sm:mt-6">3.1 Perlindungan Akun</h3>
+        <p class="text-sm sm:text-base text-gray-700 mb-3">Untuk menjaga keamanan akun Anda, kami menyarankan:</p>
+        <ul class="list-disc list-inside text-sm sm:text-base text-gray-700 space-y-2">
+          <li>Menggunakan kata sandi yang kuat (kombinasi huruf besar, huruf kecil, angka, dan simbol)</li>
+          <li>Tidak membagikan informasi login kepada pihak lain</li>
+          <li>Mengaktifkan autentikasi dua faktor (2FA) jika tersedia</li>
+          <li>Segera mengganti kata sandi jika merasa akun telah dikompromikan</li>
+          <li>Logout dari perangkat yang bukan milik pribadi setelah selesai menggunakan</li>
+        </ul>
+
+        <h3 class="text-lg sm:text-xl font-semibold text-gray-900 mb-3 mt-5 sm:mt-6">3.2 Perlindungan Data Pribadi</h3>
+        <p class="text-sm sm:text-base text-gray-700 mb-3">Sesuai dengan UU Pelindungan Data Pribadi (UU PDP), kami berkomitmen untuk:</p>
+        <ul class="list-disc list-inside text-sm sm:text-base text-gray-700 space-y-2">
+          <li>Mengumpulkan data pribadi hanya untuk tujuan yang sah dan transparan</li>
+          <li>Menyimpan data pribadi secara aman dengan enkripsi yang memadai</li>
+          <li>Tidak membagikan data pribadi pengguna kepada pihak ketiga tanpa persetujuan</li>
+          <li>Memberikan hak akses, koreksi, dan penghapusan data kepada pengguna</li>
+          <li>Melaporkan insiden kebocoran data sesuai ketentuan perundang-undangan</li>
+        </ul>
+      </section>
+
+      {/* Section 4 */}
+      <section class="mb-6 sm:mb-8">
+        <h2 class="text-xl sm:text-2xl font-bold text-gray-900 mb-3 sm:mb-4">4. Pelaporan Insiden Keamanan</h2>
+        <p class="text-sm sm:text-base text-gray-700 mb-4">
+          Jika Anda menemukan atau mengalami insiden keamanan siber saat menggunakan EmitenHub, segera laporkan kepada kami. 
+          Insiden yang perlu dilaporkan meliputi:
+        </p>
+        <ul class="list-disc list-inside text-sm sm:text-base text-gray-700 space-y-2 mb-4">
+          <li>Akses tidak sah ke akun Anda</li>
+          <li>Aktivitas mencurigakan pada platform</li>
+          <li>Konten penipuan atau phishing yang mengatasnamakan EmitenHub</li>
+          <li>Bug atau celah keamanan yang Anda temukan</li>
+          <li>Penyalahgunaan data pribadi</li>
+        </ul>
+        
+        <div class="bg-yellow-50 border-l-4 border-yellow-400 p-4 sm:p-6 rounded-r-lg">
+          <div class="flex items-start">
+            <svg class="w-5 h-5 sm:w-6 sm:h-6 text-yellow-600 flex-shrink-0 mt-0.5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+            <div>
+              <h3 class="text-base sm:text-lg font-semibold text-yellow-800 mb-2">Cara Melaporkan</h3>
+              <p class="text-sm sm:text-base text-yellow-700">
+                Laporkan insiden keamanan melalui email ke 
+                <a href="mailto:info@emitenhub.com" class="font-semibold underline">info@emitenhub.com</a> 
+                dengan subjek <strong>"[LAPORAN KEAMANAN]"</strong>. Sertkan detail insiden, waktu kejadian, 
+                dan bukti pendukung jika memungkinkan.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</Layout>
