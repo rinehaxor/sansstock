@@ -1,8 +1,9 @@
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
-import { getAuthenticatedSupabase, getAuthenticatedUser, isAdmin } from '../../../lib/auth';
+import { getAuthenticatedUser, isAdmin } from '../../../lib/auth';
 import { csrfProtection } from '../../../lib/csrf';
+import sql from '../../../lib/db';
 
 // POST /api/ipo-listings/import - Admin only
 // Accepts JSON array of IPO listings with the following structure:
@@ -31,8 +32,8 @@ export const POST: APIRoute = async (context) => {
       return csrfError;
    }
 
-   const authenticatedClient = await getAuthenticatedSupabase(context);
-   if (!authenticatedClient) {
+   const user = await getAuthenticatedUser(context);
+   if (!user) {
       return new Response(JSON.stringify({ error: 'Unauthorized - Please login' }), {
          status: 401,
          headers: { 'Content-Type': 'application/json' },
@@ -110,132 +111,121 @@ export const POST: APIRoute = async (context) => {
             // Get or create underwriters
             const underwriterIds: number[] = [];
             for (const underwriterName of underwriterNames) {
-               const { data: existingUnderwriter } = await authenticatedClient
-                  .from('underwriters')
-                  .select('id')
-                  .eq('name', underwriterName)
-                  .single();
+               const existingRows = await sql`
+                  SELECT id FROM underwriters WHERE name = ${underwriterName} LIMIT 1
+               `;
 
-               if (existingUnderwriter) {
-                  underwriterIds.push(existingUnderwriter.id);
+               if (existingRows.length > 0) {
+                  underwriterIds.push(existingRows[0].id);
                } else {
                   // Create new underwriter
-                  const { data: newUnderwriter, error: underwriterError } = await authenticatedClient
-                     .from('underwriters')
-                     .insert({ name: underwriterName })
-                     .select()
-                     .single();
-
-                  if (newUnderwriter && !underwriterError) {
-                     underwriterIds.push(newUnderwriter.id);
+                  const newRows = await sql`
+                     INSERT INTO underwriters (name) VALUES (${underwriterName}) RETURNING id
+                  `;
+                  if (newRows.length > 0) {
+                     underwriterIds.push(newRows[0].id);
                   }
                }
             }
 
             // Upsert IPO listing (update if exists, insert if not)
-            const { data: existingListing } = await authenticatedClient
-               .from('ipo_listings')
-               .select('id')
-               .eq('ticker_symbol', ticker_symbol)
-               .single();
+            const existingRows = await sql`
+               SELECT id FROM ipo_listings WHERE ticker_symbol = ${ticker_symbol} LIMIT 1
+            `;
 
             let ipoListingId: number;
 
-            if (existingListing) {
+            if (existingRows.length > 0) {
                // Update existing listing
-               const { data: updatedListing, error: updateError } = await authenticatedClient
-                  .from('ipo_listings')
-                  .update({
-                     company_name,
-                     ipo_date,
-                     general_sector: general_sector || null,
-                     specific_sector: specific_sector || null,
-                     shares_offered: shares_offered ? BigInt(shares_offered) : null,
-                     total_value: total_value || null,
-                     ipo_price: ipo_price || null,
-                     assets_growth_1y: assets_growth_1y ?? null,
-                     liabilities_growth_1y: liabilities_growth_1y ?? null,
-                     revenue_growth_1y: revenue_growth_1y ?? null,
-                     net_income_growth_1y: net_income_growth_1y ?? null,
-                     lead_underwriter: lead_underwriter || null,
-                     accounting_firm: accounting_firm || null,
-                     legal_consultant: legal_consultant || null,
-                  })
-                  .eq('ticker_symbol', ticker_symbol)
-                  .select()
-                  .single();
+               const updatedRows = await sql`
+                  UPDATE ipo_listings SET
+                     company_name = ${company_name},
+                     ipo_date = ${ipo_date},
+                     general_sector = ${general_sector || null},
+                     specific_sector = ${specific_sector || null},
+                     shares_offered = ${shares_offered ? BigInt(shares_offered) : null},
+                     total_value = ${total_value || null},
+                     ipo_price = ${ipo_price || null},
+                     assets_growth_1y = ${assets_growth_1y ?? null},
+                     liabilities_growth_1y = ${liabilities_growth_1y ?? null},
+                     revenue_growth_1y = ${revenue_growth_1y ?? null},
+                     net_income_growth_1y = ${net_income_growth_1y ?? null},
+                     lead_underwriter = ${lead_underwriter || null},
+                     accounting_firm = ${accounting_firm || null},
+                     legal_consultant = ${legal_consultant || null}
+                  WHERE ticker_symbol = ${ticker_symbol}
+                  RETURNING id
+               `;
 
-               if (updateError) {
+               if (updatedRows.length === 0) {
                   results.failed++;
-                  results.errors.push(`Error updating ${ticker_symbol}: ${updateError.message}`);
+                  results.errors.push(`Error updating ${ticker_symbol}: no rows returned`);
                   continue;
                }
 
-               ipoListingId = updatedListing.id;
+               ipoListingId = updatedRows[0].id;
             } else {
                // Insert new listing
-               const { data: newListing, error: insertError } = await authenticatedClient
-                  .from('ipo_listings')
-                  .insert({
-                     ticker_symbol,
-                     company_name,
-                     ipo_date,
-                     general_sector: general_sector || null,
-                     specific_sector: specific_sector || null,
-                     shares_offered: shares_offered ? BigInt(shares_offered) : null,
-                     total_value: total_value || null,
-                     ipo_price: ipo_price || null,
-                     assets_growth_1y: assets_growth_1y ?? null,
-                     liabilities_growth_1y: liabilities_growth_1y ?? null,
-                     revenue_growth_1y: revenue_growth_1y ?? null,
-                     net_income_growth_1y: net_income_growth_1y ?? null,
-                     lead_underwriter: lead_underwriter || null,
-                     accounting_firm: accounting_firm || null,
-                     legal_consultant: legal_consultant || null,
-                  })
-                  .select()
-                  .single();
+               const insertedRows = await sql`
+                  INSERT INTO ipo_listings (
+                     ticker_symbol, company_name, ipo_date, general_sector, specific_sector,
+                     shares_offered, total_value, ipo_price,
+                     assets_growth_1y, liabilities_growth_1y, revenue_growth_1y, net_income_growth_1y,
+                     lead_underwriter, accounting_firm, legal_consultant
+                  ) VALUES (
+                     ${ticker_symbol}, ${company_name}, ${ipo_date},
+                     ${general_sector || null}, ${specific_sector || null},
+                     ${shares_offered ? BigInt(shares_offered) : null},
+                     ${total_value || null}, ${ipo_price || null},
+                     ${assets_growth_1y ?? null}, ${liabilities_growth_1y ?? null},
+                     ${revenue_growth_1y ?? null}, ${net_income_growth_1y ?? null},
+                     ${lead_underwriter || null}, ${accounting_firm || null}, ${legal_consultant || null}
+                  )
+                  RETURNING id
+               `;
 
-               if (insertError) {
+               if (insertedRows.length === 0) {
                   results.failed++;
-                  results.errors.push(`Error inserting ${ticker_symbol}: ${insertError.message}`);
+                  results.errors.push(`Error inserting ${ticker_symbol}: no rows returned`);
                   continue;
                }
 
-               ipoListingId = newListing.id;
+               ipoListingId = insertedRows[0].id;
             }
 
             // Update underwriters for this IPO
             // Delete existing underwriters
-            await authenticatedClient.from('ipo_underwriters').delete().eq('ipo_listing_id', ipoListingId);
+            await sql`DELETE FROM ipo_underwriters WHERE ipo_listing_id = ${ipoListingId}`;
 
             // Add new underwriters
             if (underwriterIds.length > 0) {
-               const ipoUnderwriters = underwriterIds.map((underwriterId) => ({
-                  ipo_listing_id: ipoListingId,
-                  underwriter_id: underwriterId,
-               }));
-
-               await authenticatedClient.from('ipo_underwriters').insert(ipoUnderwriters);
+               for (const underwriterId of underwriterIds) {
+                  await sql`
+                     INSERT INTO ipo_underwriters (ipo_listing_id, underwriter_id)
+                     VALUES (${ipoListingId}, ${underwriterId})
+                  `;
+               }
             }
 
             // Update performance metrics
             // Delete existing metrics
-            await authenticatedClient.from('ipo_performance_metrics').delete().eq('ipo_listing_id', ipoListingId);
+            await sql`DELETE FROM ipo_performance_metrics WHERE ipo_listing_id = ${ipoListingId}`;
 
             // Add new metrics
             if (performance_metrics.length > 0) {
                const metrics = performance_metrics
-                  .filter((metric: any) => metric.metric_value !== null && metric.metric_value !== undefined)
-                  .map((metric: any) => ({
-                     ipo_listing_id: ipoListingId,
-                     metric_name: metric.metric_name || 'return',
-                     metric_value: metric.metric_value,
-                     period_days: metric.period_days || null,
-                  }));
+                  .filter((metric: any) => metric.metric_value !== null && metric.metric_value !== undefined);
 
-               if (metrics.length > 0) {
-                  await authenticatedClient.from('ipo_performance_metrics').insert(metrics);
+               for (const metric of metrics) {
+                  await sql`
+                     INSERT INTO ipo_performance_metrics (ipo_listing_id, metric_name, metric_value, period_days)
+                     VALUES (
+                        ${ipoListingId},
+                        ${metric.metric_name || 'return'},
+                        ${metric.metric_value},
+                        ${metric.period_days || null}
+                     )
+                  `;
                }
             }
 
@@ -267,4 +257,3 @@ export const POST: APIRoute = async (context) => {
       });
    }
 };
-
