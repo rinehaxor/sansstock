@@ -441,29 +441,19 @@ const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href
 	
 	/* Prevent layout shift during font load */
 	body {
-		/* Reserve space to prevent shift - use fixed dimensions */
 		min-height: 100vh;
 		width: 100%;
 		position: relative;
-		/* Use system font initially, Inter will load later */
-		/* Remove font-sans class to prevent Tailwind font conflict */
 		font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-		/* Match Inter's metrics to prevent shift - Inter has aspect ratio of ~0.52 */
-		/* font-size-adjust helps maintain consistent text size when font swaps */
 		font-size-adjust: 0.52;
-		/* Prevent layout shifts from content changes */
 		overflow-x: hidden;
-		/* Keep consistent line-height to prevent shifts */
 		line-height: 1.5;
-		/* Prevent font loading from causing shifts */
 		font-synthesis: none;
-		/* Force GPU acceleration to prevent layout shifts */
-		transform: translateZ(0);
-		/* Use contain to isolate layout calculations */
-		contain: layout style paint;
-		/* Ensure stable dimensions */
+		/* JANGAN pakai transform/will-change/contain:layout di sini!
+		   Semua properti itu membuat stacking context baru sehingga
+		   position:fixed anak-elemen jadi relatif ke <body>, bukan viewport.
+		   Akibatnya modal tidak bisa center di tengah layar. */
 		box-sizing: border-box;
-		/* Prevent margin collapse that could cause shifts */
 		margin: 0;
 		padding: 0;
 	}
@@ -488,13 +478,8 @@ const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href
 	
 	/* Prevent layout shifts from header */
 	header {
-		contain: layout style paint;
-		/* Ensure header has stable dimensions */
 		min-height: 64px;
 		height: 64px;
-		/* Prevent layout shift during render */
-		transform: translateZ(0);
-		will-change: auto;
 	}
 	
 	/* TradingView Widget - Prevent horizontal scroll */
