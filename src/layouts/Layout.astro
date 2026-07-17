@@ -16,7 +16,7 @@ const {
 	title = 'EmitenHub - Berita Ekonomi & Analisis Pasar',
 	description = 'EmitenHub.com - Portal berita ekonomi, saham, dan analisis pasar terpercaya',
 	keywords = 'berita ekonomi, saham, pasar modal, analisis finansial, investasi',
-	image = '/logo.png'
+	image = '/og-image.png'
 } = Astro.props;
 
 // Ensure image is absolute URL
@@ -52,11 +52,14 @@ const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href
 		<meta property="og:title" content={title} />
 		<meta property="og:description" content={description} />
 		<meta property="og:image" content={ogImage} />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
 		<meta property="og:image:alt" content={title} />
 		<meta property="og:site_name" content="EmitenHub" />
 		
 		<!-- Twitter -->
 		<meta name="twitter:card" content="summary_large_image" />
+		<meta name="twitter:site" content="@emitenhub" />
 		<meta name="twitter:url" content={Astro.url.href} />
 		<meta name="twitter:title" content={title} />
 		<meta name="twitter:description" content={description} />

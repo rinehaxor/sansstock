@@ -881,6 +881,8 @@ function TagMultiSelect({ allTags, selected, onToggle, onTagCreated }: { allTags
    const [isCreatingTag, setIsCreatingTag] = useState(false);
    const [newTagName, setNewTagName] = useState('');
    const [newlyCreatedTags, setNewlyCreatedTags] = useState<Array<{ id: number; name: string }>>([]);
+   const [bulkInput, setBulkInput] = useState('');
+   const [isBulkCreating, setIsBulkCreating] = useState(false);
 
    // Combine original tags with newly created tags
    const combinedTags = [...allTags, ...newlyCreatedTags];
@@ -891,6 +893,65 @@ function TagMultiSelect({ allTags, selected, onToggle, onTagCreated }: { allTags
    const queryLower = query.toLowerCase().trim();
    const tagExists = queryLower && uniqueTags.some((t) => t.name.toLowerCase() === queryLower);
    const canCreateTag = queryLower && queryLower.length >= 2 && !tagExists;
+
+   // Bulk add tags from comma-separated input
+   const handleBulkAdd = async () => {
+      const names = bulkInput
+         .split(',')
+         .map((s) => s.trim())
+         .filter((s) => s.length >= 2);
+      if (names.length === 0) return;
+
+      setIsBulkCreating(true);
+      let csrfToken = '';
+      try {
+         const csrfRes = await fetch('/api/auth/csrf-token', { method: 'GET', credentials: 'include' });
+         if (csrfRes.ok) {
+            const csrfData = await csrfRes.json();
+            csrfToken = csrfData.csrfToken || '';
+         }
+      } catch {}
+
+      const results: Array<{ id: number; name: string }> = [];
+      for (const name of names) {
+         // If tag already exists locally, just select it
+         const existing = uniqueTags.find((t) => t.name.toLowerCase() === name.toLowerCase());
+         if (existing) {
+            if (!selected.includes(existing.id)) onToggle(existing.id);
+            continue;
+         }
+         // Create new tag
+         try {
+            const res = await fetch('/api/tags', {
+               method: 'POST',
+               headers: { 'Content-Type': 'application/json', ...(csrfToken && { 'X-CSRF-Token': csrfToken }) },
+               body: JSON.stringify({ name }),
+               credentials: 'include',
+            });
+            if (res.ok) {
+               const data = await res.json();
+               const newTag = data.data;
+               results.push({ id: newTag.id, name: newTag.name });
+               setNewlyCreatedTags((prev) => {
+                  if (prev.some((t) => t.id === newTag.id)) return prev;
+                  return [...prev, { id: newTag.id, name: newTag.name }];
+               });
+               if (onTagCreated) onTagCreated({ id: newTag.id, name: newTag.name });
+               onToggle(newTag.id);
+            } else {
+               const err = await res.json().catch(() => ({}));
+               toast.error(`Gagal membuat tag "${name}": ${err.error || 'Error'}`);
+            }
+         } catch {
+            toast.error(`Gagal membuat tag "${name}"`);
+         }
+      }
+      if (results.length > 0) {
+         toast.success(`${results.length} tag berhasil ditambahkan!`);
+      }
+      setBulkInput('');
+      setIsBulkCreating(false);
+   };
 
    useEffect(() => {
       const onEsc = (e: KeyboardEvent) => {
@@ -969,13 +1030,39 @@ function TagMultiSelect({ allTags, selected, onToggle, onTagCreated }: { allTags
 
    return (
       <div className="relative">
+         {/* Bulk input: paste multiple tags separated by commas */}
+         <div className="flex gap-2 mb-2">
+            <Input
+               placeholder="Paste tags: saham, ihsg, bursa..."
+               value={bulkInput}
+               onChange={(e) => setBulkInput(e.target.value)}
+               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleBulkAdd(); } }}
+               className="h-9 text-sm flex-1"
+               disabled={isBulkCreating}
+            />
+            <button
+               type="button"
+               onClick={handleBulkAdd}
+               disabled={isBulkCreating || bulkInput.trim().length < 2}
+               className="h-9 px-3 rounded-md bg-green-600 text-white text-xs font-medium hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap transition-colors"
+            >
+               {isBulkCreating ? (
+                  <span className="flex items-center gap-1">
+                     <span className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin inline-block"></span>
+                     Proses...
+                  </span>
+               ) : '+ Tambah'}
+            </button>
+         </div>
+         <p className="text-xs text-muted-foreground mb-2">Pisahkan dengan koma untuk tambah banyak tag sekaligus. Tekan Enter atau klik Tambah.</p>
+
          <button
             type="button"
             onClick={() => setOpen((o) => !o)}
             className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm hover:border-input/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             aria-expanded={open}
          >
-            <span className={cn('truncate', selected.length ? 'text-foreground' : 'text-muted-foreground')}>{selected.length > 0 ? `${selected.length} tag dipilih` : 'Pilih tags...'}</span>
+            <span className={cn('truncate', selected.length ? 'text-foreground' : 'text-muted-foreground')}>{selected.length > 0 ? `${selected.length} tag dipilih` : 'Pilih tags dari daftar...'}</span>
             <svg className="h-4 w-4 opacity-70" viewBox="0 0 20 20" fill="currentColor">
                <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 10.94l3.71-3.71a.75.75 0 111.06 1.06l-4.24 4.24a.75.75 0 01-1.06 0L5.21 8.29a.75.75 0 01.02-1.08z" clipRule="evenodd" />
             </svg>

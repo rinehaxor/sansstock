@@ -465,7 +465,7 @@ const tags = allKeywords.join(', ') || '';
     {article.published_at && <meta property="article:published_time" content={article.published_at} />}
     {article.updated_at && <meta property="article:modified_time" content={article.updated_at} />}
     {article.categories && <meta property="article:section" content={article.categories.name} />}
-    <meta property="article:author" content="EmitenHub" />
+    <meta property="article:author" content={article.authors?.name || 'Tim Redaksi EmitenHub'} />
     {article.article_tags && article.article_tags.length > 0 && (
       article.article_tags.map((at: any) => at.tags && (
         <meta property="article:tag" content={at.tags.name} />
@@ -477,6 +477,8 @@ const tags = allKeywords.join(', ') || '';
     <meta name="twitter:title" content={metaTitle} />
     <meta name="twitter:description" content={metaDescription} />
     {thumbnailAltText && <meta name="twitter:image:alt" content={thumbnailAltText} />}
+    <meta name="twitter:site" content="@emitenhub" />
+    <meta name="twitter:creator" content={article.authors?.name ? `@${article.authors.name}` : '@emitenhub'} />
     
     {/* Canonical URL */}
     <link rel="canonical" href={articleUrl} />
@@ -610,7 +612,7 @@ const tags = allKeywords.join(', ') || '';
           "@type": "ListItem",
           "position": 3,
           "name": article.categories.name,
-          "item": `${siteUrl}/categories/${article.categories.slug}`
+          "item": `${siteUrl}/${article.categories.slug}`
         });
       }
       

@@ -27,7 +27,7 @@ const siteUrl = import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${
 const tagUrl = `${siteUrl}/tags/${tag.slug}`;
 const pageTitle = `${tag.name} - EmitenHub`;
 const pageDescription = tag.description || `Semua artikel dengan tag ${tag.name} di EmitenHub. Temukan berita dan analisis terkait ${tag.name}.`;
-const pageImage = `${siteUrl}/logo.png`;
+const pageImage = `${siteUrl}/og-image.png`;
 
 // Fetch articles for list section with pagination
 const page = parseInt(Astro.url.searchParams.get('page') || '1');
@@ -132,6 +132,7 @@ function getCategoryColor(categoryName: string): string {
       
       {/* Twitter Card */}
       <meta name="twitter:card" content="summary_large_image" />
+      <meta name="twitter:site" content="@emitenhub" />
       <meta name="twitter:title" content={pageTitle} />
       <meta name="twitter:description" content={pageDescription} />
       <meta name="twitter:image" content={pageImage} />
