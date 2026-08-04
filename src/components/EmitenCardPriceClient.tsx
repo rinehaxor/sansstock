@@ -23,7 +23,66 @@ export default function EmitenCardPriceClient({ ticker }: EmitenCardPriceClientP
    useEffect(() => {
       let cancelled = false;
 
+      async function parseAndSetResult(result: any) {
+         if (!cancelled && result) {
+            const meta = result.meta;
+            const price = meta.regularMarketPrice ?? meta.previousClose ?? 0;
+            const prevClose = meta.chartPreviousClose ?? meta.previousClose ?? price;
+            const change = price - prevClose;
+            const changePercent = prevClose !== 0 ? (change / prevClose) * 100 : 0;
+
+            const vol = meta.regularMarketVolume ?? 0;
+            let volumeFormatted = '-';
+            if (vol >= 1_000_000_000) volumeFormatted = `${(vol / 1_000_000_000).toFixed(2)}M`;
+            else if (vol >= 1_000_000) volumeFormatted = `${(vol / 1_000_000).toFixed(2)}Jt`;
+            else if (vol >= 1_000) volumeFormatted = `${(vol / 1_000).toFixed(2)}Rb`;
+            else if (vol > 0) volumeFormatted = vol.toString();
+
+            const mc = meta.marketCap ?? null;
+            let marketCapFormatted = '-';
+            if (mc >= 1_000_000_000_000) marketCapFormatted = `Rp ${(mc / 1_000_000_000_000).toFixed(2)}T`;
+            else if (mc >= 1_000_000_000) marketCapFormatted = `Rp ${(mc / 1_000_000_000).toFixed(2)}M`;
+            else if (mc >= 1_000_000) marketCapFormatted = `Rp ${(mc / 1_000_000).toFixed(2)}Jt`;
+            else if (mc > 0) marketCapFormatted = `Rp ${mc.toLocaleString('id-ID')}`;
+
+            setData({
+               name: meta.shortName || meta.longName || ticker,
+               price,
+               priceFormatted: `Rp ${price.toLocaleString('id-ID')}`,
+               change,
+               changePercent,
+               changeFormatted: `${change >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`,
+               changeType: change > 0 ? 'positive' : change < 0 ? 'negative' : 'neutral',
+               volumeFormatted,
+               marketCapFormatted,
+            });
+            setLoading(false);
+            return true;
+         }
+         return false;
+      }
+
       async function fetchPrice() {
+         const symbol = ticker.endsWith('.JK') ? ticker : `${ticker}.JK`;
+
+         // 1. Coba fetch langsung dari client browser ke Yahoo Finance query1/query2
+         // (User's browser IP is NOT rate-limited like VPS server IP)
+         const directUrls = [`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=1d`, `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=1d`];
+
+         for (const url of directUrls) {
+            try {
+               const res = await fetch(url);
+               if (res.ok) {
+                  const json = await res.json();
+                  const result = json.chart?.result?.[0];
+                  if (await parseAndSetResult(result)) return;
+               }
+            } catch {
+               // CORS atau network restriction di browser tertentu, lanjut fallback
+            }
+         }
+
+         // 2. Fallback: Coba API internal /api/emiten/[ticker]/price
          try {
             const res = await fetch(`/api/emiten/${ticker}/price`);
             if (res.ok) {
@@ -35,51 +94,16 @@ export default function EmitenCardPriceClient({ ticker }: EmitenCardPriceClientP
                }
             }
          } catch {
-            // ignore & fallback
+            // ignore
          }
 
-         // Fallback via Yahoo proxy
+         // 3. Fallback: Coba backend proxy /api/yahoo-proxy
          try {
-            const symbol = ticker.endsWith('.JK') ? ticker : `${ticker}.JK`;
             const res = await fetch(`/api/yahoo-proxy?symbol=${symbol}&range=1d&interval=1d`);
             if (res.ok) {
                const json = await res.json();
                const result = json.chart?.result?.[0];
-               if (!cancelled && result) {
-                  const meta = result.meta;
-                  const price = meta.regularMarketPrice ?? meta.previousClose ?? 0;
-                  const prevClose = meta.chartPreviousClose ?? meta.previousClose ?? price;
-                  const change = price - prevClose;
-                  const changePercent = prevClose !== 0 ? (change / prevClose) * 100 : 0;
-
-                  // Helper volume formatting
-                  const vol = meta.regularMarketVolume ?? 0;
-                  let volumeFormatted = '-';
-                  if (vol >= 1_000_000_000) volumeFormatted = `${(vol / 1_000_000_000).toFixed(2)}M`;
-                  else if (vol >= 1_000_000) volumeFormatted = `${(vol / 1_000_000).toFixed(2)}Jt`;
-                  else if (vol >= 1_000) volumeFormatted = `${(vol / 1_000).toFixed(2)}Rb`;
-                  else if (vol > 0) volumeFormatted = vol.toString();
-
-                  // Helper market cap formatting
-                  const mc = meta.marketCap ?? null;
-                  let marketCapFormatted = '-';
-                  if (mc >= 1_000_000_000_000) marketCapFormatted = `Rp ${(mc / 1_000_000_000_000).toFixed(2)}T`;
-                  else if (mc >= 1_000_000_000) marketCapFormatted = `Rp ${(mc / 1_000_000_000).toFixed(2)}M`;
-                  else if (mc >= 1_000_000) marketCapFormatted = `Rp ${(mc / 1_000_000).toFixed(2)}Jt`;
-                  else if (mc > 0) marketCapFormatted = `Rp ${mc.toLocaleString('id-ID')}`;
-
-                  setData({
-                     name: meta.shortName || meta.longName || ticker,
-                     price,
-                     priceFormatted: `Rp ${price.toLocaleString('id-ID')}`,
-                     change,
-                     changePercent,
-                     changeFormatted: `${change >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`,
-                     changeType: change > 0 ? 'positive' : change < 0 ? 'negative' : 'neutral',
-                     volumeFormatted,
-                     marketCapFormatted,
-                  });
-               }
+               if (await parseAndSetResult(result)) return;
             }
          } catch {
             // ignore

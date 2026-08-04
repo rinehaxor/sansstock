@@ -17,7 +17,7 @@ const ALLOWED_RANGES = ['1d', '5d', '1mo', '3mo', '6mo', '1y', '2y', '5y', 'max'
 
 // Simple rate limiter
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
-const RATE_LIMIT = 30; // requests per minute
+const RATE_LIMIT = 300; // requests per minute (24+ cards per page)
 
 function isRateLimited(ip: string): boolean {
    const now = Date.now();
@@ -84,24 +84,39 @@ export const GET: APIRoute = async ({ url, request }) => {
    const yahooSymbol = cleanSymbol.endsWith('.JK') ? cleanSymbol : `${cleanSymbol}.JK`;
 
    try {
-      const yahooUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${yahooSymbol}?interval=${interval}&range=${range}`;
+      // Try query1 first, then fallback to query2
+      const hosts = ['https://query1.finance.yahoo.com', 'https://query2.finance.yahoo.com'];
 
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 8000);
+      let res: Response | null = null;
 
-      const res = await fetch(yahooUrl, {
-         headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            Accept: 'application/json',
-            'Accept-Language': 'en-US,en;q=0.9',
-         },
-         signal: controller.signal,
-      });
+      for (const host of hosts) {
+         const yahooUrl = `${host}/v8/finance/chart/${yahooSymbol}?interval=${interval}&range=${range}`;
+         const controller = new AbortController();
+         const timeout = setTimeout(() => controller.abort(), 5000);
 
-      clearTimeout(timeout);
+         try {
+            const fetchRes = await fetch(yahooUrl, {
+               headers: {
+                  'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+                  Accept: 'application/json, text/plain, */*',
+                  'Accept-Language': 'en-US,en;q=0.9,id;q=0.8',
+                  'Cache-Control': 'no-cache',
+               },
+               signal: controller.signal,
+            });
+            clearTimeout(timeout);
 
-      if (!res.ok) {
-         return new Response(JSON.stringify({ error: `Yahoo Finance error: ${res.status}`, data: null }), {
+            if (fetchRes.ok) {
+               res = fetchRes;
+               break;
+            }
+         } catch {
+            clearTimeout(timeout);
+         }
+      }
+
+      if (!res || !res.ok) {
+         return new Response(JSON.stringify({ error: `Yahoo Finance error: ${res?.status || 500}`, data: null }), {
             status: 200, // Return 200 agar client bisa handle gracefully
             headers,
          });

@@ -56,6 +56,36 @@ function formatNum(n: number): string {
    return n.toLocaleString('id-ID');
 }
 
+function parseYahooResult(ticker: string, result: any): PriceData | null {
+   if (!result) return null;
+   const meta = result.meta;
+   const price = meta.regularMarketPrice ?? meta.previousClose ?? 0;
+   const prevClose = meta.chartPreviousClose ?? meta.previousClose ?? price;
+   const change = price - prevClose;
+   const changePercent = prevClose !== 0 ? (change / prevClose) * 100 : 0;
+
+   return {
+      name: meta.shortName || meta.longName || ticker,
+      price,
+      priceFormatted: `Rp ${price.toLocaleString('id-ID')}`,
+      change,
+      changePercent,
+      changeFormatted: `${change >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`,
+      changeType: change > 0 ? 'positive' : change < 0 ? 'negative' : 'neutral',
+      previousClose: prevClose,
+      open: meta.regularMarketOpen ?? 0,
+      dayHigh: meta.regularMarketDayHigh ?? 0,
+      dayLow: meta.regularMarketDayLow ?? 0,
+      volume: meta.regularMarketVolume ?? 0,
+      volumeFormatted: formatVolume(meta.regularMarketVolume ?? 0),
+      marketCap: meta.marketCap ?? null,
+      marketCapFormatted: formatMarketCap(meta.marketCap ?? null),
+      weekHigh52: meta.fiftyTwoWeekHigh ?? 0,
+      weekLow52: meta.fiftyTwoWeekLow ?? 0,
+      marketState: meta.marketState ?? 'CLOSED',
+   };
+}
+
 /**
  * Fetch via our Yahoo proxy endpoint (server-side proxy, no CORS issues)
  */
@@ -65,39 +95,8 @@ async function fetchViaYahooProxy(ticker: string): Promise<PriceData | null> {
       const res = await fetch(`/api/yahoo-proxy?symbol=${symbol}&range=1d&interval=1d`);
       if (!res.ok) return null;
       const json = await res.json();
-
-      // Check if proxy returned error
       if (json.error && !json.chart) return null;
-
-      const result = json.chart?.result?.[0];
-      if (!result) return null;
-
-      const meta = result.meta;
-      const price = meta.regularMarketPrice ?? meta.previousClose ?? 0;
-      const prevClose = meta.chartPreviousClose ?? meta.previousClose ?? price;
-      const change = price - prevClose;
-      const changePercent = prevClose !== 0 ? (change / prevClose) * 100 : 0;
-
-      return {
-         name: meta.shortName || meta.longName || ticker,
-         price,
-         priceFormatted: `Rp ${price.toLocaleString('id-ID')}`,
-         change,
-         changePercent,
-         changeFormatted: `${change >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`,
-         changeType: change > 0 ? 'positive' : change < 0 ? 'negative' : 'neutral',
-         previousClose: prevClose,
-         open: meta.regularMarketOpen ?? 0,
-         dayHigh: meta.regularMarketDayHigh ?? 0,
-         dayLow: meta.regularMarketDayLow ?? 0,
-         volume: meta.regularMarketVolume ?? 0,
-         volumeFormatted: formatVolume(meta.regularMarketVolume ?? 0),
-         marketCap: meta.marketCap ?? null,
-         marketCapFormatted: formatMarketCap(meta.marketCap ?? null),
-         weekHigh52: meta.fiftyTwoWeekHigh ?? 0,
-         weekLow52: meta.fiftyTwoWeekLow ?? 0,
-         marketState: meta.marketState ?? 'CLOSED',
-      };
+      return parseYahooResult(ticker, json.chart?.result?.[0]);
    } catch {
       return null;
    }
@@ -106,7 +105,7 @@ async function fetchViaYahooProxy(ticker: string): Promise<PriceData | null> {
 export default function EmitenPriceClient({ ticker, serverData }: EmitenPriceClientProps) {
    const [data, setData] = useState<PriceData | null>(serverData ?? null);
    const [loading, setLoading] = useState(!serverData);
-   const [source, setSource] = useState<'server' | 'proxy' | 'none'>(serverData ? 'server' : 'none');
+   const [source, setSource] = useState<'server' | 'proxy' | 'client' | 'none'>(serverData ? 'server' : 'none');
 
    useEffect(() => {
       if (serverData) return; // Sudah ada data dari server
@@ -115,8 +114,32 @@ export default function EmitenPriceClient({ ticker, serverData }: EmitenPriceCli
 
       async function fetchPrice() {
          setLoading(true);
+         const symbol = ticker.endsWith('.JK') ? ticker : `${ticker}.JK`;
 
-         // 1. Coba dari API internal (emiten price endpoint)
+         // 1. Coba fetch langsung dari client browser ke Yahoo Finance query1/query2
+         // (User's browser IP is NOT rate-limited like VPS server IP)
+         const directUrls = [`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=1d`, `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=1d`];
+
+         for (const url of directUrls) {
+            try {
+               const res = await fetch(url);
+               if (res.ok) {
+                  const json = await res.json();
+                  const result = json.chart?.result?.[0];
+                  const parsed = parseYahooResult(ticker, result);
+                  if (!cancelled && parsed) {
+                     setData(parsed);
+                     setSource('client');
+                     setLoading(false);
+                     return;
+                  }
+               }
+            } catch {
+               // CORS atau network restriction, lanjut fallback
+            }
+         }
+
+         // 2. Coba dari API internal (emiten price endpoint)
          try {
             const res = await fetch(`/api/emiten/${ticker}/price`);
             if (res.ok) {
@@ -133,7 +156,7 @@ export default function EmitenPriceClient({ ticker, serverData }: EmitenPriceCli
             // lanjut ke fallback
          }
 
-         // 2. Fallback: fetch via Yahoo proxy (server-side proxy, no CORS issue)
+         // 3. Fallback: fetch via Yahoo proxy (server-side proxy, no CORS issue)
          try {
             const proxyData = await fetchViaYahooProxy(ticker);
             if (!cancelled && proxyData) {
