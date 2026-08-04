@@ -160,7 +160,7 @@ function invalidateYahooAuth(): void {
  * Fetch dari Yahoo Finance API dengan crumb+cookie authentication.
  * Otomatis retry 1x dengan crumb baru jika gagal 401/403.
  */
-async function yahooFetch(url: string, timeoutMs: number = 8000): Promise<any | null> {
+async function yahooFetch(url: string, timeoutMs: number = 5000): Promise<any | null> {
    for (let attempt = 0; attempt < 2; attempt++) {
       const auth = await getYahooAuth();
 

@@ -3,6 +3,7 @@ export const prerender = false;
 
 import Layout from '../../layouts/Layout.astro';
 import EmitenChart from '../../components/EmitenChart.tsx';
+import EmitenPriceClient from '../../components/EmitenPriceClient.tsx';
 import sql from '../../lib/db';
 import { getEmitenProfile, getEmitenPrice, getEmitenHistory } from '../../lib/emiten';
 
@@ -144,67 +145,13 @@ function formatNum(n: number): string {
               )}
             </div>
 
-            {price ? (
-              <div class="text-right">
-                <p class="text-3xl font-bold text-gray-900">{price.priceFormatted}</p>
-                <span class={`inline-flex items-center gap-1 text-sm font-semibold px-2.5 py-1 rounded-full mt-1 ${
-                  price.changeType === 'positive'
-                    ? 'bg-green-100 text-green-700'
-                    : price.changeType === 'negative'
-                    ? 'bg-red-100 text-red-700'
-                    : 'bg-gray-100 text-gray-600'
-                }`}>
-                  {price.changeType === 'positive' ? '▲' : price.changeType === 'negative' ? '▼' : '–'}
-                  {price.changeFormatted}
-                </span>
-                <p class="text-xs text-gray-400 mt-1">
-                  {price.marketState === 'REGULAR' ? 'Pasar buka' : 'Pasar tutup'} · IDR
-                </p>
-              </div>
-            ) : (
-              <div class="text-right animate-pulse">
-                <div class="h-9 bg-gray-200 rounded w-36 ml-auto mb-2"></div>
-                <div class="h-6 bg-gray-100 rounded w-24 ml-auto"></div>
-              </div>
-            )}
+            <!-- Client-side price component with Yahoo fallback -->
+            <EmitenPriceClient
+              client:load
+              ticker={tickerUpper}
+              serverData={price ?? null}
+            />
           </div>
-
-          {price && (
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-5 border-t border-gray-100">
-              <div>
-                <p class="text-xs text-gray-500 mb-0.5">Open</p>
-                <p class="text-sm font-semibold text-gray-800">Rp {formatNum(price.open)}</p>
-              </div>
-              <div>
-                <p class="text-xs text-gray-500 mb-0.5">Prev Close</p>
-                <p class="text-sm font-semibold text-gray-800">Rp {formatNum(price.previousClose)}</p>
-              </div>
-              <div>
-                <p class="text-xs text-gray-500 mb-0.5">Day High</p>
-                <p class="text-sm font-semibold text-green-700">Rp {formatNum(price.dayHigh)}</p>
-              </div>
-              <div>
-                <p class="text-xs text-gray-500 mb-0.5">Day Low</p>
-                <p class="text-sm font-semibold text-red-600">Rp {formatNum(price.dayLow)}</p>
-              </div>
-              <div>
-                <p class="text-xs text-gray-500 mb-0.5">Volume</p>
-                <p class="text-sm font-semibold text-gray-800">{price.volumeFormatted}</p>
-              </div>
-              <div>
-                <p class="text-xs text-gray-500 mb-0.5">Market Cap</p>
-                <p class="text-sm font-semibold text-gray-800">{price.marketCapFormatted}</p>
-              </div>
-              <div>
-                <p class="text-xs text-gray-500 mb-0.5">52W High</p>
-                <p class="text-sm font-semibold text-gray-800">Rp {formatNum(price.weekHigh52)}</p>
-              </div>
-              <div>
-                <p class="text-xs text-gray-500 mb-0.5">52W Low</p>
-                <p class="text-sm font-semibold text-gray-800">Rp {formatNum(price.weekLow52)}</p>
-              </div>
-            </div>
-          )}
         </div>
 
         <!-- ── Grafik Historis ── -->

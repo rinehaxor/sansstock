@@ -57,10 +57,53 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
          setIsLoading(true);
          setError(null);
          try {
+            // 1. Coba dari API internal (server-side)
             const res = await fetch(`/api/emiten/${ticker}/history?range=${range}`);
-            if (!res.ok) throw new Error('Gagal memuat data histori');
-            const json = await res.json();
-            setCurrentData(json.data ?? []);
+            if (res.ok) {
+               const json = await res.json();
+               if (json.data && json.data.length > 0) {
+                  setCurrentData(json.data);
+                  return;
+               }
+            }
+
+            // 2. Fallback: fetch langsung dari Yahoo Finance via browser
+            //    (untuk kasus IP VPS diblokir Yahoo)
+            const symbol = ticker.endsWith('.JK') ? ticker : `${ticker}.JK`;
+            const intervalMap: Record<string, string> = {
+               '1mo': '1d',
+               '3mo': '1d',
+               '6mo': '1d',
+               '1y': '1d',
+               '2y': '1wk',
+               '5y': '1mo',
+            };
+            const interval = intervalMap[range] ?? '1d';
+            const yahooRes = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=${interval}&range=${range}`);
+            if (!yahooRes.ok) throw new Error('Gagal memuat data histori');
+            const yahooJson = await yahooRes.json();
+            const result = yahooJson.chart?.result?.[0];
+            if (!result) throw new Error('Data tidak tersedia');
+
+            const timestamps: number[] = result.timestamp ?? [];
+            const quotes = result.indicators?.quote?.[0] ?? {};
+            const points = timestamps
+               .map((ts: number, i: number) => ({
+                  timestamp: ts * 1000,
+                  date: new Date(ts * 1000).toISOString().split('T')[0],
+                  open: quotes.open?.[i] ?? 0,
+                  high: quotes.high?.[i] ?? 0,
+                  low: quotes.low?.[i] ?? 0,
+                  close: quotes.close?.[i] ?? 0,
+                  volume: quotes.volume?.[i] ?? 0,
+               }))
+               .filter((p: any) => p.close !== null && p.close > 0);
+
+            if (points.length > 0) {
+               setCurrentData(points);
+            } else {
+               throw new Error('Data kosong');
+            }
          } catch (e) {
             setError('Data histori tidak tersedia');
          } finally {
