@@ -67,7 +67,7 @@ export default function EmitenCardPriceClient({ ticker }: EmitenCardPriceClientP
 
          // 1. Coba fetch langsung dari client browser ke Yahoo Finance query1/query2
          // (User's browser IP is NOT rate-limited like VPS server IP)
-         const directUrls = [`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=1d`, `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=1d`];
+         const directUrls = [`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=15m&range=1d`, `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?interval=15m&range=1d`];
 
          for (const url of directUrls) {
             try {
@@ -88,7 +88,35 @@ export default function EmitenCardPriceClient({ ticker }: EmitenCardPriceClientP
             if (res.ok) {
                const json = await res.json();
                if (!cancelled && json.price) {
-                  setData(json);
+                  const price = json.price;
+                  const change = json.change ?? 0;
+                  const changePercent = json.changePercent ?? 0;
+
+                  const vol = json.volume ?? 0;
+                  let volumeFormatted = '-';
+                  if (vol >= 1_000_000_000) volumeFormatted = `${(vol / 1_000_000_000).toFixed(2)}M`;
+                  else if (vol >= 1_000_000) volumeFormatted = `${(vol / 1_000_000).toFixed(2)}Jt`;
+                  else if (vol >= 1_000) volumeFormatted = `${(vol / 1_000).toFixed(2)}Rb`;
+                  else if (vol > 0) volumeFormatted = vol.toString();
+
+                  const mc = json.marketCap ?? null;
+                  let marketCapFormatted = '-';
+                  if (mc >= 1_000_000_000_000) marketCapFormatted = `Rp ${(mc / 1_000_000_000_000).toFixed(2)}T`;
+                  else if (mc >= 1_000_000_000) marketCapFormatted = `Rp ${(mc / 1_000_000_000).toFixed(2)}M`;
+                  else if (mc >= 1_000_000) marketCapFormatted = `Rp ${(mc / 1_000_000).toFixed(2)}Jt`;
+                  else if (mc > 0) marketCapFormatted = `Rp ${mc.toLocaleString('id-ID')}`;
+
+                  setData({
+                     name: json.name || ticker,
+                     price,
+                     priceFormatted: `Rp ${price.toLocaleString('id-ID')}`,
+                     change,
+                     changePercent,
+                     changeFormatted: `${change >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`,
+                     changeType: change > 0 ? 'positive' : change < 0 ? 'negative' : 'neutral',
+                     volumeFormatted,
+                     marketCapFormatted,
+                  });
                   setLoading(false);
                   return;
                }
@@ -99,7 +127,7 @@ export default function EmitenCardPriceClient({ ticker }: EmitenCardPriceClientP
 
          // 3. Fallback: Coba backend proxy /api/yahoo-proxy
          try {
-            const res = await fetch(`/api/yahoo-proxy?symbol=${symbol}&range=1d&interval=1d`);
+            const res = await fetch(`/api/yahoo-proxy?symbol=${symbol}&range=1d&interval=15m`);
             if (res.ok) {
                const json = await res.json();
                const result = json.chart?.result?.[0];
