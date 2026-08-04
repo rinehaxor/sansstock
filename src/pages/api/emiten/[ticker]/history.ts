@@ -26,10 +26,14 @@ export const GET: APIRoute = async ({ params, url }) => {
 
    const data = await getEmitenHistory(ticker.toUpperCase(), range);
 
+   // Jika gagal, return 200 dengan data null agar client bisa fallback
    if (!data) {
-      return new Response(JSON.stringify({ error: `Histori untuk ${ticker} tidak tersedia` }), {
-         status: 404,
-         headers: { 'Content-Type': 'application/json' },
+      return new Response(JSON.stringify({ data: null, fallback: true, ticker: ticker.toUpperCase(), range }), {
+         status: 200,
+         headers: {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'public, max-age=30',
+         },
       });
    }
 
@@ -37,7 +41,7 @@ export const GET: APIRoute = async ({ params, url }) => {
       status: 200,
       headers: {
          'Content-Type': 'application/json',
-         'Cache-Control': 'public, max-age=900, s-maxage=900', // 15 menit HTTP cache
+         'Cache-Control': 'public, max-age=900, s-maxage=900',
       },
    });
 };

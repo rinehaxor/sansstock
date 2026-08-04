@@ -2,13 +2,11 @@ import React, { useEffect, useState } from 'react';
 
 /**
  * Client-side price fetcher & display.
- * Digunakan sebagai fallback ketika server-side fetch gagal
- * (misalnya IP VPS diblokir Yahoo Finance).
  *
  * Flow:
- *   1. Coba fetch dari API internal dulu (/api/emiten/TICKER/price)
- *   2. Jika gagal, fetch langsung dari Yahoo Finance via browser
- *      (browser punya IP residential → tidak diblokir)
+ *   1. Coba fetch dari API internal (/api/emiten/TICKER/price)
+ *   2. Jika server gagal (fallback: true), fetch via Yahoo proxy (/api/yahoo-proxy)
+ *      Proxy ini mengatasi masalah CORS dan VPS yang diblokir Yahoo
  */
 
 interface PriceData {
@@ -58,14 +56,19 @@ function formatNum(n: number): string {
    return n.toLocaleString('id-ID');
 }
 
-async function fetchFromYahooDirect(ticker: string): Promise<PriceData | null> {
+/**
+ * Fetch via our Yahoo proxy endpoint (server-side proxy, no CORS issues)
+ */
+async function fetchViaYahooProxy(ticker: string): Promise<PriceData | null> {
    const symbol = ticker.endsWith('.JK') ? ticker : `${ticker}.JK`;
    try {
-      const res = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=1d`, {
-         headers: { 'User-Agent': 'Mozilla/5.0' },
-      });
+      const res = await fetch(`/api/yahoo-proxy?symbol=${symbol}&range=1d&interval=1d`);
       if (!res.ok) return null;
       const json = await res.json();
+
+      // Check if proxy returned error
+      if (json.error && !json.chart) return null;
+
       const result = json.chart?.result?.[0];
       if (!result) return null;
 
@@ -103,7 +106,7 @@ async function fetchFromYahooDirect(ticker: string): Promise<PriceData | null> {
 export default function EmitenPriceClient({ ticker, serverData }: EmitenPriceClientProps) {
    const [data, setData] = useState<PriceData | null>(serverData ?? null);
    const [loading, setLoading] = useState(!serverData);
-   const [source, setSource] = useState<'server' | 'client' | 'none'>(serverData ? 'server' : 'none');
+   const [source, setSource] = useState<'server' | 'proxy' | 'none'>(serverData ? 'server' : 'none');
 
    useEffect(() => {
       if (serverData) return; // Sudah ada data dari server
@@ -113,12 +116,13 @@ export default function EmitenPriceClient({ ticker, serverData }: EmitenPriceCli
       async function fetchPrice() {
          setLoading(true);
 
-         // 1. Coba dari API internal
+         // 1. Coba dari API internal (emiten price endpoint)
          try {
             const res = await fetch(`/api/emiten/${ticker}/price`);
             if (res.ok) {
                const json = await res.json();
-               if (!cancelled && json.price) {
+               // Cek apakah server berhasil atau fallback
+               if (!cancelled && json.price && !json.fallback) {
                   setData(json);
                   setSource('server');
                   setLoading(false);
@@ -129,12 +133,12 @@ export default function EmitenPriceClient({ ticker, serverData }: EmitenPriceCli
             // lanjut ke fallback
          }
 
-         // 2. Fallback: fetch langsung dari Yahoo Finance via browser
+         // 2. Fallback: fetch via Yahoo proxy (server-side proxy, no CORS issue)
          try {
-            const yahooData = await fetchFromYahooDirect(ticker);
-            if (!cancelled && yahooData) {
-               setData(yahooData);
-               setSource('client');
+            const proxyData = await fetchViaYahooProxy(ticker);
+            if (!cancelled && proxyData) {
+               setData(proxyData);
+               setSource('proxy');
             }
          } catch {
             // gagal total
@@ -181,9 +185,9 @@ export default function EmitenPriceClient({ ticker, serverData }: EmitenPriceCli
             <button
                onClick={() => {
                   setLoading(true);
-                  fetchFromYahooDirect(ticker).then((d) => {
+                  fetchViaYahooProxy(ticker).then((d) => {
                      setData(d);
-                     setSource(d ? 'client' : 'none');
+                     setSource(d ? 'proxy' : 'none');
                      setLoading(false);
                   });
                }}
@@ -211,8 +215,8 @@ export default function EmitenPriceClient({ ticker, serverData }: EmitenPriceCli
                </span>
                <p className="text-xs text-gray-400 mt-1">
                   {data.marketState === 'REGULAR' ? 'Pasar buka' : 'Pasar tutup'} · IDR
-                  {source === 'client' && (
-                     <span className="ml-1 text-blue-400" title="Data diambil langsung dari browser">
+                  {source === 'proxy' && (
+                     <span className="ml-1 text-blue-400" title="Data diambil via proxy">
                         ⚡
                      </span>
                   )}

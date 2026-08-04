@@ -32,7 +32,6 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
    const chartRef = useRef<any>(null);
    const seriesRef = useRef<any>(null);
    const volumeSeriesRef = useRef<any>(null);
-   // Ref untuk akses data terkini dari dalam closure tanpa stale
    const currentDataRef = useRef<HistoryPoint[]>(initialData ?? []);
 
    const [selectedRange, setSelectedRange] = useState<Range>('1y');
@@ -47,10 +46,31 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
       visible: boolean;
    }>({ price: '', date: '', change: '', changeType: 'neutral', visible: false });
 
-   // Sync currentDataRef setiap kali currentData berubah
    useEffect(() => {
       currentDataRef.current = currentData;
    }, [currentData]);
+
+   /**
+    * Parse Yahoo chart response into HistoryPoint array
+    */
+   const parseYahooChart = (json: any): HistoryPoint[] => {
+      const result = json.chart?.result?.[0];
+      if (!result) return [];
+
+      const timestamps: number[] = result.timestamp ?? [];
+      const quotes = result.indicators?.quote?.[0] ?? {};
+      return timestamps
+         .map((ts: number, i: number) => ({
+            timestamp: ts * 1000,
+            date: new Date(ts * 1000).toISOString().split('T')[0],
+            open: quotes.open?.[i] ?? 0,
+            high: quotes.high?.[i] ?? 0,
+            low: quotes.low?.[i] ?? 0,
+            close: quotes.close?.[i] ?? 0,
+            volume: quotes.volume?.[i] ?? 0,
+         }))
+         .filter((p: HistoryPoint) => p.close !== null && p.close > 0);
+   };
 
    const fetchHistory = useCallback(
       async (range: Range) => {
@@ -61,14 +81,14 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
             const res = await fetch(`/api/emiten/${ticker}/history?range=${range}`);
             if (res.ok) {
                const json = await res.json();
-               if (json.data && json.data.length > 0) {
+               // Cek apakah server berhasil atau mengembalikan fallback flag
+               if (json.data && json.data.length > 0 && !json.fallback) {
                   setCurrentData(json.data);
                   return;
                }
             }
 
-            // 2. Fallback: fetch langsung dari Yahoo Finance via browser
-            //    (untuk kasus IP VPS diblokir Yahoo)
+            // 2. Fallback: fetch via Yahoo proxy endpoint (server-side proxy, no CORS issues)
             const symbol = ticker.endsWith('.JK') ? ticker : `${ticker}.JK`;
             const intervalMap: Record<string, string> = {
                '1mo': '1d',
@@ -79,25 +99,15 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
                '5y': '1mo',
             };
             const interval = intervalMap[range] ?? '1d';
-            const yahooRes = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=${interval}&range=${range}`);
-            if (!yahooRes.ok) throw new Error('Gagal memuat data histori');
-            const yahooJson = await yahooRes.json();
-            const result = yahooJson.chart?.result?.[0];
-            if (!result) throw new Error('Data tidak tersedia');
 
-            const timestamps: number[] = result.timestamp ?? [];
-            const quotes = result.indicators?.quote?.[0] ?? {};
-            const points = timestamps
-               .map((ts: number, i: number) => ({
-                  timestamp: ts * 1000,
-                  date: new Date(ts * 1000).toISOString().split('T')[0],
-                  open: quotes.open?.[i] ?? 0,
-                  high: quotes.high?.[i] ?? 0,
-                  low: quotes.low?.[i] ?? 0,
-                  close: quotes.close?.[i] ?? 0,
-                  volume: quotes.volume?.[i] ?? 0,
-               }))
-               .filter((p: any) => p.close !== null && p.close > 0);
+            const proxyRes = await fetch(`/api/yahoo-proxy?symbol=${symbol}&interval=${interval}&range=${range}`);
+            if (!proxyRes.ok) throw new Error('Gagal memuat data histori');
+            const proxyJson = await proxyRes.json();
+
+            // Check if proxy returned error
+            if (proxyJson.error && !proxyJson.chart) throw new Error('Data tidak tersedia dari Yahoo');
+
+            const points = parseYahooChart(proxyJson);
 
             if (points.length > 0) {
                setCurrentData(points);
@@ -113,7 +123,6 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
       [ticker],
    );
 
-   // Helper: apply data ke chart series (panggil langsung dengan data, tanpa closure state)
    const applyDataToSeries = (data: HistoryPoint[], areaSeries: any, volumeSeries: any, chart: any) => {
       if (!areaSeries || !volumeSeries || data.length === 0) return;
 
@@ -186,7 +195,6 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
 
          chartRef.current = chart;
 
-         // Area series (lightweight-charts v5: chart.addSeries)
          areaSeries = chart.addSeries(AreaSeries, {
             lineColor: '#2563EB',
             topColor: 'rgba(37, 99, 235, 0.18)',
@@ -200,7 +208,6 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
          });
          seriesRef.current = areaSeries;
 
-         // Histogram volume (lightweight-charts v5)
          volumeSeries = chart.addSeries(HistogramSeries, {
             color: 'rgba(37, 99, 235, 0.25)',
             priceFormat: { type: 'volume' },
@@ -211,7 +218,7 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
          });
          volumeSeriesRef.current = volumeSeries;
 
-         // Tooltip crosshair — pakai currentDataRef agar tidak stale
+         // Tooltip crosshair
          chart.subscribeCrosshairMove((param: any) => {
             if (!param.time || !param.seriesData?.size) {
                setTooltip((t) => ({ ...t, visible: false }));
@@ -227,20 +234,14 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
                year: 'numeric',
             });
 
-            // Hitung % perubahan dari harga hari sebelumnya dalam dataset
-            // Cari index titik saat ini berdasarkan timestamp
             const data = currentDataRef.current;
             const paramTimeMs = param.time * 1000;
             const idx = data.findIndex((p) => Math.abs(p.timestamp - paramTimeMs) < 12 * 3600 * 1000);
 
             let changePct = 0;
             if (idx > 0) {
-               // % dari hari sebelumnya (day-over-day)
                const prevClose = data[idx - 1]?.close ?? 0;
                changePct = prevClose > 0 ? ((price - prevClose) / prevClose) * 100 : 0;
-            } else if (idx === 0) {
-               // Titik pertama: % dari awal range ke titik ini (pasti 0, skip label)
-               changePct = 0;
             }
 
             setTooltip({
@@ -261,10 +262,13 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
          });
          resizeObserver.observe(chartContainerRef.current!);
 
-         // Chart siap — langsung render data awal via ref (hindari closure stale)
+         // Render data awal
          const snapshot = currentDataRef.current;
          if (snapshot.length > 0) {
             applyDataToSeries(snapshot, areaSeries, volumeSeries, chart);
+         } else {
+            // Tidak ada data awal (server gagal fetch), coba via proxy
+            fetchHistory('1y');
          }
       })();
 
@@ -277,7 +281,7 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
       };
    }, []);
 
-   // Update data ke chart saat currentData berubah (setelah user klik range)
+   // Update data ke chart saat currentData berubah
    useEffect(() => {
       if (!seriesRef.current || !volumeSeriesRef.current || currentData.length === 0) return;
       applyDataToSeries(currentData, seriesRef.current, volumeSeriesRef.current, chartRef.current);
@@ -330,7 +334,12 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
             )}
             {error && (
                <div className="absolute inset-0 flex items-center justify-center z-10">
-                  <p className="text-sm text-red-500">{error}</p>
+                  <div className="text-center">
+                     <p className="text-sm text-red-500">{error}</p>
+                     <button onClick={() => fetchHistory(selectedRange)} className="mt-2 text-sm text-blue-600 hover:underline">
+                        Coba lagi
+                     </button>
+                  </div>
                </div>
             )}
             <div ref={chartContainerRef} className="w-full h-full" />
