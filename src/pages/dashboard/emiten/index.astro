@@ -1,0 +1,474 @@
+---
+export const prerender = false;
+
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import AdminPagination from '../../../components/AdminPagination.tsx';
+import sql from '../../../lib/db';
+import { validateAndRefreshSession } from '../../../lib/auth-session';
+
+const sessionResult = await validateAndRefreshSession(Astro);
+if (!sessionResult.isValid) {
+	return Astro.redirect('/portal/access');
+}
+const email = sessionResult.email;
+
+const page = parseInt(Astro.url.searchParams.get('page') || '1');
+const limit = 20;
+const search = Astro.url.searchParams.get('search') || '';
+const filterStatus = Astro.url.searchParams.get('status') || 'all';
+
+const searchPattern = search ? `%${search.toUpperCase()}%` : null;
+
+const [emitenResult, totalCountResult, statsResult] = await Promise.all([
+	sql<any[]>`
+		SELECT 
+			e.id, e.ticker, e.tag_slug, e.is_active, e.sort_order, e.created_at,
+			COUNT(DISTINCT at2.article_id) as article_count
+		FROM emiten e
+		LEFT JOIN article_tags at2 ON at2.tag_id = (
+			SELECT t.id FROM tags t WHERE t.slug = e.tag_slug LIMIT 1
+		)
+		WHERE 1=1
+		${searchPattern ? sql`AND e.ticker ILIKE ${searchPattern}` : sql``}
+		${filterStatus === 'active' ? sql`AND e.is_active = true` : filterStatus === 'inactive' ? sql`AND e.is_active = false` : sql``}
+		GROUP BY e.id
+		ORDER BY e.sort_order ASC, e.ticker ASC
+		LIMIT ${limit} OFFSET ${(page - 1) * limit}
+	`,
+	sql`
+		SELECT COUNT(*) as count FROM emiten
+		WHERE 1=1
+		${searchPattern ? sql`AND ticker ILIKE ${searchPattern}` : sql``}
+		${filterStatus === 'active' ? sql`AND is_active = true` : filterStatus === 'inactive' ? sql`AND is_active = false` : sql``}
+	`,
+	sql`
+		SELECT 
+			COUNT(*) as total,
+			COUNT(*) FILTER (WHERE is_active = true) as active,
+			COUNT(*) FILTER (WHERE is_active = false) as inactive
+		FROM emiten
+	`
+]);
+
+const count = parseInt(totalCountResult[0]?.count || '0');
+const totalPages = Math.ceil(count / limit);
+const stats = statsResult[0] || { total: 0, active: 0, inactive: 0 };
+---
+
+<AdminLayout title="Kelola Emiten" email={email}>
+	<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+		<!-- Header -->
+		<div class="mb-8">
+			<div class="flex items-center justify-between flex-wrap gap-4">
+				<div>
+					<h1 class="text-3xl font-bold text-gray-900">Kelola Emiten</h1>
+					<p class="mt-2 text-sm text-gray-600">Manage daftar emiten yang tampil di halaman profil</p>
+				</div>
+				<div class="flex gap-3">
+					<button
+						id="btn-sync-idx"
+						class="inline-flex items-center px-4 py-2 border border-indigo-300 text-sm font-medium rounded-xl text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition-colors"
+					>
+						<svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+						</svg>
+						Sync dari IDX
+					</button>
+					<button
+						id="btn-bulk-add"
+						class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-xl text-white bg-blue-600 hover:bg-blue-700 transition-colors"
+					>
+						<svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+						</svg>
+						Tambah Emiten
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<!-- Stats Cards -->
+		<div class="grid grid-cols-3 gap-4 mb-6">
+			<div class="bg-white rounded-xl border border-gray-100 shadow-sm p-4">
+				<p class="text-xs text-gray-500 font-medium uppercase tracking-wider">Total Emiten</p>
+				<p class="text-2xl font-bold text-gray-900 mt-1">{stats.total}</p>
+			</div>
+			<div class="bg-white rounded-xl border border-gray-100 shadow-sm p-4">
+				<p class="text-xs text-green-600 font-medium uppercase tracking-wider">Aktif (tampil)</p>
+				<p class="text-2xl font-bold text-green-700 mt-1">{stats.active}</p>
+			</div>
+			<div class="bg-white rounded-xl border border-gray-100 shadow-sm p-4">
+				<p class="text-xs text-gray-400 font-medium uppercase tracking-wider">Nonaktif</p>
+				<p class="text-2xl font-bold text-gray-500 mt-1">{stats.inactive}</p>
+			</div>
+		</div>
+
+		<!-- Search & Filter -->
+		<div class="mb-4 flex gap-2 flex-wrap">
+			<form method="get" action="/dashboard/emiten" class="flex gap-2 flex-1">
+				<input
+					type="hidden"
+					name="status"
+					value={filterStatus}
+				/>
+				<input
+					type="text"
+					name="search"
+					value={search}
+					placeholder="Cari ticker (misal: BBCA)..."
+					class="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 uppercase"
+				/>
+				<button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">
+					Cari
+				</button>
+				{search && (
+					<a href={`/dashboard/emiten?status=${filterStatus}`} class="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 text-sm">
+						Reset
+					</a>
+				)}
+			</form>
+			<div class="flex gap-1">
+				<a href={`/dashboard/emiten?status=all${search ? `&search=${search}` : ''}`} class={`px-3 py-2 rounded-lg text-sm font-medium ${filterStatus === 'all' ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>Semua</a>
+				<a href={`/dashboard/emiten?status=active${search ? `&search=${search}` : ''}`} class={`px-3 py-2 rounded-lg text-sm font-medium ${filterStatus === 'active' ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>Aktif</a>
+				<a href={`/dashboard/emiten?status=inactive${search ? `&search=${search}` : ''}`} class={`px-3 py-2 rounded-lg text-sm font-medium ${filterStatus === 'inactive' ? 'bg-gray-500 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>Nonaktif</a>
+			</div>
+		</div>
+
+		<!-- Emiten Table -->
+		<div class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden overflow-x-auto">
+			<table class="w-full">
+				<thead>
+					<tr class="border-b border-gray-100 bg-gray-50/50">
+						<th class="h-12 px-6 text-left align-middle font-semibold text-gray-700 text-xs uppercase tracking-wider">Ticker</th>
+						<th class="h-12 px-6 text-left align-middle font-semibold text-gray-700 text-xs uppercase tracking-wider">Tag Slug</th>
+						<th class="h-12 px-6 text-left align-middle font-semibold text-gray-700 text-xs uppercase tracking-wider">Artikel</th>
+						<th class="h-12 px-6 text-left align-middle font-semibold text-gray-700 text-xs uppercase tracking-wider">Status</th>
+						<th class="h-12 px-6 text-left align-middle font-semibold text-gray-700 text-xs uppercase tracking-wider">Order</th>
+						<th class="h-12 px-6 text-right align-middle font-semibold text-gray-700 text-xs uppercase tracking-wider">Aksi</th>
+					</tr>
+				</thead>
+				<tbody class="divide-y divide-gray-100" id="emiten-table-body">
+					{emitenResult && emitenResult.length > 0 ? (
+						emitenResult.map((e: any) => (
+							<tr class="hover:bg-gray-50/50 transition-colors duration-150" data-id={e.id}>
+								<td class="px-6 py-4 align-middle">
+									<div class="flex items-center gap-3">
+										<a href={`/emiten/${e.ticker.toLowerCase()}`} target="_blank" class="text-sm font-bold text-blue-700 hover:underline font-mono">
+											{e.ticker}
+										</a>
+										<span class="text-xs text-gray-400">.JK</span>
+									</div>
+								</td>
+								<td class="px-6 py-4 align-middle">
+									<span class="inline-flex items-center px-2 py-1 rounded bg-gray-100 text-gray-600 font-mono text-xs">
+										{e.tag_slug || '-'}
+									</span>
+								</td>
+								<td class="px-6 py-4 align-middle">
+									<span class="text-sm text-gray-600">{e.article_count || 0} artikel</span>
+								</td>
+								<td class="px-6 py-4 align-middle">
+									<button
+										class="toggle-status-btn inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer border transition-colors"
+										data-id={e.id}
+										data-ticker={e.ticker}
+										data-active={e.is_active ? 'true' : 'false'}
+										class:list={[
+											e.is_active
+												? 'bg-green-50 text-green-700 border-green-200 hover:bg-green-100'
+												: 'bg-gray-100 text-gray-500 border-gray-200 hover:bg-gray-200'
+										]}
+									>
+										{e.is_active ? '● Aktif' : '○ Nonaktif'}
+									</button>
+								</td>
+								<td class="px-6 py-4 align-middle">
+									<span class="text-sm text-gray-500">{e.sort_order}</span>
+								</td>
+								<td class="px-6 py-4 align-middle text-right">
+									<div class="flex items-center gap-2 justify-end">
+										<a
+											href={`/emiten/${e.ticker.toLowerCase()}`}
+											target="_blank"
+											class="inline-flex items-center px-2.5 py-1.5 text-xs font-medium text-gray-600 bg-gray-50 hover:bg-gray-100 rounded-lg border border-gray-200 transition-all"
+										>
+											Lihat
+										</a>
+										<button
+											class="delete-emiten-btn inline-flex items-center px-2.5 py-1.5 text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-lg border border-red-200 transition-all"
+											data-id={e.id}
+											data-ticker={e.ticker}
+										>
+											Hapus
+										</button>
+									</div>
+								</td>
+							</tr>
+						))
+					) : (
+						<tr>
+							<td colspan="6" class="px-6 py-16 text-center">
+								<div class="flex flex-col items-center text-gray-400">
+									<svg class="w-12 h-12 mb-3 opacity-40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+										<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+									</svg>
+									<p class="text-sm font-medium">Belum ada emiten</p>
+									<p class="text-xs text-gray-400 mt-1">Klik "Tambah Emiten" atau "Sync dari IDX" untuk mulai</p>
+								</div>
+							</td>
+						</tr>
+					)}
+				</tbody>
+			</table>
+		</div>
+
+		<!-- Pagination -->
+		<AdminPagination
+			client:load
+			currentPage={page}
+			totalPages={totalPages}
+			baseUrl="/dashboard/emiten"
+			queryParams={{ search: search || '', status: filterStatus }}
+		/>
+	</div>
+
+	<!-- Modal: Tambah Emiten -->
+	<div id="modal-add" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+		<div class="bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 p-6">
+			<div class="flex items-center justify-between mb-5">
+				<h2 class="text-lg font-bold text-gray-900">Tambah Emiten</h2>
+				<button id="modal-add-close" class="text-gray-400 hover:text-gray-600">
+					<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+					</svg>
+				</button>
+			</div>
+
+			<div class="space-y-4">
+				<div>
+					<label class="block text-sm font-medium text-gray-700 mb-1">Ticker(s)</label>
+					<textarea
+						id="input-tickers"
+						rows="4"
+						class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm font-mono focus:ring-2 focus:ring-blue-500 focus:border-blue-500 uppercase"
+						placeholder="BBCA&#10;TLKM&#10;GOTO&#10;(satu ticker per baris, atau pisah koma)"
+					></textarea>
+					<p class="text-xs text-gray-500 mt-1">Masukkan satu atau lebih ticker IDX (tanpa .JK). Bisa dipisah baris atau koma.</p>
+				</div>
+				<div class="flex items-center gap-2">
+					<input type="checkbox" id="input-inactive" class="rounded text-blue-600">
+					<label for="input-inactive" class="text-sm text-gray-700">Set nonaktif (tidak tampil di listing)</label>
+				</div>
+			</div>
+
+			<div id="add-result" class="hidden mt-4 p-3 rounded-lg text-sm"></div>
+
+			<div class="flex gap-3 mt-6">
+				<button id="modal-add-cancel" class="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm hover:bg-gray-50">Batal</button>
+				<button id="btn-submit-add" class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50">
+					Tambah
+				</button>
+			</div>
+		</div>
+	</div>
+
+	<!-- Modal: Sync IDX -->
+	<div id="modal-sync" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+		<div class="bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 p-6">
+			<div class="flex items-center justify-between mb-5">
+				<h2 class="text-lg font-bold text-gray-900">Sync Emiten dari IDX</h2>
+				<button id="modal-sync-close" class="text-gray-400 hover:text-gray-600">
+					<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+					</svg>
+				</button>
+			</div>
+
+			<div class="space-y-3 text-sm text-gray-600">
+				<p>Script ini akan fetch semua emiten dari <strong>IDX API</strong> dan menambah yang belum ada ke database.</p>
+				<div class="bg-amber-50 border border-amber-200 rounded-lg p-3 text-amber-800 text-xs">
+					⚠️ Proses ini bisa memakan waktu beberapa menit karena fetch ratusan ticker dari IDX.
+					Emiten yang sudah ada tidak akan ditimpa.
+				</div>
+				<div class="flex items-center gap-2">
+					<input type="checkbox" id="sync-inactive" class="rounded text-blue-600">
+					<label for="sync-inactive" class="text-sm text-gray-700">Set semua emiten baru sebagai nonaktif</label>
+				</div>
+			</div>
+
+			<div id="sync-result" class="hidden mt-4 p-3 rounded-lg text-sm font-mono whitespace-pre-wrap max-h-48 overflow-y-auto"></div>
+
+			<div class="flex gap-3 mt-6">
+				<button id="modal-sync-cancel" class="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm hover:bg-gray-50">Batal</button>
+				<button id="btn-submit-sync" class="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50">
+					Mulai Sync
+				</button>
+			</div>
+		</div>
+	</div>
+</AdminLayout>
+
+<script>
+	// ── Modal helpers ──
+	function openModal(id: string) {
+		document.getElementById(id)?.classList.remove('hidden');
+	}
+	function closeModal(id: string) {
+		document.getElementById(id)?.classList.add('hidden');
+	}
+
+	// Add emiten modal
+	document.getElementById('btn-bulk-add')?.addEventListener('click', () => openModal('modal-add'));
+	document.getElementById('modal-add-close')?.addEventListener('click', () => closeModal('modal-add'));
+	document.getElementById('modal-add-cancel')?.addEventListener('click', () => closeModal('modal-add'));
+
+	// Sync modal
+	document.getElementById('btn-sync-idx')?.addEventListener('click', () => openModal('modal-sync'));
+	document.getElementById('modal-sync-close')?.addEventListener('click', () => closeModal('modal-sync'));
+	document.getElementById('modal-sync-cancel')?.addEventListener('click', () => closeModal('modal-sync'));
+
+	// Close on backdrop click
+	['modal-add', 'modal-sync'].forEach(id => {
+		document.getElementById(id)?.addEventListener('click', (e) => {
+			if (e.target === e.currentTarget) closeModal(id);
+		});
+	});
+
+	// ── Tambah Emiten ──
+	document.getElementById('btn-submit-add')?.addEventListener('click', async () => {
+		const raw = (document.getElementById('input-tickers') as HTMLTextAreaElement)?.value || '';
+		const isInactive = (document.getElementById('input-inactive') as HTMLInputElement)?.checked;
+		const resultEl = document.getElementById('add-result')!;
+		const btn = document.getElementById('btn-submit-add') as HTMLButtonElement;
+
+		// Parse tickers: split by newline or comma
+		const tickers = raw.split(/[\n,]+/).map(t => t.trim().toUpperCase().replace('.JK', '')).filter(t => t.length >= 2);
+
+		if (tickers.length === 0) {
+			resultEl.className = 'mt-4 p-3 rounded-lg text-sm bg-red-50 text-red-700';
+			resultEl.textContent = 'Masukkan minimal satu ticker.';
+			resultEl.classList.remove('hidden');
+			return;
+		}
+
+		btn.disabled = true;
+		btn.textContent = 'Menambah...';
+		resultEl.classList.add('hidden');
+
+		try {
+			const res = await fetch('/api/emiten/bulk-add', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ tickers, isActive: !isInactive }),
+			});
+			const data = await res.json();
+
+			if (res.ok) {
+				resultEl.className = 'mt-4 p-3 rounded-lg text-sm bg-green-50 text-green-700';
+				resultEl.textContent = `✅ Berhasil: ${data.inserted} ditambah, ${data.skipped} sudah ada.`;
+				resultEl.classList.remove('hidden');
+				setTimeout(() => window.location.reload(), 1500);
+			} else {
+				resultEl.className = 'mt-4 p-3 rounded-lg text-sm bg-red-50 text-red-700';
+				resultEl.textContent = `❌ Error: ${data.error || 'Gagal menambah emiten.'}`;
+				resultEl.classList.remove('hidden');
+			}
+		} catch (err) {
+			resultEl.className = 'mt-4 p-3 rounded-lg text-sm bg-red-50 text-red-700';
+			resultEl.textContent = '❌ Network error. Coba lagi.';
+			resultEl.classList.remove('hidden');
+		} finally {
+			btn.disabled = false;
+			btn.textContent = 'Tambah';
+		}
+	});
+
+	// ── Sync dari IDX ──
+	document.getElementById('btn-submit-sync')?.addEventListener('click', async () => {
+		const isInactive = (document.getElementById('sync-inactive') as HTMLInputElement)?.checked;
+		const resultEl = document.getElementById('sync-result')!;
+		const btn = document.getElementById('btn-submit-sync') as HTMLButtonElement;
+
+		btn.disabled = true;
+		btn.textContent = 'Syncing...';
+		resultEl.className = 'mt-4 p-3 rounded-lg text-sm font-mono whitespace-pre-wrap max-h-48 overflow-y-auto bg-gray-50 text-gray-700';
+		resultEl.textContent = 'Sedang fetch dari IDX API...\n';
+		resultEl.classList.remove('hidden');
+
+		try {
+			const res = await fetch('/api/emiten/sync-idx', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ isActive: !isInactive }),
+			});
+			const data = await res.json();
+
+			if (res.ok) {
+				resultEl.className = 'mt-4 p-3 rounded-lg text-sm font-mono whitespace-pre-wrap max-h-48 overflow-y-auto bg-green-50 text-green-800';
+				resultEl.textContent = `✅ Sync selesai!\n\nTotal dari IDX: ${data.total}\nDitambah baru: ${data.inserted}\nSudah ada: ${data.skipped}`;
+				document.getElementById('modal-sync-cancel')!.textContent = 'Tutup & Refresh';
+				document.getElementById('modal-sync-cancel')!.addEventListener('click', () => window.location.reload(), { once: true });
+			} else {
+				resultEl.className = 'mt-4 p-3 rounded-lg text-sm font-mono whitespace-pre-wrap max-h-48 overflow-y-auto bg-red-50 text-red-800';
+				resultEl.textContent = `❌ Error: ${data.error || 'Gagal sync.'}`;
+			}
+		} catch (err) {
+			resultEl.className = 'mt-4 p-3 rounded-lg text-sm font-mono whitespace-pre-wrap max-h-48 overflow-y-auto bg-red-50 text-red-800';
+			resultEl.textContent = '❌ Network error. Coba lagi.';
+		} finally {
+			btn.disabled = false;
+			btn.textContent = 'Mulai Sync';
+		}
+	});
+
+	// ── Toggle aktif/nonaktif ──
+	document.querySelectorAll('.toggle-status-btn').forEach(btn => {
+		btn.addEventListener('click', async () => {
+			const id = btn.getAttribute('data-id');
+			const ticker = btn.getAttribute('data-ticker');
+			const currentActive = btn.getAttribute('data-active') === 'true';
+			const newActive = !currentActive;
+
+			try {
+				const res = await fetch(`/api/emiten/${id}/toggle`, {
+					method: 'PATCH',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ isActive: newActive }),
+				});
+				if (res.ok) {
+					btn.setAttribute('data-active', String(newActive));
+					if (newActive) {
+						btn.className = 'toggle-status-btn inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer border transition-colors bg-green-50 text-green-700 border-green-200 hover:bg-green-100';
+						btn.textContent = '● Aktif';
+					} else {
+						btn.className = 'toggle-status-btn inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer border transition-colors bg-gray-100 text-gray-500 border-gray-200 hover:bg-gray-200';
+						btn.textContent = '○ Nonaktif';
+					}
+				}
+			} catch (err) {
+				console.error('Toggle failed:', err);
+			}
+		});
+	});
+
+	// ── Hapus emiten ──
+	document.querySelectorAll('.delete-emiten-btn').forEach(btn => {
+		btn.addEventListener('click', async () => {
+			const id = btn.getAttribute('data-id');
+			const ticker = btn.getAttribute('data-ticker');
+			if (!confirm(`Hapus emiten ${ticker} dari database? Halaman profil /emiten/${ticker?.toLowerCase()} tidak akan bisa diakses lagi.`)) return;
+
+			try {
+				const res = await fetch(`/api/emiten/${id}`, { method: 'DELETE' });
+				if (res.ok) {
+					const row = btn.closest('tr');
+					row?.remove();
+				} else {
+					alert('Gagal menghapus emiten.');
+				}
+			} catch (err) {
+				alert('Network error.');
+			}
+		});
+	});
+</script>

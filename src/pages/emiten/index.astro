@@ -1,0 +1,295 @@
+---
+export const prerender = false;
+
+import Layout from '../../layouts/Layout.astro';
+import sql from '../../lib/db';
+import { getMultipleEmitenPrices } from '../../lib/emiten';
+
+// Parse query parameters
+const search = (Astro.url.searchParams.get('q') || '').trim();
+const pageParam = parseInt(Astro.url.searchParams.get('page') || '1', 10);
+const currentPage = isNaN(pageParam) || pageParam < 1 ? 1 : pageParam;
+const ITEMS_PER_PAGE = 24;
+
+let totalCount = 0;
+let emitenList: any[] = [];
+
+if (search) {
+  const searchPattern = `%${search}%`;
+  const countResult = await sql`
+    SELECT COUNT(*) as count
+    FROM emiten
+    WHERE is_active = true AND ticker ILIKE ${searchPattern}
+  `;
+  totalCount = Number(countResult[0]?.count || 0);
+
+  const offset = (currentPage - 1) * ITEMS_PER_PAGE;
+  emitenList = await sql`
+    SELECT ticker, tag_slug, sort_order
+    FROM emiten
+    WHERE is_active = true AND ticker ILIKE ${searchPattern}
+    ORDER BY sort_order ASC, ticker ASC
+    LIMIT ${ITEMS_PER_PAGE} OFFSET ${offset}
+  `;
+} else {
+  const countResult = await sql`
+    SELECT COUNT(*) as count
+    FROM emiten
+    WHERE is_active = true
+  `;
+  totalCount = Number(countResult[0]?.count || 0);
+
+  const offset = (currentPage - 1) * ITEMS_PER_PAGE;
+  emitenList = await sql`
+    SELECT ticker, tag_slug, sort_order
+    FROM emiten
+    WHERE is_active = true
+    ORDER BY sort_order ASC, ticker ASC
+    LIMIT ${ITEMS_PER_PAGE} OFFSET ${offset}
+  `;
+}
+
+const totalPages = Math.max(1, Math.ceil(totalCount / ITEMS_PER_PAGE));
+const validPage = Math.min(currentPage, totalPages);
+
+const tickers = emitenList.map((e: any) => e.ticker);
+
+// Fetch harga hanya untuk emiten pada halaman aktif
+const prices = await getMultipleEmitenPrices(tickers);
+
+const siteUrl = Astro.site?.href ?? Astro.url.origin;
+const pageTitle = search 
+  ? `Pencarian Emiten "${search}" - EmitenHub`
+  : `Profil Emiten Saham Indonesia (${totalCount} Saham) - Halaman ${validPage} | EmitenHub`;
+const pageDescription = 'Temukan profil lengkap, harga terkini, dan berita terbaru untuk semua emiten saham Indonesia yang terdaftar di Bursa Efek Indonesia (BEI).';
+
+// Helper function untuk generate URL pagination
+function getPageUrl(targetPage: number) {
+  const params = new URLSearchParams();
+  if (search) params.set('q', search);
+  if (targetPage > 1) params.set('page', targetPage.toString());
+  const queryString = params.toString();
+  return `/emiten${queryString ? '?' + queryString : ''}`;
+}
+
+// Generate pagination item list dengan ellipsis jika perlu
+const paginationItems: Array<{ type: 'page' | 'ellipsis'; value?: number }> = [];
+if (totalPages > 1) {
+  const pages = Array.from({ length: totalPages }, (_, i) => i + 1).filter(
+    (p) => p === 1 || p === totalPages || Math.abs(p - validPage) <= 2
+  );
+  
+  pages.forEach((p, idx) => {
+    if (idx > 0 && p - pages[idx - 1] > 1) {
+      paginationItems.push({ type: 'ellipsis' });
+    }
+    paginationItems.push({ type: 'page', value: p });
+  });
+}
+---
+
+<Layout
+  title={pageTitle}
+  description={pageDescription}
+  keywords="emiten saham Indonesia, BEI, Bursa Efek Indonesia, harga saham, profil perusahaan, BBCA, BBRI, TLKM"
+>
+  <Fragment slot="head">
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href={`${siteUrl}emiten`} />
+    <script type="application/ld+json" set:html={JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "CollectionPage",
+      "name": pageTitle,
+      "description": pageDescription,
+      "url": `${siteUrl}emiten`,
+      "publisher": { "@type": "Organization", "name": "EmitenHub", "url": siteUrl }
+    })} />
+  </Fragment>
+
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <!-- Header & Search -->
+    <div class="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <div>
+        <h1 class="text-3xl font-bold text-gray-900">Profil Emiten Saham</h1>
+        <p class="mt-2 text-gray-600">
+          Harga saham real-time dan profil perusahaan yang terdaftar di BEI. Total <span class="font-semibold text-blue-700">{totalCount}</span> emiten.
+        </p>
+      </div>
+
+      <!-- Form Pencarian Ticker -->
+      <form method="GET" action="/emiten" class="w-full md:w-80">
+        <div class="relative">
+          <input
+            type="text"
+            name="q"
+            value={search}
+            placeholder="Cari kode saham (mis: BBCA, TLKM)..."
+            class="w-full pl-10 pr-10 py-2.5 bg-white border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent shadow-sm"
+          />
+          <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+            </svg>
+          </div>
+          {search && (
+            <a
+              href="/emiten"
+              class="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 text-xs font-bold"
+              title="Bersihkan pencarian"
+            >
+              ✕
+            </a>
+          )}
+        </div>
+      </form>
+    </div>
+
+    {search && (
+      <div class="mb-6 flex items-center justify-between bg-blue-50 border border-blue-100 rounded-lg p-3 text-sm text-blue-900">
+        <span>
+          Menampilkan hasil pencarian untuk <strong class="font-bold">"{search}"</strong> ({totalCount} emiten ditemukan)
+        </span>
+        <a href="/emiten" class="text-blue-700 hover:underline text-xs font-semibold">
+          Reset Filter
+        </a>
+      </div>
+    )}
+
+    <!-- Empty State jika pencarian tidak ditemukan -->
+    {emitenList.length === 0 && (
+      <div class="bg-white border border-gray-200 rounded-xl p-12 text-center my-8">
+        <div class="w-16 h-16 bg-gray-100 text-gray-400 rounded-full flex items-center justify-center mx-auto mb-4">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+          </svg>
+        </div>
+        <h3 class="text-lg font-bold text-gray-900">Emiten tidak ditemukan</h3>
+        <p class="text-sm text-gray-500 mt-1">Tidak ada kode saham yang cocok dengan kata kunci "{search}".</p>
+        <a href="/emiten" class="mt-4 inline-block px-4 py-2 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 transition">
+          Lihat Semua Emiten
+        </a>
+      </div>
+    )}
+
+    <!-- Grid Emiten -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+      {emitenList.map((emiten: any) => {
+        const price = prices[emiten.ticker];
+        return (
+          <a
+            href={`/emiten/${emiten.ticker.toLowerCase()}`}
+            class="group bg-white rounded-xl border border-gray-200 p-4 hover:border-blue-400 hover:shadow-md transition-all duration-200"
+          >
+            <div class="flex items-start justify-between mb-3">
+              <div>
+                <span class="inline-block bg-blue-50 text-blue-700 text-xs font-bold px-2 py-0.5 rounded mb-1">
+                  {emiten.ticker}
+                </span>
+                <p class="text-sm text-gray-600 font-medium leading-tight line-clamp-1">
+                  {price?.name || emiten.ticker}
+                </p>
+              </div>
+              {price && (
+                <span class={`text-xs font-semibold px-2 py-1 rounded-full ${
+                  price.changeType === 'positive'
+                    ? 'bg-green-100 text-green-700'
+                    : price.changeType === 'negative'
+                    ? 'bg-red-100 text-red-700'
+                    : 'bg-gray-100 text-gray-600'
+                }`}>
+                  {price.changeFormatted}
+                </span>
+              )}
+            </div>
+
+            {price ? (
+              <div>
+                <p class="text-2xl font-bold text-gray-900">{price.priceFormatted}</p>
+                <div class="mt-2 flex items-center gap-3 text-xs text-gray-500">
+                  <span>Vol: {price.volumeFormatted}</span>
+                  <span>Cap: {price.marketCapFormatted}</span>
+                </div>
+              </div>
+            ) : (
+              <div class="animate-pulse">
+                <div class="h-7 bg-gray-200 rounded w-24 mb-2"></div>
+                <div class="h-3 bg-gray-100 rounded w-32"></div>
+              </div>
+            )}
+
+            <div class="mt-3 pt-3 border-t border-gray-100">
+              <span class="text-xs text-blue-600 group-hover:text-blue-700 font-medium">
+                Lihat profil lengkap →
+              </span>
+            </div>
+          </a>
+        );
+      })}
+    </div>
+
+    <!-- Pagination Control -->
+    {totalPages > 1 && (
+      <div class="mt-8 flex flex-col sm:flex-row items-center justify-between gap-4 bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+        <div class="text-sm text-gray-600">
+          Menampilkan <span class="font-semibold text-gray-900">{(validPage - 1) * ITEMS_PER_PAGE + 1}</span> - <span class="font-semibold text-gray-900">{Math.min(validPage * ITEMS_PER_PAGE, totalCount)}</span> dari <span class="font-semibold text-gray-900">{totalCount}</span> emiten
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <!-- Tombol Prev -->
+          {validPage > 1 ? (
+            <a
+              href={getPageUrl(validPage - 1)}
+              class="px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+            >
+              ← Prev
+            </a>
+          ) : (
+            <span class="px-3 py-1.5 text-xs font-medium text-gray-300 bg-gray-50 border border-gray-200 rounded-lg cursor-not-allowed">
+              ← Prev
+            </span>
+          )}
+
+          <!-- Page numbers -->
+          {paginationItems.map((item) => {
+            if (item.type === 'ellipsis') {
+              return <span class="px-1 text-xs text-gray-400">...</span>;
+            }
+            const p = item.value!;
+            const isActive = p === validPage;
+            return (
+              <a
+                href={getPageUrl(p)}
+                class={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
+                  isActive
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-gray-700 bg-white border border-gray-300 hover:bg-gray-50'
+                }`}
+              >
+                {p}
+              </a>
+            );
+          })}
+
+          <!-- Tombol Next -->
+          {validPage < totalPages ? (
+            <a
+              href={getPageUrl(validPage + 1)}
+              class="px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+            >
+              Next →
+            </a>
+          ) : (
+            <span class="px-3 py-1.5 text-xs font-medium text-gray-300 bg-gray-50 border border-gray-200 rounded-lg cursor-not-allowed">
+              Next →
+            </span>
+          )}
+        </div>
+      </div>
+    )}
+
+    <!-- Disclaimer data -->
+    <p class="mt-8 text-center text-xs text-gray-400">
+      Data harga bersumber dari Yahoo Finance dan diperbarui setiap 15-30 menit. Bukan merupakan rekomendasi investasi.
+    </p>
+  </div>
+</Layout>

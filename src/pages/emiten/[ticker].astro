@@ -1,0 +1,552 @@
+---
+export const prerender = false;
+
+import Layout from '../../layouts/Layout.astro';
+import EmitenChart from '../../components/EmitenChart.tsx';
+import sql from '../../lib/db';
+import { getEmitenProfile, getEmitenPrice, getEmitenHistory } from '../../lib/emiten';
+
+const { ticker } = Astro.params;
+const tickerUpper = ticker?.toUpperCase() ?? '';
+
+// Cek apakah emiten ada di DB
+const emitenRow = await sql`
+  SELECT ticker, tag_slug FROM emiten WHERE ticker = ${tickerUpper} AND is_active = true LIMIT 1
+`;
+
+// Jika tidak ada di DB, return 404
+if (!emitenRow || emitenRow.length === 0) {
+  return Astro.redirect('/404');
+}
+
+const tagSlug = emitenRow[0]?.tag_slug ?? tickerUpper.toLowerCase();
+
+// Fetch data secara parallel
+const [profile, price, history] = await Promise.all([
+  getEmitenProfile(tickerUpper),
+  getEmitenPrice(tickerUpper),
+  getEmitenHistory(tickerUpper, '1y'),
+]);
+
+// Ambil artikel terkait emiten via tag
+const relatedArticles = await sql`
+  SELECT
+    a.id, a.title, a.slug, a.summary, a.thumbnail_url, a.published_at,
+    json_build_object('id', c.id, 'name', c.name, 'slug', c.slug) as category
+  FROM articles a
+  LEFT JOIN categories c ON a.category_id = c.id
+  INNER JOIN article_tags at2 ON at2.article_id = a.id
+  INNER JOIN tags t ON t.id = at2.tag_id
+  WHERE a.status = 'published'
+    AND t.slug = ${tagSlug}
+  ORDER BY a.published_at DESC
+  LIMIT 10
+`;
+
+const companyName = profile?.name || price?.name || tickerUpper;
+const siteUrl = Astro.site?.href ?? Astro.url.origin;
+
+const pageTitle = `${tickerUpper} - ${companyName} | Profil Saham & Berita Terkini - EmitenHub`;
+const pageDescription = profile?.description
+  ? profile.description.slice(0, 160)
+  : `Profil lengkap saham ${tickerUpper} (${companyName}). Harga terkini, grafik historis, dan berita terbaru di EmitenHub.`;
+
+// Format date helper
+function formatDate(dateStr: string): string {
+  return new Date(dateStr).toLocaleDateString('id-ID', {
+    day: 'numeric', month: 'long', year: 'numeric'
+  });
+}
+
+function formatNum(n: number): string {
+  return n.toLocaleString('id-ID');
+}
+---
+
+<Layout
+  title={pageTitle}
+  description={pageDescription}
+  keywords={`${tickerUpper}, ${companyName}, saham ${tickerUpper}, harga saham ${tickerUpper}, profil emiten`}
+>
+  <Fragment slot="head">
+    <meta name="robots" content="index, follow, max-snippet:-1" />
+    <link rel="canonical" href={`${siteUrl}emiten/${ticker}`} />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={pageDescription} />
+    <meta property="og:url" content={`${siteUrl}emiten/${ticker}`} />
+    <meta property="og:site_name" content="EmitenHub" />
+
+    <!-- Structured Data: FinancialProduct -->
+    <script type="application/ld+json" set:html={JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "Corporation",
+      "name": companyName,
+      "tickerSymbol": tickerUpper,
+      "description": pageDescription,
+      "url": profile?.website || `${siteUrl}emiten/${ticker}`,
+      "numberOfEmployees": profile?.employees ? { "@type": "QuantitativeValue", "value": profile.employees } : undefined,
+      "address": {
+        "@type": "PostalAddress",
+        "addressCountry": "ID",
+        "addressLocality": profile?.city || "Jakarta"
+      }
+    })} />
+
+    <!-- Breadcrumb -->
+    <script type="application/ld+json" set:html={JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "Beranda", "item": siteUrl },
+        { "@type": "ListItem", "position": 2, "name": "Emiten", "item": `${siteUrl}emiten` },
+        { "@type": "ListItem", "position": 3, "name": tickerUpper, "item": `${siteUrl}emiten/${ticker}` }
+      ]
+    })} />
+  </Fragment>
+
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+
+    <!-- Breadcrumb Nav -->
+    <nav class="flex items-center gap-2 text-sm text-gray-500 mb-6">
+      <a href="/" class="hover:text-blue-600">Beranda</a>
+      <span>/</span>
+      <a href="/emiten" class="hover:text-blue-600">Emiten</a>
+      <span>/</span>
+      <span class="text-gray-900 font-medium">{tickerUpper}</span>
+    </nav>
+
+    <!-- LAYOUT: Sidebar kiri (content utama) + Sidebar kanan -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+      <!-- ═══ KOLOM UTAMA (2/3) ═══ -->
+      <div class="lg:col-span-2 space-y-6">
+
+        <!-- ── Card Harga Terkini ── -->
+        <div class="bg-white rounded-xl border border-gray-200 p-6">
+          <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+            <div>
+              <div class="flex items-center gap-3 mb-1">
+                <span class="inline-block bg-blue-600 text-white text-sm font-bold px-3 py-1 rounded-lg">
+                  {tickerUpper}
+                </span>
+                {profile?.sector && profile.sector !== '-' && (
+                  <span class="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded-full">
+                    {profile.sector}
+                  </span>
+                )}
+              </div>
+              <h1 class="text-xl sm:text-2xl font-bold text-gray-900 mt-1">{companyName}</h1>
+              {profile?.industry && profile.industry !== '-' && (
+                <p class="text-sm text-gray-500 mt-0.5">{profile.industry}</p>
+              )}
+            </div>
+
+            {price ? (
+              <div class="text-right">
+                <p class="text-3xl font-bold text-gray-900">{price.priceFormatted}</p>
+                <span class={`inline-flex items-center gap-1 text-sm font-semibold px-2.5 py-1 rounded-full mt-1 ${
+                  price.changeType === 'positive'
+                    ? 'bg-green-100 text-green-700'
+                    : price.changeType === 'negative'
+                    ? 'bg-red-100 text-red-700'
+                    : 'bg-gray-100 text-gray-600'
+                }`}>
+                  {price.changeType === 'positive' ? '▲' : price.changeType === 'negative' ? '▼' : '–'}
+                  {price.changeFormatted}
+                </span>
+                <p class="text-xs text-gray-400 mt-1">
+                  {price.marketState === 'REGULAR' ? 'Pasar buka' : 'Pasar tutup'} · IDR
+                </p>
+              </div>
+            ) : (
+              <div class="text-right animate-pulse">
+                <div class="h-9 bg-gray-200 rounded w-36 ml-auto mb-2"></div>
+                <div class="h-6 bg-gray-100 rounded w-24 ml-auto"></div>
+              </div>
+            )}
+          </div>
+
+          {price && (
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-5 border-t border-gray-100">
+              <div>
+                <p class="text-xs text-gray-500 mb-0.5">Open</p>
+                <p class="text-sm font-semibold text-gray-800">Rp {formatNum(price.open)}</p>
+              </div>
+              <div>
+                <p class="text-xs text-gray-500 mb-0.5">Prev Close</p>
+                <p class="text-sm font-semibold text-gray-800">Rp {formatNum(price.previousClose)}</p>
+              </div>
+              <div>
+                <p class="text-xs text-gray-500 mb-0.5">Day High</p>
+                <p class="text-sm font-semibold text-green-700">Rp {formatNum(price.dayHigh)}</p>
+              </div>
+              <div>
+                <p class="text-xs text-gray-500 mb-0.5">Day Low</p>
+                <p class="text-sm font-semibold text-red-600">Rp {formatNum(price.dayLow)}</p>
+              </div>
+              <div>
+                <p class="text-xs text-gray-500 mb-0.5">Volume</p>
+                <p class="text-sm font-semibold text-gray-800">{price.volumeFormatted}</p>
+              </div>
+              <div>
+                <p class="text-xs text-gray-500 mb-0.5">Market Cap</p>
+                <p class="text-sm font-semibold text-gray-800">{price.marketCapFormatted}</p>
+              </div>
+              <div>
+                <p class="text-xs text-gray-500 mb-0.5">52W High</p>
+                <p class="text-sm font-semibold text-gray-800">Rp {formatNum(price.weekHigh52)}</p>
+              </div>
+              <div>
+                <p class="text-xs text-gray-500 mb-0.5">52W Low</p>
+                <p class="text-sm font-semibold text-gray-800">Rp {formatNum(price.weekLow52)}</p>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <!-- ── Grafik Historis ── -->
+        <div class="bg-white rounded-xl border border-gray-200 p-6">
+          <h2 class="text-lg font-bold text-gray-900 mb-4">Grafik Harga</h2>
+          <EmitenChart
+            client:load
+            ticker={tickerUpper}
+            initialData={history?.data ?? []}
+            height={360}
+          />
+          <p class="text-xs text-gray-400 mt-3">
+            Sumber: Yahoo Finance · Diperbarui setiap 30 menit
+          </p>
+        </div>
+
+        <!-- ── Profil Perusahaan ── -->
+        {profile && profile.description && (
+          <div class="bg-white rounded-xl border border-gray-200 p-6">
+            <h2 class="text-lg font-bold text-gray-900 mb-3">Tentang {companyName}</h2>
+            <p class="text-gray-600 text-sm leading-relaxed line-clamp-5 transition-all" id="desc-text">
+              {profile.description}
+            </p>
+            <button
+              id="desc-toggle"
+              class="mt-2 text-sm text-blue-600 hover:text-blue-700 font-medium"
+            >
+              Tampilkan selengkapnya
+            </button>
+            {profile.website && (
+              <div class="mt-4 pt-4 border-t border-gray-100">
+                <a
+                  href={profile.website}
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
+                  class="inline-flex items-center gap-1.5 text-sm text-blue-600 hover:underline"
+                >
+                  {profile.website.replace(/^https?:\/\//, '')}
+                </a>
+              </div>
+            )}
+          </div>
+        )}
+
+        <!-- ── Berita & Artikel Terkait ── -->
+        <div class="bg-white rounded-xl border border-gray-200 p-6">
+          <div class="flex items-center justify-between mb-5">
+            <h2 class="text-lg font-bold text-gray-900">
+              Berita & Artikel {tickerUpper}
+            </h2>
+            {tagSlug && (
+              <a
+                href={`/tags/${tagSlug}`}
+                class="text-sm text-blue-600 hover:text-blue-700 font-medium"
+              >
+                Lihat semua →
+              </a>
+            )}
+          </div>
+
+          {relatedArticles.length > 0 ? (
+            <div class="divide-y divide-gray-100">
+              {relatedArticles.map((article: any) => (
+                <article class="py-4 first:pt-0 last:pb-0">
+                  <div class="flex gap-4">
+                    {article.thumbnail_url && (
+                      <a href={`/artikel/${article.slug}`} class="shrink-0">
+                        <img
+                          src={article.thumbnail_url}
+                          alt={article.title}
+                          class="w-20 h-14 object-cover rounded-lg"
+                          loading="lazy"
+                          width="80"
+                          height="56"
+                        />
+                      </a>
+                    )}
+                    <div class="min-w-0 flex-1">
+                      {article.category?.name && (
+                        <span class="text-xs font-medium text-blue-600 uppercase tracking-wide">
+                          {article.category.name}
+                        </span>
+                      )}
+                      <h3 class="text-sm font-semibold text-gray-900 leading-snug mt-0.5">
+                        <a href={`/artikel/${article.slug}`} class="hover:text-blue-600 line-clamp-2">
+                          {article.title}
+                        </a>
+                      </h3>
+                      <time class="text-xs text-gray-400 mt-1 block">
+                        {formatDate(article.published_at)}
+                      </time>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div class="text-center py-10">
+              <p class="text-gray-500 text-sm">Belum ada artikel untuk {tickerUpper}.</p>
+              <a href="/artikel" class="mt-2 inline-block text-sm text-blue-600 hover:underline">
+                Lihat semua artikel →
+              </a>
+            </div>
+          )}
+        </div>
+
+      </div>
+
+      <!-- ═══ SIDEBAR KANAN (1/3) ═══ -->
+      <div class="space-y-5">
+
+        <!-- ── Share Artikel ── -->
+        <div class="bg-white rounded-xl border border-gray-200 p-5">
+          <h3 class="text-sm font-bold text-gray-900 mb-3">Bagikan</h3>
+          <div class="flex flex-col gap-2">
+            <a
+              id="share-twitter"
+              href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(`${tickerUpper} - ${companyName}: ${price?.priceFormatted ?? ''} (${price?.changeFormatted ?? ''}) via @emitenhub`)}&url=${encodeURIComponent(`${siteUrl}emiten/${ticker}`)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="flex items-center gap-2 px-4 py-2.5 bg-[#1DA1F2] text-white text-sm font-medium rounded-lg hover:bg-[#1a91da] transition-colors"
+            >
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.744l7.735-8.835L1.254 2.25H8.08l4.258 5.633zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+              Bagikan di X/Twitter
+            </a>
+            <a
+              id="share-whatsapp"
+              href={`https://wa.me/?text=${encodeURIComponent(`${tickerUpper} - ${companyName}: ${price?.priceFormatted ?? ''} (${price?.changeFormatted ?? ''})\n${siteUrl}emiten/${ticker}`)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="flex items-center gap-2 px-4 py-2.5 bg-[#25D366] text-white text-sm font-medium rounded-lg hover:bg-[#22c35e] transition-colors"
+            >
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.099.543 4.07 1.493 5.783L0 24l6.395-1.672A11.933 11.933 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 21.818a9.8 9.8 0 01-5.034-1.388l-.361-.214-3.736.976.997-3.638-.235-.374A9.796 9.796 0 012.182 12c0-5.42 4.398-9.818 9.818-9.818 5.42 0 9.818 4.398 9.818 9.818 0 5.42-4.398 9.818-9.818 9.818z"/></svg>
+              Bagikan di WhatsApp
+            </a>
+            <button
+              id="share-copy"
+              class="flex items-center gap-2 px-4 py-2.5 bg-gray-100 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-200 transition-colors"
+              data-url={`${siteUrl}emiten/${ticker}`}
+            >
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+              Salin Link
+            </button>
+          </div>
+        </div>
+
+        <!-- ── Info Perusahaan ── -->
+        {profile && (
+          <div class="bg-white rounded-xl border border-gray-200 p-5">
+            <h3 class="text-sm font-bold text-gray-900 mb-4">Info Perusahaan</h3>
+            <dl class="space-y-3 text-sm">
+              {profile.sector && profile.sector !== '-' && (
+                <div class="flex justify-between gap-2">
+                  <dt class="text-gray-500 shrink-0">Sektor</dt>
+                  <dd class="text-gray-900 font-medium text-right">{profile.sector}</dd>
+                </div>
+              )}
+              {profile.industry && profile.industry !== '-' && (
+                <div class="flex justify-between gap-2">
+                  <dt class="text-gray-500 shrink-0">Industri</dt>
+                  <dd class="text-gray-900 font-medium text-right">{profile.industry}</dd>
+                </div>
+              )}
+              {profile.city && (
+                <div class="flex justify-between gap-2">
+                  <dt class="text-gray-500 shrink-0">Kota</dt>
+                  <dd class="text-gray-900 font-medium text-right">{profile.city}</dd>
+                </div>
+              )}
+              {profile.employees && (
+                <div class="flex justify-between gap-2">
+                  <dt class="text-gray-500 shrink-0">Karyawan</dt>
+                  <dd class="text-gray-900 font-medium text-right">{formatNum(profile.employees)}</dd>
+                </div>
+              )}
+              {profile.country && (
+                <div class="flex justify-between gap-2">
+                  <dt class="text-gray-500 shrink-0">Negara</dt>
+                  <dd class="text-gray-900 font-medium text-right">{profile.country}</dd>
+                </div>
+              )}
+            </dl>
+          </div>
+        )}
+
+        <!-- ── Kalkulator Dividend Yield (MVP 5) ── -->
+        <div class="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl border border-blue-200 p-5">
+          <h3 class="text-sm font-bold text-gray-900 mb-1">Kalkulator Dividend Yield</h3>
+          <p class="text-xs text-gray-500 mb-4">Hitung estimasi yield dividen berdasarkan harga saham saat ini.</p>
+          <div class="space-y-3">
+            <div>
+              <label class="text-xs text-gray-600 font-medium block mb-1">Harga Saham (Rp)</label>
+              <input
+                id="calc-price"
+                type="number"
+                class="w-full px-3 py-2 text-sm border border-blue-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400 bg-white"
+                placeholder="Contoh: 9100"
+                value={price?.price ?? ''}
+                min="0"
+              />
+            </div>
+            <div>
+              <label class="text-xs text-gray-600 font-medium block mb-1">Dividen per Lembar (Rp)</label>
+              <input
+                id="calc-dividend"
+                type="number"
+                class="w-full px-3 py-2 text-sm border border-blue-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400 bg-white"
+                placeholder="Contoh: 220"
+                min="0"
+              />
+            </div>
+            <div>
+              <label class="text-xs text-gray-600 font-medium block mb-1">Jumlah Lot (1 lot = 100 lembar)</label>
+              <input
+                id="calc-lots"
+                type="number"
+                class="w-full px-3 py-2 text-sm border border-blue-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400 bg-white"
+                placeholder="Contoh: 10"
+                min="1"
+                value="1"
+              />
+            </div>
+            <button
+              id="calc-btn"
+              class="w-full py-2.5 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              Hitung
+            </button>
+            <div id="calc-result" class="hidden rounded-lg bg-white border border-blue-200 p-3 space-y-1.5 text-sm">
+              <div class="flex justify-between">
+                <span class="text-gray-600">Dividend Yield</span>
+                <span id="result-yield" class="font-bold text-blue-700"></span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-gray-600">Total Dividen</span>
+                <span id="result-total" class="font-bold text-green-700"></span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-gray-600">Nilai Investasi</span>
+                <span id="result-invest" class="font-bold text-gray-800"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+
+        <!-- ── Telegram Channel (MVP 2) ── -->
+        <div class="bg-gradient-to-br from-[#229ED9]/10 to-blue-50 rounded-xl border border-[#229ED9]/30 p-5">
+          <div class="flex items-center gap-3 mb-3">
+            <div class="w-10 h-10 bg-[#229ED9] rounded-full flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg>
+            </div>
+            <div>
+              <p class="text-sm font-bold text-gray-900">Channel Telegram</p>
+              <p class="text-xs text-gray-500">Breaking news corporate action</p>
+            </div>
+          </div>
+          <a
+            href="https://t.me/emitenhub"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="block w-full text-center py-2.5 bg-[#229ED9] text-white text-sm font-semibold rounded-lg hover:bg-[#1e8ec2] transition-colors"
+          >
+            Gabung Channel
+          </a>
+        </div>
+
+        <!-- ── Disclaimer ── -->
+        <div class="bg-yellow-50 rounded-xl border border-yellow-200 p-4">
+          <p class="text-xs text-yellow-800 leading-relaxed">
+            Data harga bersumber dari Yahoo Finance dan dapat tertunda. Informasi ini bukan merupakan rekomendasi investasi. Selalu lakukan riset mandiri sebelum berinvestasi.
+          </p>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  // ── Toggle deskripsi panjang ──
+  const descText = document.getElementById('desc-text');
+  const descToggle = document.getElementById('desc-toggle');
+  if (descText && descToggle) {
+    let expanded = false;
+    descToggle.addEventListener('click', () => {
+      expanded = !expanded;
+      if (expanded) {
+        descText.classList.remove('line-clamp-5');
+        descToggle.textContent = 'Tampilkan lebih sedikit';
+      } else {
+        descText.classList.add('line-clamp-5');
+        descToggle.textContent = 'Tampilkan selengkapnya';
+      }
+    });
+  }
+
+  // ── Salin link ──
+  const copyBtn = document.getElementById('share-copy');
+  if (copyBtn) {
+    copyBtn.addEventListener('click', async () => {
+      const url = copyBtn.getAttribute('data-url') || window.location.href;
+      try {
+        await navigator.clipboard.writeText(url);
+        const original = copyBtn.innerHTML;
+        copyBtn.innerHTML = '✅ Link disalin!';
+        setTimeout(() => { copyBtn.innerHTML = original; }, 2000);
+      } catch {
+        // fallback: tidak perlu action
+      }
+    });
+  }
+
+  // ── Kalkulator Dividend Yield ──
+  const calcBtn = document.getElementById('calc-btn');
+  if (calcBtn) {
+    calcBtn.addEventListener('click', () => {
+      const priceInput = (document.getElementById('calc-price') as HTMLInputElement)?.value;
+      const dividendInput = (document.getElementById('calc-dividend') as HTMLInputElement)?.value;
+      const lotsInput = (document.getElementById('calc-lots') as HTMLInputElement)?.value;
+
+      const price = parseFloat(priceInput);
+      const dividend = parseFloat(dividendInput);
+      const lots = parseFloat(lotsInput) || 1;
+
+      if (!price || !dividend || price <= 0 || dividend < 0) return;
+
+      const yieldPercent = (dividend / price) * 100;
+      const totalDividend = dividend * lots * 100;
+      const totalInvest = price * lots * 100;
+
+      const resultDiv = document.getElementById('calc-result');
+      const resultYield = document.getElementById('result-yield');
+      const resultTotal = document.getElementById('result-total');
+      const resultInvest = document.getElementById('result-invest');
+
+      if (resultDiv && resultYield && resultTotal && resultInvest) {
+        resultYield.textContent = `${yieldPercent.toFixed(2)}%`;
+        resultTotal.textContent = `Rp ${totalDividend.toLocaleString('id-ID')}`;
+        resultInvest.textContent = `Rp ${totalInvest.toLocaleString('id-ID')}`;
+        resultDiv.classList.remove('hidden');
+      }
+    });
+  }
+</script>

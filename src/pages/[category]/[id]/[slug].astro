@@ -16,7 +16,6 @@ import StickyBottomAd from '../../../components/StickyBottomAd.astro';
 import ImageDescription from '../../../components/ImageDescription.astro';
 import AuthorByline from '../../../components/AuthorByline.astro';
 import AuthorCard from '../../../components/AuthorCard.astro';
-
 const { category, id, slug } = Astro.params;
 
 // Validate ID parameter
@@ -929,6 +928,7 @@ const tags = allKeywords.join(', ') || '';
                 .filter((id: number | undefined): id is number => typeof id === 'number') || []
             }
           />
+
             </div><!-- Close strict width wrapper -->
         </article>
 
