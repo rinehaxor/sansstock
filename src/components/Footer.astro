@@ -6,17 +6,17 @@ import logo from '../assets/logo.png';
 
 <footer class="bg-white border-t border-gray-200">
 	<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-		<!-- Grid Layout -->
-		<div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+		<!-- Grid Layout: Logo kiri (2 col), Navigasi kanan (1 col) -->
+		<div class="grid grid-cols-1 md:grid-cols-3 gap-8">
 			
-			<!-- Column 1: Logo & Info -->
-			<div class="flex flex-col space-y-4">
+			<!-- Column 1-2: Logo & Info (span 2 columns) -->
+			<div class="md:col-span-2 flex flex-col space-y-4">
 				<div>
 					<a href="/" class="inline-block">
-						<Image src={logo} alt="EmitenHub Logo" width={200} height={48} format="webp" class="object-contain h-12 w-auto" />
+						<Image src={logo} alt="EmitenHub Logo" width={280} height={64} format="webp" class="object-contain h-16 sm:h-20 w-auto" />
 					</a>
 				</div>
-				<p class="text-xs sm:text-sm text-gray-500 leading-relaxed">
+				<p class="text-xs sm:text-sm text-gray-500 leading-relaxed max-w-lg">
 					EmitenHub menyediakan informasi profil lengkap emiten saham Indonesia yang terdaftar di Bursa Efek Indonesia, disertai harga terkini, grafik historis, dan update berita pasar saham.
 				</p>
 				<!-- Social Media Icons -->
@@ -49,10 +49,10 @@ import logo from '../assets/logo.png';
 				</div>
 			</div>
 
-			<!-- Column 2: Navigation Links -->
-			<div class="flex flex-col space-y-3">
+			<!-- Column 3: Navigation Links (di kanan) -->
+			<div class="flex flex-col space-y-3 md:items-end">
 				<h3 class="text-sm font-bold text-gray-900 uppercase tracking-wider">Navigasi</h3>
-				<nav class="flex flex-col space-y-2 text-xs sm:text-sm text-gray-600">
+				<nav class="flex flex-col space-y-2 text-xs sm:text-sm text-gray-600 md:text-right">
 					<a href="/tentang-kami" class="hover:text-blue-600 transition-colors">Tentang Kami</a>
 					<a href="/syarat-ketentuan" class="hover:text-blue-600 transition-colors">Syarat & Ketentuan</a>
 					<a href="/disclaimer" class="hover:text-blue-600 transition-colors">Disclaimer</a>
