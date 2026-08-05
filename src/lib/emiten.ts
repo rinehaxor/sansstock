@@ -3,7 +3,6 @@ import { cache } from './cache';
 const PRICE_CACHE_TTL = 15 * 60 * 1000; // 15 menit
 const HISTORY_CACHE_TTL = 30 * 60 * 1000; // 30 menit
 const PROFILE_CACHE_TTL = 24 * 60 * 60 * 1000; // 24 jam — metadata jarang berubah
-const CRUMB_CACHE_TTL = 60 * 60 * 1000; // 1 jam — crumb biasanya valid lama
 
 export interface EmitenProfile {
    ticker: string;
@@ -60,151 +59,69 @@ export interface EmitenHistory {
    data: EmitenHistoryPoint[];
 }
 
-// ─── Yahoo Finance Headers ───────────────────────────────────────────────────
-
-// Yahoo Finance memerlukan crumb+cookie authentication sejak 2023.
-// Headers browser-like untuk menghindari blokir.
-const YAHOO_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
-
-// ─── Crumb + Cookie Auth ─────────────────────────────────────────────────────
-
-interface YahooAuth {
-   crumb: string;
-   cookie: string;
-}
+// ─── Yahoo Finance Fetch ─────────────────────────────────────────────────────
 
 /**
- * Yahoo Finance v7/v8/v10 API sekarang memerlukan crumb + cookie.
- * Flow:
- *   1. GET https://fc.yahoo.com/  → ambil Set-Cookie header (bisa 404, tidak masalah)
- *   2. GET https://query2.finance.yahoo.com/v1/test/getcrumb  → return crumb string
- *   3. Gunakan cookie + crumb di setiap request selanjutnya
+ * Yahoo Finance v8 chart API bisa diakses TANPA crumb/cookie
+ * selama pakai User-Agent yang tepat (browser-like).
  *
- * Crumb di-cache 1 jam, akan di-refresh otomatis jika expired atau gagal.
+ * Crumb+cookie hanya diperlukan untuk v10/quoteSummary.
+ * Untuk v8/chart dan v7/quote, header browser cukup.
+ *
+ * Rotate antara query1 dan query2 untuk load balancing + fallback.
  */
-async function getYahooAuth(): Promise<YahooAuth | null> {
-   const cacheKey = 'yahoo:auth';
-   const cached = cache.get<YahooAuth>(cacheKey);
-   if (cached) return cached;
-
-   try {
-      // Step 1: Get cookie from Yahoo
-      const cookieResponse = await fetch('https://fc.yahoo.com/', {
-         headers: { 'User-Agent': YAHOO_USER_AGENT },
-         redirect: 'manual', // Don't follow redirect, just get the cookies
-      });
-
-      // Extract Set-Cookie headers
-      const setCookieHeaders = cookieResponse.headers.getSetCookie?.() ?? [];
-      // Fallback: some runtimes use 'set-cookie' (lowercase)
-      let cookieStr = '';
-      if (setCookieHeaders.length > 0) {
-         cookieStr = setCookieHeaders
-            .map((c: string) => c.split(';')[0]) // ambil bagian key=value saja
-            .join('; ');
-      } else {
-         // Fallback: try raw header
-         const rawCookie = cookieResponse.headers.get('set-cookie');
-         if (rawCookie) {
-            cookieStr = rawCookie
-               .split(',')
-               .map((c: string) => c.split(';')[0].trim())
-               .join('; ');
-         }
-      }
-
-      if (!cookieStr) {
-         console.warn('[Yahoo Auth] Tidak bisa mendapatkan cookie dari fc.yahoo.com');
-         return null;
-      }
-
-      // Step 2: Get crumb
-      const crumbResponse = await fetch('https://query2.finance.yahoo.com/v1/test/getcrumb', {
-         headers: {
-            'User-Agent': YAHOO_USER_AGENT,
-            Cookie: cookieStr,
-         },
-      });
-
-      if (!crumbResponse.ok) {
-         console.warn(`[Yahoo Auth] Gagal get crumb: ${crumbResponse.status}`);
-         return null;
-      }
-
-      const crumb = await crumbResponse.text();
-      if (!crumb || crumb.length < 5) {
-         console.warn('[Yahoo Auth] Crumb tidak valid:', crumb);
-         return null;
-      }
-
-      const auth: YahooAuth = { crumb: crumb.trim(), cookie: cookieStr };
-      cache.set(cacheKey, auth, CRUMB_CACHE_TTL);
-
-      console.log('[Yahoo Auth] ✅ Berhasil mendapatkan crumb + cookie');
-      return auth;
-   } catch (err: any) {
-      console.error('[Yahoo Auth] Error:', err.message);
-      return null;
-   }
-}
+const YAHOO_HEADERS = {
+   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36',
+   Accept: 'application/json, text/plain, */*',
+   'Accept-Language': 'en-US,en;q=0.9',
+   'Cache-Control': 'no-cache',
+   Referer: 'https://finance.yahoo.com/',
+};
 
 /**
- * Invalidate crumb cache — dipanggil jika request gagal 401/403
- * supaya request berikutnya akan fetch crumb baru.
+ * Fetch dari Yahoo Finance API. Tidak perlu crumb untuk v8/chart.
+ * Retry dengan host berbeda jika gagal.
  */
-function invalidateYahooAuth(): void {
-   cache.delete('yahoo:auth');
-}
+async function yahooFetch(url: string, timeoutMs: number = 8000): Promise<any | null> {
+   // Tentukan host yang dipakai dari URL, lalu coba host alternatif jika gagal
+   const isQuery1 = url.includes('query1.');
+   const altUrl = isQuery1 ? url.replace('query1.', 'query2.') : url.replace('query2.', 'query1.');
 
-/**
- * Fetch dari Yahoo Finance API dengan crumb+cookie authentication.
- * Otomatis retry 1x dengan crumb baru jika gagal 401/403.
- */
-async function yahooFetch(url: string, timeoutMs: number = 5000): Promise<any | null> {
-   for (let attempt = 0; attempt < 2; attempt++) {
-      const auth = await getYahooAuth();
+   const urls = [url, altUrl];
 
-      // Build URL dengan crumb
-      const separator = url.includes('?') ? '&' : '?';
-      const fullUrl = auth ? `${url}${separator}crumb=${encodeURIComponent(auth.crumb)}` : url;
-
+   for (const fetchUrl of urls) {
       try {
          const controller = new AbortController();
          const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
-         const response = await fetch(fullUrl, {
-            headers: {
-               'User-Agent': YAHOO_USER_AGENT,
-               Accept: 'application/json',
-               ...(auth ? { Cookie: auth.cookie } : {}),
-            },
+         const response = await fetch(fetchUrl, {
+            headers: YAHOO_HEADERS,
             signal: controller.signal,
          });
          clearTimeout(timeout);
 
-         if (response.status === 401 || response.status === 403) {
-            console.warn(`[Yahoo] ${response.status} pada ${url} — invalidate crumb (attempt ${attempt + 1})`);
-            invalidateYahooAuth();
-            continue; // retry with new crumb
+         if (response.status === 401 || response.status === 403 || response.status === 429) {
+            console.warn(`[Yahoo] HTTP ${response.status} pada ${fetchUrl}`);
+            continue; // coba host lain
          }
 
          if (!response.ok) {
-            console.warn(`[Yahoo] HTTP ${response.status} pada ${url}`);
-            return null;
+            console.warn(`[Yahoo] HTTP ${response.status} pada ${fetchUrl}`);
+            continue;
          }
 
          return await response.json();
       } catch (err: any) {
          if (err.name === 'AbortError') {
-            console.warn(`[Yahoo] Timeout pada ${url}`);
+            console.warn(`[Yahoo] Timeout pada ${fetchUrl}`);
          } else {
-            console.error(`[Yahoo] Fetch error:`, err.message);
+            console.warn(`[Yahoo] Fetch error pada ${fetchUrl}:`, err.message);
          }
-         return null;
+         // coba URL berikutnya
       }
    }
 
-   return null; // Kedua attempt gagal
+   return null;
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -277,11 +194,93 @@ export async function getEmitenProfile(ticker: string): Promise<EmitenProfile | 
    }
 }
 
+// ─── Stooq Fallback ──────────────────────────────────────────────────────────
+
+/**
+ * Fetch harga terkini dari stooq.com (CSV format) sebagai fallback.
+ * stooq.com gratis, tidak perlu API key, tidak blokir VPS.
+ * Format symbol: bbca.jk (lowercase)
+ */
+async function getEmitenPriceFromStooq(ticker: string): Promise<EmitenPrice | null> {
+   const symbol = ticker.toUpperCase().replace('.JK', '');
+   const stooqSymbol = `${symbol.toLowerCase()}.jk`;
+
+   try {
+      // Ambil 5 hari data untuk dapat prevClose
+      const url = `https://stooq.com/q/d/l/?s=${stooqSymbol}&i=d`;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
+
+      const res = await fetch(url, {
+         headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+            Accept: 'text/csv,text/plain,*/*',
+         },
+         signal: controller.signal,
+      });
+      clearTimeout(timeout);
+
+      if (!res.ok) return null;
+
+      const csvText = await res.text();
+      const lines = csvText.trim().split('\n');
+
+      // Header: Date,Open,High,Low,Close,Volume
+      if (lines.length < 2) return null;
+
+      const lastLine = lines[lines.length - 1].split(',');
+      if (lastLine.length < 5) return null;
+
+      const closePrice = parseFloat(lastLine[4]);
+      const openPrice = parseFloat(lastLine[1]) || 0;
+      const highPrice = parseFloat(lastLine[2]) || 0;
+      const lowPrice = parseFloat(lastLine[3]) || 0;
+      const volume = parseInt(lastLine[5] || '0') || 0;
+
+      if (isNaN(closePrice) || closePrice <= 0) return null;
+
+      // Hitung change dari hari sebelumnya
+      const prevLine = lines.length >= 3 ? lines[lines.length - 2].split(',') : null;
+      const prevClose = prevLine && prevLine.length >= 5 ? parseFloat(prevLine[4]) : closePrice;
+      const change = closePrice - prevClose;
+      const changePercent = prevClose !== 0 ? (change / prevClose) * 100 : 0;
+
+      const data: EmitenPrice = {
+         ticker: symbol,
+         name: symbol,
+         price: closePrice,
+         priceFormatted: `Rp ${closePrice.toLocaleString('id-ID')}`,
+         change,
+         changePercent,
+         changeFormatted: `${change >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`,
+         changeType: change > 0 ? 'positive' : change < 0 ? 'negative' : 'neutral',
+         previousClose: prevClose,
+         open: openPrice,
+         dayHigh: highPrice,
+         dayLow: lowPrice,
+         volume,
+         volumeFormatted: formatVolume(volume),
+         marketCap: null,
+         marketCapFormatted: '-',
+         weekHigh52: 0,
+         weekLow52: 0,
+         currency: 'IDR',
+         marketState: 'CLOSED',
+         lastUpdated: new Date().toISOString(),
+      };
+
+      return data;
+   } catch {
+      return null;
+   }
+}
+
 // ─── Price (harga terkini) ───────────────────────────────────────────────────
 
 /**
  * Ambil harga terkini dari Yahoo Finance.
  * Cache 15 menit per ticker.
+ * Jika Yahoo gagal (VPS diblokir), fallback ke stooq.com.
  */
 export async function getEmitenPrice(ticker: string): Promise<EmitenPrice | null> {
    const symbol = normalizeSymbol(ticker);
@@ -293,10 +292,23 @@ export async function getEmitenPrice(ticker: string): Promise<EmitenPrice | null
    try {
       const url = `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=1d`;
       const json = await yahooFetch(url, 8000);
-      if (!json) return null;
+      if (!json) {
+         // Yahoo gagal — coba stooq fallback
+         console.warn(`[emiten] Yahoo gagal untuk ${symbol}, coba stooq fallback`);
+         const stooqData = await getEmitenPriceFromStooq(ticker);
+         if (stooqData) {
+            cache.set(cacheKey, stooqData, PRICE_CACHE_TTL);
+            console.log(`[emiten] ✅ Stooq fallback berhasil untuk ${symbol}: ${stooqData.price}`);
+         }
+         return stooqData;
+      }
 
       const result = json.chart?.result?.[0];
-      if (!result) return null;
+      if (!result) {
+         const stooqData = await getEmitenPriceFromStooq(ticker);
+         if (stooqData) cache.set(cacheKey, stooqData, PRICE_CACHE_TTL);
+         return stooqData;
+      }
 
       const meta = result.meta;
       // indicators.quote[0] berisi data OHLCV intraday — lebih lengkap dari meta saja
@@ -347,7 +359,14 @@ export async function getEmitenPrice(ticker: string): Promise<EmitenPrice | null
       cache.set(cacheKey, data, PRICE_CACHE_TTL);
       return data;
    } catch {
-      return null;
+      // Yahoo error — coba stooq
+      try {
+         const stooqData = await getEmitenPriceFromStooq(ticker);
+         if (stooqData) cache.set(cacheKey, stooqData, PRICE_CACHE_TTL);
+         return stooqData;
+      } catch {
+         return null;
+      }
    }
 }
 
