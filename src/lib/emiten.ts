@@ -477,8 +477,17 @@ export async function getEmitenPrice(ticker: string): Promise<EmitenPrice | null
             console.log(`[emiten] ✅ Stooq fallback berhasil untuk ${symbol}: ${stooqData.price}`);
             return stooqData;
          }
-         // Stooq juga gagal — pakai DB stale cache
-         console.warn(`[emiten] Stooq gagal untuk ${symbol}, coba DB stale cache`);
+         // Stooq juga gagal — coba IDX BEI
+         console.warn(`[emiten] Stooq gagal untuk ${symbol}, coba IDX fallback`);
+         const idxData = await getEmitenPriceFromIDX(ticker);
+         if (idxData) {
+            cache.set(cacheKey, idxData, PRICE_CACHE_TTL);
+            savePriceToDb(symbol, idxData).catch(() => {});
+            console.log(`[emiten] ✅ IDX fallback berhasil untuk ${symbol}: ${idxData.price}`);
+            return idxData;
+         }
+         // IDX juga gagal — pakai DB stale cache
+         console.warn(`[emiten] IDX gagal untuk ${symbol}, coba DB stale cache`);
          const staleFromDb = await getPriceFromDb(symbol);
          if (staleFromDb) {
             console.log(`[emiten] ℹ️ DB stale cache dipakai untuk ${symbol}`);
@@ -495,6 +504,12 @@ export async function getEmitenPrice(ticker: string): Promise<EmitenPrice | null
             cache.set(cacheKey, stooqData, PRICE_CACHE_TTL);
             savePriceToDb(symbol, stooqData).catch(() => {});
             return stooqData;
+         }
+         const idxData2 = await getEmitenPriceFromIDX(ticker);
+         if (idxData2) {
+            cache.set(cacheKey, idxData2, PRICE_CACHE_TTL);
+            savePriceToDb(symbol, idxData2).catch(() => {});
+            return idxData2;
          }
          const staleFromDb = await getPriceFromDb(symbol);
          if (staleFromDb) {
