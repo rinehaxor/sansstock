@@ -4,10 +4,14 @@ import React, { useEffect, useRef, useState } from 'react';
  * Client-side price fetcher & display.
  *
  * Flow:
- *   1. Jika serverData tersedia (dari SSR), langsung pakai
- *   2. Coba fetch langsung dari browser ke Yahoo Finance (tidak kena blokir VPS)
- *   3. Coba API internal /api/emiten/[ticker]/price (server-side fetch)
- *   4. Fallback via /api/yahoo-proxy (server-side proxy)
+ *   1. Jika serverData tersedia (dari SSR), langsung pakai — selesai
+ *   2. Fetch via API internal /api/emiten/[ticker]/price (server-side, pakai cache 15 menit)
+ *   3. Fallback via /api/yahoo-proxy jika API internal gagal
+ *
+ * NOTE: fetchDirectYahoo (browser → Yahoo) dihapus karena:
+ *   - Browser juga kena 429 rate limit dari IP yang sama
+ *   - Yahoo block CORS untuk browser langsung
+ *   - Memperlambat UX karena timeout sebelum fallback ke internal API
  */
 
 interface PriceData {
@@ -119,27 +123,6 @@ function normalizePriceData(ticker: string, raw: any): PriceData | null {
 }
 
 /**
- * Fetch via Yahoo Finance chart API (direct from browser)
- */
-async function fetchDirectYahoo(symbol: string, ticker: string): Promise<PriceData | null> {
-   const urls = [`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=1d`, `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=1d`];
-   for (const url of urls) {
-      try {
-         const res = await fetch(url);
-         if (!res.ok) continue;
-         const json = await res.json();
-         const result = json.chart?.result?.[0];
-         if (!result) continue;
-         const parsed = normalizePriceData(ticker, result);
-         if (parsed) return parsed;
-      } catch {
-         // CORS atau network issue, lanjut
-      }
-   }
-   return null;
-}
-
-/**
  * Fetch via our internal API endpoint
  */
 async function fetchViaInternalApi(ticker: string): Promise<PriceData | null> {
@@ -147,8 +130,8 @@ async function fetchViaInternalApi(ticker: string): Promise<PriceData | null> {
       const res = await fetch(`/api/emiten/${ticker}/price`);
       if (!res.ok) return null;
       const json = await res.json();
-      // Jika server mengembalikan fallback (Yahoo diblokir dari VPS), skip
-      if (json.fallback === true || !json.price) return null;
+      // Terima data apapun selama ada price — termasuk dari Stooq fallback
+      if (!json.price || json.price <= 0) return null;
       return normalizePriceData(ticker, json);
    } catch {
       return null;
@@ -189,20 +172,8 @@ export default function EmitenPriceClient({ ticker, serverData }: EmitenPriceCli
 
       async function fetchPrice() {
          setLoading(true);
-         const symbol = ticker.endsWith('.JK') ? ticker : `${ticker}.JK`;
 
-         // 1. Coba fetch langsung dari browser ke Yahoo Finance
-         const direct = await fetchDirectYahoo(symbol, ticker);
-         if (!cancelled && direct) {
-            setData(direct);
-            setSource('client');
-            setLoading(false);
-            return;
-         }
-
-         if (cancelled) return;
-
-         // 2. Coba API internal
+         // 1. Coba API internal (server-side, pakai cache 15 menit + stooq/yahoo fallback)
          const internal = await fetchViaInternalApi(ticker);
          if (!cancelled && internal) {
             setData(internal);
@@ -213,7 +184,7 @@ export default function EmitenPriceClient({ ticker, serverData }: EmitenPriceCli
 
          if (cancelled) return;
 
-         // 3. Fallback via server-side Yahoo proxy
+         // 2. Fallback via server-side Yahoo proxy (jika /api/price gagal total)
          const proxy = await fetchViaYahooProxy(ticker);
          if (!cancelled && proxy) {
             setData(proxy);

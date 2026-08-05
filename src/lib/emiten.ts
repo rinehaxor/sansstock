@@ -1,8 +1,13 @@
 import { cache } from './cache';
+import sql from './db';
 
 const PRICE_CACHE_TTL = 15 * 60 * 1000; // 15 menit
 const HISTORY_CACHE_TTL = 30 * 60 * 1000; // 30 menit
 const PROFILE_CACHE_TTL = 24 * 60 * 60 * 1000; // 24 jam — metadata jarang berubah
+
+// Stale DB cache — dipakai saat semua sumber live gagal
+const DB_PRICE_STALE_HOURS = 8; // pakai data lama sampai 8 jam
+const DB_HISTORY_STALE_HOURS = 24; // pakai history lama sampai 24 jam
 
 export interface EmitenProfile {
    ticker: string;
@@ -59,6 +64,113 @@ export interface EmitenHistory {
    data: EmitenHistoryPoint[];
 }
 
+// ─── Circuit Breaker Yahoo 429 ───────────────────────────────────────────────
+
+/**
+ * Jika Yahoo return 429, skip semua request ke Yahoo selama 5 menit.
+ * Ini mencegah spam request ke Yahoo yang sudah rate-limit VPS kita.
+ */
+const YAHOO_BACKOFF_MS = 5 * 60 * 1000; // 5 menit
+let yahooBlockedUntil = 0;
+
+function isYahooBlocked(): boolean {
+   return Date.now() < yahooBlockedUntil;
+}
+
+function blockYahoo(): void {
+   yahooBlockedUntil = Date.now() + YAHOO_BACKOFF_MS;
+   console.warn(`[Yahoo] Kena 429 — skip Yahoo 5 menit (sampai ${new Date(yahooBlockedUntil).toISOString()})`);
+}
+
+// ─── Persistent DB Cache ─────────────────────────────────────────────────────
+
+let dbCacheInitialized = false;
+
+async function ensureDbCacheTables(): Promise<void> {
+   if (dbCacheInitialized) return;
+   try {
+      await sql`
+         CREATE TABLE IF NOT EXISTS emiten_price_cache (
+            ticker TEXT PRIMARY KEY,
+            data JSONB NOT NULL,
+            fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+         )
+      `;
+      await sql`
+         CREATE TABLE IF NOT EXISTS emiten_history_cache (
+            cache_key TEXT PRIMARY KEY,
+            data JSONB NOT NULL,
+            fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+         )
+      `;
+      dbCacheInitialized = true;
+   } catch (err: any) {
+      console.warn('[emiten] Gagal init DB cache tables:', err?.message);
+   }
+}
+
+async function savePriceToDb(ticker: string, data: EmitenPrice): Promise<void> {
+   try {
+      await ensureDbCacheTables();
+      await sql`
+         INSERT INTO emiten_price_cache (ticker, data, fetched_at)
+         VALUES (${ticker}, ${sql.json(data as any)}, NOW())
+         ON CONFLICT (ticker) DO UPDATE
+         SET data = EXCLUDED.data, fetched_at = NOW()
+      `;
+   } catch (err: any) {
+      console.warn('[emiten] Gagal simpan price ke DB:', err?.message);
+   }
+}
+
+async function getPriceFromDb(ticker: string): Promise<EmitenPrice | null> {
+   try {
+      await ensureDbCacheTables();
+      const rows = await sql<{ data: EmitenPrice }[]>`
+         SELECT data FROM emiten_price_cache
+         WHERE ticker = ${ticker}
+           AND fetched_at > NOW() - INTERVAL '1 hour' * ${DB_PRICE_STALE_HOURS}
+         LIMIT 1
+      `;
+      if (rows.length === 0) return null;
+      return rows[0].data as EmitenPrice;
+   } catch (err: any) {
+      console.warn('[emiten] Gagal baca price dari DB:', err?.message);
+      return null;
+   }
+}
+
+async function saveHistoryToDb(cacheKey: string, data: EmitenHistory): Promise<void> {
+   try {
+      await ensureDbCacheTables();
+      await sql`
+         INSERT INTO emiten_history_cache (cache_key, data, fetched_at)
+         VALUES (${cacheKey}, ${sql.json(data as any)}, NOW())
+         ON CONFLICT (cache_key) DO UPDATE
+         SET data = EXCLUDED.data, fetched_at = NOW()
+      `;
+   } catch (err: any) {
+      console.warn('[emiten] Gagal simpan history ke DB:', err?.message);
+   }
+}
+
+async function getHistoryFromDb(cacheKey: string): Promise<EmitenHistory | null> {
+   try {
+      await ensureDbCacheTables();
+      const rows = await sql<{ data: EmitenHistory }[]>`
+         SELECT data FROM emiten_history_cache
+         WHERE cache_key = ${cacheKey}
+           AND fetched_at > NOW() - INTERVAL '1 hour' * ${DB_HISTORY_STALE_HOURS}
+         LIMIT 1
+      `;
+      if (rows.length === 0) return null;
+      return rows[0].data as EmitenHistory;
+   } catch (err: any) {
+      console.warn('[emiten] Gagal baca history dari DB:', err?.message);
+      return null;
+   }
+}
+
 // ─── Yahoo Finance Fetch ─────────────────────────────────────────────────────
 
 /**
@@ -81,9 +193,15 @@ const YAHOO_HEADERS = {
 /**
  * Fetch dari Yahoo Finance API. Tidak perlu crumb untuk v8/chart.
  * Retry dengan host berbeda jika gagal.
+ * Aktifkan circuit breaker jika dapat 429.
  */
 async function yahooFetch(url: string, timeoutMs: number = 8000): Promise<any | null> {
-   // Tentukan host yang dipakai dari URL, lalu coba host alternatif jika gagal
+   // Skip jika circuit breaker aktif
+   if (isYahooBlocked()) {
+      console.warn(`[Yahoo] Circuit breaker aktif — skip request`);
+      return null;
+   }
+
    const isQuery1 = url.includes('query1.');
    const altUrl = isQuery1 ? url.replace('query1.', 'query2.') : url.replace('query2.', 'query1.');
 
@@ -100,9 +218,15 @@ async function yahooFetch(url: string, timeoutMs: number = 8000): Promise<any | 
          });
          clearTimeout(timeout);
 
-         if (response.status === 401 || response.status === 403 || response.status === 429) {
+         if (response.status === 429) {
+            console.warn(`[Yahoo] HTTP 429 pada ${fetchUrl}`);
+            blockYahoo(); // aktifkan circuit breaker
+            return null; // langsung berhenti, jangan coba URL lain
+         }
+
+         if (response.status === 401 || response.status === 403) {
             console.warn(`[Yahoo] HTTP ${response.status} pada ${fetchUrl}`);
-            continue; // coba host lain
+            continue;
          }
 
          if (!response.ok) {
@@ -117,7 +241,6 @@ async function yahooFetch(url: string, timeoutMs: number = 8000): Promise<any | 
          } else {
             console.warn(`[Yahoo] Fetch error pada ${fetchUrl}:`, err.message);
          }
-         // coba URL berikutnya
       }
    }
 
@@ -357,15 +480,31 @@ export async function getEmitenPrice(ticker: string): Promise<EmitenPrice | null
       };
 
       cache.set(cacheKey, data, PRICE_CACHE_TTL);
+      savePriceToDb(symbol, data).catch(() => {}); // async, jangan blocking
       return data;
    } catch {
       // Yahoo error — coba stooq
       try {
          const stooqData = await getEmitenPriceFromStooq(ticker);
-         if (stooqData) cache.set(cacheKey, stooqData, PRICE_CACHE_TTL);
+         if (stooqData) {
+            cache.set(cacheKey, stooqData, PRICE_CACHE_TTL);
+            savePriceToDb(symbol, stooqData).catch(() => {});
+         } else {
+            // Stooq juga gagal — pakai DB stale cache
+            console.warn(`[emiten] Semua sumber gagal untuk ${symbol}, pakai DB stale`);
+            const staleData = await getPriceFromDb(symbol);
+            if (staleData) {
+               console.log(`[emiten] ℹ️ DB stale cache dipakai untuk ${symbol}`);
+               cache.set(cacheKey, staleData, 2 * 60 * 1000); // retry lebih cepat
+               return staleData;
+            }
+         }
          return stooqData;
       } catch {
-         return null;
+         // Last resort: DB stale cache
+         const staleData = await getPriceFromDb(symbol);
+         if (staleData) cache.set(cacheKey, staleData, 2 * 60 * 1000);
+         return staleData;
       }
    }
 }
@@ -424,8 +563,17 @@ export async function getEmitenHistory(ticker: string, range: '1mo' | '3mo' | '6
       };
 
       cache.set(cacheKey, data, HISTORY_CACHE_TTL);
+      saveHistoryToDb(cacheKey, data).catch(() => {}); // async, non-blocking
       return data;
    } catch {
+      // Yahoo gagal — pakai DB stale cache
+      console.warn(`[emiten] Yahoo history gagal untuk ${symbol}:${range}, pakai DB stale`);
+      const staleData = await getHistoryFromDb(cacheKey);
+      if (staleData) {
+         console.log(`[emiten] ℹ️ DB stale history dipakai untuk ${symbol}:${range}`);
+         cache.set(cacheKey, staleData, 5 * 60 * 1000);
+         return staleData;
+      }
       return null;
    }
 }
