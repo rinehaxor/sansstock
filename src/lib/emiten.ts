@@ -300,6 +300,75 @@ export async function getEmitenProfile(ticker: string): Promise<EmitenProfile | 
    }
 }
 
+// ─── IDX (Bursa Efek Indonesia) Fallback ─────────────────────────────────────
+
+/**
+ * Fetch harga terkini dari API publik IDX (idx.co.id).
+ * Sumber resmi BEI, gratis, tidak memblokir VPS.
+ * Dipakai sebagai fallback ke-2 setelah Stooq.
+ */
+async function getEmitenPriceFromIDX(ticker: string): Promise<EmitenPrice | null> {
+   const symbol = ticker.toUpperCase().replace('.JK', '');
+
+   try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+
+      // IDX API publik untuk ringkasan saham
+      const res = await fetch(`https://idx.co.id/primary/StockData/GetStockSummary?stockCode=${symbol}`, {
+         headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36',
+            Accept: 'application/json, text/plain, */*',
+            'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7',
+            Referer: 'https://idx.co.id/',
+            Origin: 'https://idx.co.id',
+         },
+         signal: controller.signal,
+      });
+      clearTimeout(timeout);
+
+      if (!res.ok) return null;
+
+      const json = await res.json();
+      // Respons IDX: { StockCode, StockName, Remarks, Previous, OpenPrice, High, Low, Close, Volume, ... }
+      const d = json?.data ?? json;
+      if (!d || !d.Close || d.Close <= 0) return null;
+
+      const price = d.Close;
+      const prevClose = d.Previous ?? price;
+      const change = price - prevClose;
+      const changePercent = prevClose !== 0 ? (change / prevClose) * 100 : 0;
+
+      const data: EmitenPrice = {
+         ticker: symbol,
+         name: d.StockName || symbol,
+         price,
+         priceFormatted: `Rp ${price.toLocaleString('id-ID')}`,
+         change,
+         changePercent,
+         changeFormatted: `${change >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`,
+         changeType: change > 0 ? 'positive' : change < 0 ? 'negative' : 'neutral',
+         previousClose: prevClose,
+         open: d.OpenPrice ?? 0,
+         dayHigh: d.High ?? 0,
+         dayLow: d.Low ?? 0,
+         volume: d.Volume ?? 0,
+         volumeFormatted: formatVolume(d.Volume ?? 0),
+         marketCap: null,
+         marketCapFormatted: '-',
+         weekHigh52: 0,
+         weekLow52: 0,
+         currency: 'IDR',
+         marketState: 'CLOSED',
+         lastUpdated: new Date().toISOString(),
+      };
+
+      return data;
+   } catch {
+      return null;
+   }
+}
+
 // ─── Stooq Fallback ──────────────────────────────────────────────────────────
 
 /**
