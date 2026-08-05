@@ -15,14 +15,13 @@ export const GET: APIRoute = async ({ params }) => {
 
    const data = await getEmitenPrice(ticker.toUpperCase());
 
-   // Jika gagal (misalnya VPS diblokir Yahoo), return 200 dengan data null
-   // agar client-side fallback bisa mendeteksi dan fetch sendiri
+   // Jika gagal semua sumber (Yahoo + Stooq + DB stale), return 404
    if (!data) {
-      return new Response(JSON.stringify({ data: null, fallback: true, ticker: ticker.toUpperCase() }), {
-         status: 200,
+      return new Response(JSON.stringify({ error: 'Data harga tidak tersedia', ticker: ticker.toUpperCase() }), {
+         status: 404,
          headers: {
             'Content-Type': 'application/json',
-            'Cache-Control': 'public, max-age=30', // cache pendek karena gagal
+            'Cache-Control': 'no-store', // jangan cache kegagalan
          },
       });
    }

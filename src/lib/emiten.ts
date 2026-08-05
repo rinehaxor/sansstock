@@ -1,5 +1,6 @@
 import { cache } from './cache';
 import sql from './db';
+import { isYahooBlocked, blockYahoo } from './yahoo-circuit-breaker';
 
 const PRICE_CACHE_TTL = 15 * 60 * 1000; // 15 menit
 const HISTORY_CACHE_TTL = 30 * 60 * 1000; // 30 menit
@@ -62,24 +63,6 @@ export interface EmitenHistory {
    range: string;
    interval: string;
    data: EmitenHistoryPoint[];
-}
-
-// ─── Circuit Breaker Yahoo 429 ───────────────────────────────────────────────
-
-/**
- * Jika Yahoo return 429, skip semua request ke Yahoo selama 5 menit.
- * Ini mencegah spam request ke Yahoo yang sudah rate-limit VPS kita.
- */
-const YAHOO_BACKOFF_MS = 5 * 60 * 1000; // 5 menit
-let yahooBlockedUntil = 0;
-
-function isYahooBlocked(): boolean {
-   return Date.now() < yahooBlockedUntil;
-}
-
-function blockYahoo(): void {
-   yahooBlockedUntil = Date.now() + YAHOO_BACKOFF_MS;
-   console.warn(`[Yahoo] Kena 429 — skip Yahoo 5 menit (sampai ${new Date(yahooBlockedUntil).toISOString()})`);
 }
 
 // ─── Persistent DB Cache ─────────────────────────────────────────────────────

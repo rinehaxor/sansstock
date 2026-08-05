@@ -1,6 +1,7 @@
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
+import { isYahooBlocked, blockYahoo } from '../../lib/yahoo-circuit-breaker';
 
 /**
  * Yahoo Finance CORS Proxy
@@ -9,8 +10,8 @@ import type { APIRoute } from 'astro';
  * Endpoint ini menjadi proxy: client fetch ke /api/yahoo-proxy?symbol=BBCA.JK&range=1y
  * lalu server forward ke Yahoo dan return hasilnya dengan CORS headers.
  *
- * Yahoo Finance v8/chart API bisa diakses TANPA crumb/cookie,
- * cukup dengan User-Agent browser-like yang tepat.
+ * Pakai shared circuit breaker — kalau emiten.ts sudah kena 429,
+ * proxy ini TIDAK akan coba lagi ke Yahoo, langsung return error graceful.
  */
 
 const ALLOWED_INTERVALS = ['1m', '2m', '5m', '15m', '30m', '60m', '90m', '1h', '1d', '1wk', '1mo'];
@@ -92,6 +93,14 @@ export const GET: APIRoute = async ({ url, request }) => {
    // Pastikan symbol .JK untuk saham Indonesia
    const yahooSymbol = cleanSymbol.endsWith('.JK') ? cleanSymbol : `${cleanSymbol}.JK`;
 
+   // ─── Cek circuit breaker SEBELUM hit Yahoo ───────────────────────────────
+   // Circuit breaker di-share dengan emiten.ts — jika Yahoo sudah kena 429
+   // dari request lain, proxy ini langsung return tanpa coba ke Yahoo lagi.
+   if (isYahooBlocked()) {
+      console.warn(`[yahoo-proxy] Circuit breaker aktif — skip Yahoo untuk ${yahooSymbol}`);
+      return new Response(JSON.stringify({ error: 'Yahoo Finance sedang dibatasi (rate limit), coba beberapa menit lagi', data: null, circuitOpen: true }), { status: 200, headers: responseHeaders });
+   }
+
    // Coba query1 dulu, lalu fallback ke query2
    const yahooHosts = ['https://query1.finance.yahoo.com', 'https://query2.finance.yahoo.com'];
 
@@ -107,6 +116,12 @@ export const GET: APIRoute = async ({ url, request }) => {
             signal: controller.signal,
          });
          clearTimeout(timeout);
+
+         if (res.status === 429) {
+            console.warn(`[yahoo-proxy] ${host} returned 429 for ${yahooSymbol}`);
+            blockYahoo('proxy 429'); // aktifkan shared circuit breaker
+            return new Response(JSON.stringify({ error: 'Yahoo Finance rate limit (429), coba beberapa menit lagi', data: null, circuitOpen: true }), { status: 200, headers: responseHeaders });
+         }
 
          if (!res.ok) {
             console.warn(`[yahoo-proxy] ${host} returned ${res.status} for ${yahooSymbol}`);
@@ -135,15 +150,5 @@ export const GET: APIRoute = async ({ url, request }) => {
    }
 
    // Semua host Yahoo gagal — return graceful error
-   // Client (browser) bisa coba fetch langsung dari CORS-enabled context
-   return new Response(
-      JSON.stringify({
-         error: 'Yahoo Finance tidak tersedia saat ini',
-         data: null,
-      }),
-      {
-         status: 200, // Return 200 agar client bisa handle gracefully tanpa error handling yang rumit
-         headers: responseHeaders,
-      },
-   );
+   return new Response(JSON.stringify({ error: 'Yahoo Finance tidak tersedia saat ini', data: null }), { status: 200, headers: responseHeaders });
 };
