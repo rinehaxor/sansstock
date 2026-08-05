@@ -1,12 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 /**
  * Client-side price fetcher & display.
  *
  * Flow:
- *   1. Coba fetch dari API internal (/api/emiten/TICKER/price)
- *   2. Jika server gagal (fallback: true), fetch via Yahoo proxy (/api/yahoo-proxy)
- *      Proxy ini mengatasi masalah CORS dan VPS yang diblokir Yahoo
+ *   1. Jika serverData tersedia (dari SSR), langsung pakai
+ *   2. Coba fetch langsung dari browser ke Yahoo Finance (tidak kena blokir VPS)
+ *   3. Coba API internal /api/emiten/[ticker]/price (server-side fetch)
+ *   4. Fallback via /api/yahoo-proxy (server-side proxy)
  */
 
 interface PriceData {
@@ -36,7 +37,7 @@ interface EmitenPriceClientProps {
    serverData?: PriceData | null;
 }
 
-function formatVolume(vol: number): string {
+function formatVolume(vol: number | null | undefined): string {
    if (!vol || vol === 0) return '-';
    if (vol >= 1_000_000_000) return `${(vol / 1_000_000_000).toFixed(2)}M`;
    if (vol >= 1_000_000) return `${(vol / 1_000_000).toFixed(2)}Jt`;
@@ -44,46 +45,114 @@ function formatVolume(vol: number): string {
    return vol.toString();
 }
 
-function formatMarketCap(mc: number | null): string {
-   if (!mc) return '-';
+function formatMarketCap(mc: number | null | undefined): string {
+   if (!mc || mc <= 0) return '-';
    if (mc >= 1_000_000_000_000) return `Rp ${(mc / 1_000_000_000_000).toFixed(2)}T`;
    if (mc >= 1_000_000_000) return `Rp ${(mc / 1_000_000_000).toFixed(2)}M`;
    if (mc >= 1_000_000) return `Rp ${(mc / 1_000_000).toFixed(2)}Jt`;
    return `Rp ${mc.toLocaleString('id-ID')}`;
 }
 
-function formatNum(n: number): string {
+function formatNum(n: number | null | undefined): string {
+   if (n === null || n === undefined || isNaN(n)) return '-';
    return n.toLocaleString('id-ID');
 }
 
-function parseYahooResult(ticker: string, result: any): PriceData | null {
-   if (!result) return null;
-   const meta = result.meta;
-   const price = meta.regularMarketPrice ?? meta.previousClose ?? 0;
-   const prevClose = meta.chartPreviousClose ?? meta.previousClose ?? price;
-   const change = price - prevClose;
-   const changePercent = prevClose !== 0 ? (change / prevClose) * 100 : 0;
+function normalizePriceData(ticker: string, raw: any): PriceData | null {
+   if (!raw) return null;
 
-   return {
-      name: meta.shortName || meta.longName || ticker,
-      price,
-      priceFormatted: `Rp ${price.toLocaleString('id-ID')}`,
-      change,
-      changePercent,
-      changeFormatted: `${change >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`,
-      changeType: change > 0 ? 'positive' : change < 0 ? 'negative' : 'neutral',
-      previousClose: prevClose,
-      open: meta.regularMarketOpen ?? 0,
-      dayHigh: meta.regularMarketDayHigh ?? 0,
-      dayLow: meta.regularMarketDayLow ?? 0,
-      volume: meta.regularMarketVolume ?? 0,
-      volumeFormatted: formatVolume(meta.regularMarketVolume ?? 0),
-      marketCap: meta.marketCap ?? null,
-      marketCapFormatted: formatMarketCap(meta.marketCap ?? null),
-      weekHigh52: meta.fiftyTwoWeekHigh ?? 0,
-      weekLow52: meta.fiftyTwoWeekLow ?? 0,
-      marketState: meta.marketState ?? 'CLOSED',
-   };
+   // Jika data sudah diformat (dari API internal / server), ambil langsung
+   if (typeof raw.priceFormatted === 'string' && raw.price > 0) {
+      return {
+         price: raw.price ?? 0,
+         priceFormatted: raw.priceFormatted || `Rp ${(raw.price ?? 0).toLocaleString('id-ID')}`,
+         change: raw.change ?? 0,
+         changePercent: raw.changePercent ?? 0,
+         changeFormatted: raw.changeFormatted || `${(raw.changePercent ?? 0) >= 0 ? '+' : ''}${(raw.changePercent ?? 0).toFixed(2)}%`,
+         changeType: raw.changeType || (raw.change > 0 ? 'positive' : raw.change < 0 ? 'negative' : 'neutral'),
+         previousClose: raw.previousClose ?? 0,
+         open: raw.open ?? 0,
+         dayHigh: raw.dayHigh ?? 0,
+         dayLow: raw.dayLow ?? 0,
+         volume: raw.volume ?? 0,
+         volumeFormatted: raw.volumeFormatted || formatVolume(raw.volume ?? 0),
+         marketCap: raw.marketCap ?? null,
+         marketCapFormatted: raw.marketCapFormatted || formatMarketCap(raw.marketCap ?? null),
+         weekHigh52: raw.weekHigh52 ?? 0,
+         weekLow52: raw.weekLow52 ?? 0,
+         marketState: raw.marketState ?? 'CLOSED',
+         name: raw.name || ticker,
+      };
+   }
+
+   // Jika data mentah dari Yahoo Finance (chart result), parse dulu
+   if (raw.meta) {
+      const meta = raw.meta;
+      const price = meta.regularMarketPrice ?? meta.previousClose ?? 0;
+      const prevClose = meta.chartPreviousClose ?? meta.previousClose ?? price;
+      const change = price - prevClose;
+      const changePercent = prevClose !== 0 ? (change / prevClose) * 100 : 0;
+
+      return {
+         name: meta.shortName || meta.longName || ticker,
+         price,
+         priceFormatted: `Rp ${price.toLocaleString('id-ID')}`,
+         change,
+         changePercent,
+         changeFormatted: `${change >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`,
+         changeType: change > 0 ? 'positive' : change < 0 ? 'negative' : 'neutral',
+         previousClose: prevClose,
+         open: meta.regularMarketOpen ?? 0,
+         dayHigh: meta.regularMarketDayHigh ?? 0,
+         dayLow: meta.regularMarketDayLow ?? 0,
+         volume: meta.regularMarketVolume ?? 0,
+         volumeFormatted: formatVolume(meta.regularMarketVolume ?? 0),
+         marketCap: meta.marketCap ?? null,
+         marketCapFormatted: formatMarketCap(meta.marketCap ?? null),
+         weekHigh52: meta.fiftyTwoWeekHigh ?? 0,
+         weekLow52: meta.fiftyTwoWeekLow ?? 0,
+         marketState: meta.marketState ?? 'CLOSED',
+      };
+   }
+
+   return null;
+}
+
+/**
+ * Fetch via Yahoo Finance chart API (direct from browser)
+ */
+async function fetchDirectYahoo(symbol: string, ticker: string): Promise<PriceData | null> {
+   const urls = [`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=1d`, `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=1d`];
+   for (const url of urls) {
+      try {
+         const res = await fetch(url);
+         if (!res.ok) continue;
+         const json = await res.json();
+         const result = json.chart?.result?.[0];
+         if (!result) continue;
+         const parsed = normalizePriceData(ticker, result);
+         if (parsed) return parsed;
+      } catch {
+         // CORS atau network issue, lanjut
+      }
+   }
+   return null;
+}
+
+/**
+ * Fetch via our internal API endpoint
+ */
+async function fetchViaInternalApi(ticker: string): Promise<PriceData | null> {
+   try {
+      const res = await fetch(`/api/emiten/${ticker}/price`);
+      if (!res.ok) return null;
+      const json = await res.json();
+      // Jika server mengembalikan fallback (Yahoo diblokir dari VPS), skip
+      if (json.fallback === true || !json.price) return null;
+      return normalizePriceData(ticker, json);
+   } catch {
+      return null;
+   }
 }
 
 /**
@@ -96,19 +165,25 @@ async function fetchViaYahooProxy(ticker: string): Promise<PriceData | null> {
       if (!res.ok) return null;
       const json = await res.json();
       if (json.error && !json.chart) return null;
-      return parseYahooResult(ticker, json.chart?.result?.[0]);
+      const result = json.chart?.result?.[0];
+      if (!result) return null;
+      return normalizePriceData(ticker, result);
    } catch {
       return null;
    }
 }
 
 export default function EmitenPriceClient({ ticker, serverData }: EmitenPriceClientProps) {
-   const [data, setData] = useState<PriceData | null>(serverData ?? null);
-   const [loading, setLoading] = useState(!serverData);
-   const [source, setSource] = useState<'server' | 'proxy' | 'client' | 'none'>(serverData ? 'server' : 'none');
+   // Normalize serverData sekali saja saat mount (bukan tiap render)
+   const initialData = useRef<PriceData | null>(serverData ? normalizePriceData(ticker, serverData) : null);
+
+   const [data, setData] = useState<PriceData | null>(initialData.current);
+   const [loading, setLoading] = useState(!initialData.current);
+   const [source, setSource] = useState<'server' | 'proxy' | 'client' | 'api' | 'none'>(initialData.current ? 'server' : 'none');
 
    useEffect(() => {
-      if (serverData) return; // Sudah ada data dari server
+      // Jika sudah punya data dari server, tidak perlu fetch lagi
+      if (initialData.current) return;
 
       let cancelled = false;
 
@@ -116,55 +191,33 @@ export default function EmitenPriceClient({ ticker, serverData }: EmitenPriceCli
          setLoading(true);
          const symbol = ticker.endsWith('.JK') ? ticker : `${ticker}.JK`;
 
-         // 1. Coba fetch langsung dari client browser ke Yahoo Finance query1/query2
-         // (User's browser IP is NOT rate-limited like VPS server IP)
-         const directUrls = [`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=1d`, `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=1d`];
-
-         for (const url of directUrls) {
-            try {
-               const res = await fetch(url);
-               if (res.ok) {
-                  const json = await res.json();
-                  const result = json.chart?.result?.[0];
-                  const parsed = parseYahooResult(ticker, result);
-                  if (!cancelled && parsed) {
-                     setData(parsed);
-                     setSource('client');
-                     setLoading(false);
-                     return;
-                  }
-               }
-            } catch {
-               // CORS atau network restriction, lanjut fallback
-            }
+         // 1. Coba fetch langsung dari browser ke Yahoo Finance
+         const direct = await fetchDirectYahoo(symbol, ticker);
+         if (!cancelled && direct) {
+            setData(direct);
+            setSource('client');
+            setLoading(false);
+            return;
          }
 
-         // 2. Coba dari API internal (emiten price endpoint)
-         try {
-            const res = await fetch(`/api/emiten/${ticker}/price`);
-            if (res.ok) {
-               const json = await res.json();
-               // Cek apakah server berhasil atau fallback
-               if (!cancelled && json.price && !json.fallback) {
-                  setData(json);
-                  setSource('server');
-                  setLoading(false);
-                  return;
-               }
-            }
-         } catch {
-            // lanjut ke fallback
+         if (cancelled) return;
+
+         // 2. Coba API internal
+         const internal = await fetchViaInternalApi(ticker);
+         if (!cancelled && internal) {
+            setData(internal);
+            setSource('api');
+            setLoading(false);
+            return;
          }
 
-         // 3. Fallback: fetch via Yahoo proxy (server-side proxy, no CORS issue)
-         try {
-            const proxyData = await fetchViaYahooProxy(ticker);
-            if (!cancelled && proxyData) {
-               setData(proxyData);
-               setSource('proxy');
-            }
-         } catch {
-            // gagal total
+         if (cancelled) return;
+
+         // 3. Fallback via server-side Yahoo proxy
+         const proxy = await fetchViaYahooProxy(ticker);
+         if (!cancelled && proxy) {
+            setData(proxy);
+            setSource('proxy');
          }
 
          if (!cancelled) setLoading(false);
@@ -174,7 +227,7 @@ export default function EmitenPriceClient({ ticker, serverData }: EmitenPriceCli
       return () => {
          cancelled = true;
       };
-   }, [ticker, serverData]);
+   }, [ticker]);
 
    if (loading) {
       return (
@@ -250,19 +303,19 @@ export default function EmitenPriceClient({ ticker, serverData }: EmitenPriceCli
          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-5 border-t border-gray-100">
             <div>
                <p className="text-xs text-gray-500 mb-0.5">Open</p>
-               <p className="text-sm font-semibold text-gray-800">Rp {formatNum(data.open)}</p>
+               <p className="text-sm font-semibold text-gray-800">{data.open > 0 ? `Rp ${formatNum(data.open)}` : '-'}</p>
             </div>
             <div>
                <p className="text-xs text-gray-500 mb-0.5">Prev Close</p>
-               <p className="text-sm font-semibold text-gray-800">Rp {formatNum(data.previousClose)}</p>
+               <p className="text-sm font-semibold text-gray-800">{data.previousClose > 0 ? `Rp ${formatNum(data.previousClose)}` : '-'}</p>
             </div>
             <div>
                <p className="text-xs text-gray-500 mb-0.5">Day High</p>
-               <p className="text-sm font-semibold text-green-700">Rp {formatNum(data.dayHigh)}</p>
+               <p className="text-sm font-semibold text-green-700">{data.dayHigh > 0 ? `Rp ${formatNum(data.dayHigh)}` : '-'}</p>
             </div>
             <div>
                <p className="text-xs text-gray-500 mb-0.5">Day Low</p>
-               <p className="text-sm font-semibold text-red-600">Rp {formatNum(data.dayLow)}</p>
+               <p className="text-sm font-semibold text-red-600">{data.dayLow > 0 ? `Rp ${formatNum(data.dayLow)}` : '-'}</p>
             </div>
             <div>
                <p className="text-xs text-gray-500 mb-0.5">Volume</p>
@@ -274,11 +327,11 @@ export default function EmitenPriceClient({ ticker, serverData }: EmitenPriceCli
             </div>
             <div>
                <p className="text-xs text-gray-500 mb-0.5">52W High</p>
-               <p className="text-sm font-semibold text-gray-800">Rp {formatNum(data.weekHigh52)}</p>
+               <p className="text-sm font-semibold text-gray-800">{data.weekHigh52 > 0 ? `Rp ${formatNum(data.weekHigh52)}` : '-'}</p>
             </div>
             <div>
                <p className="text-xs text-gray-500 mb-0.5">52W Low</p>
-               <p className="text-sm font-semibold text-gray-800">Rp {formatNum(data.weekLow52)}</p>
+               <p className="text-sm font-semibold text-gray-800">{data.weekLow52 > 0 ? `Rp ${formatNum(data.weekLow52)}` : '-'}</p>
             </div>
          </div>
       </>
