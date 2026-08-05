@@ -404,16 +404,35 @@ export async function getEmitenPrice(ticker: string): Promise<EmitenPrice | null
          const stooqData = await getEmitenPriceFromStooq(ticker);
          if (stooqData) {
             cache.set(cacheKey, stooqData, PRICE_CACHE_TTL);
+            savePriceToDb(symbol, stooqData).catch(() => {});
             console.log(`[emiten] ✅ Stooq fallback berhasil untuk ${symbol}: ${stooqData.price}`);
+            return stooqData;
          }
-         return stooqData;
+         // Stooq juga gagal — pakai DB stale cache
+         console.warn(`[emiten] Stooq gagal untuk ${symbol}, coba DB stale cache`);
+         const staleFromDb = await getPriceFromDb(symbol);
+         if (staleFromDb) {
+            console.log(`[emiten] ℹ️ DB stale cache dipakai untuk ${symbol}`);
+            cache.set(cacheKey, staleFromDb, 2 * 60 * 1000);
+            return staleFromDb;
+         }
+         return null;
       }
 
       const result = json.chart?.result?.[0];
       if (!result) {
          const stooqData = await getEmitenPriceFromStooq(ticker);
-         if (stooqData) cache.set(cacheKey, stooqData, PRICE_CACHE_TTL);
-         return stooqData;
+         if (stooqData) {
+            cache.set(cacheKey, stooqData, PRICE_CACHE_TTL);
+            savePriceToDb(symbol, stooqData).catch(() => {});
+            return stooqData;
+         }
+         const staleFromDb = await getPriceFromDb(symbol);
+         if (staleFromDb) {
+            cache.set(cacheKey, staleFromDb, 2 * 60 * 1000);
+            return staleFromDb;
+         }
+         return null;
       }
 
       const meta = result.meta;
