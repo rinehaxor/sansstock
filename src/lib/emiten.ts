@@ -390,10 +390,18 @@ export async function getEmitenHistory(ticker: string, range: '1mo' | '3mo' | '6
    const cleanTicker = ticker.toUpperCase().replace('.JK', '');
    const cacheKey = `emiten:history:${cleanTicker}:${range}`;
 
+   // 1. Memory Cache (<1ms)
    const cached = cache.get<EmitenHistory>(cacheKey);
    if (cached) return cached;
 
-   // 1. Primary: Direct Yahoo Finance v8 Chart API
+   // 2. Fast DB Cache (~5-10ms)
+   const dbData = await getHistoryFromDb(cacheKey);
+   if (dbData && dbData.data && dbData.data.length > 0) {
+      cache.set(cacheKey, dbData, HISTORY_CACHE_TTL);
+      return dbData;
+   }
+
+   // 3. Network Fetch: Direct Yahoo Finance v8 Chart API
    const chartResult = await fetchYahooV8Chart(cleanTicker, range, '1d');
    if (chartResult && chartResult.timestamp && chartResult.indicators?.quote?.[0]) {
       const timestamps = chartResult.timestamp;
@@ -431,13 +439,6 @@ export async function getEmitenHistory(ticker: string, range: '1mo' | '3mo' | '6
          saveHistoryToDb(cacheKey, historyResult).catch(() => {});
          return historyResult;
       }
-   }
-
-   // 2. Fallback: Persistent DB Cache
-   const staleData = await getHistoryFromDb(cacheKey);
-   if (staleData) {
-      cache.set(cacheKey, staleData, 10 * 60 * 1000);
-      return staleData;
    }
 
    return null;

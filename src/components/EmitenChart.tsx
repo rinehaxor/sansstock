@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { createChart, ColorType, CrosshairMode, AreaSeries, HistogramSeries } from 'lightweight-charts';
 
 interface HistoryPoint {
    timestamp: number;
@@ -35,7 +36,8 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
    const currentDataRef = useRef<HistoryPoint[]>(initialData ?? []);
 
    const [selectedRange, setSelectedRange] = useState<Range>('1y');
-   const [isLoading, setIsLoading] = useState(false);
+   const [isLoading, setIsLoading] = useState(!initialData || initialData.length === 0);
+   const [isChartReady, setIsChartReady] = useState(false);
    const [error, setError] = useState<string | null>(null);
    const [currentData, setCurrentData] = useState<HistoryPoint[]>(initialData ?? []);
    const [tooltip, setTooltip] = useState<{
@@ -155,128 +157,119 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
    useEffect(() => {
       if (!chartContainerRef.current) return;
 
-      let chart: any;
-      let areaSeries: any;
-      let volumeSeries: any;
-      let cleanup = false;
+      const chart = createChart(chartContainerRef.current, {
+         layout: {
+            background: { type: ColorType.Solid, color: 'transparent' },
+            textColor: '#6B7280',
+            fontSize: 12,
+            fontFamily: "'Inter', system-ui, sans-serif",
+         },
+         grid: {
+            vertLines: { color: '#F3F4F6', style: 1 },
+            horzLines: { color: '#F3F4F6', style: 1 },
+         },
+         crosshair: {
+            mode: CrosshairMode.Normal,
+            vertLine: { color: '#9CA3AF', width: 1, style: 1 },
+            horzLine: { color: '#9CA3AF', width: 1, style: 1 },
+         },
+         rightPriceScale: {
+            borderVisible: false,
+            scaleMargins: { top: 0.1, bottom: 0.3 },
+         },
+         timeScale: {
+            borderVisible: false,
+            timeVisible: false,
+         },
+         handleScroll: true,
+         handleScale: true,
+      });
 
-      (async () => {
-         const { createChart, ColorType, CrosshairMode, AreaSeries, HistogramSeries } = await import('lightweight-charts');
+      chartRef.current = chart;
 
-         if (cleanup || !chartContainerRef.current) return;
+      const areaSeries = chart.addSeries(AreaSeries, {
+         lineColor: '#2563EB',
+         topColor: 'rgba(37, 99, 235, 0.18)',
+         bottomColor: 'rgba(37, 99, 235, 0.0)',
+         lineWidth: 2,
+         priceFormat: {
+            type: 'custom',
+            formatter: (price: number) => `Rp ${price.toLocaleString('id-ID')}`,
+            minMove: 1,
+         },
+      });
+      seriesRef.current = areaSeries;
 
-         chart = createChart(chartContainerRef.current, {
-            layout: {
-               background: { type: ColorType.Solid, color: 'transparent' },
-               textColor: '#6B7280',
-               fontSize: 12,
-               fontFamily: "'Inter', system-ui, sans-serif",
-            },
-            grid: {
-               vertLines: { color: '#F3F4F6', style: 1 },
-               horzLines: { color: '#F3F4F6', style: 1 },
-            },
-            crosshair: {
-               mode: CrosshairMode.Normal,
-               vertLine: { color: '#9CA3AF', width: 1, style: 1 },
-               horzLine: { color: '#9CA3AF', width: 1, style: 1 },
-            },
-            rightPriceScale: {
-               borderVisible: false,
-               scaleMargins: { top: 0.1, bottom: 0.3 },
-            },
-            timeScale: {
-               borderVisible: false,
-               timeVisible: false,
-            },
-            handleScroll: true,
-            handleScale: true,
-         });
+      const volumeSeries = chart.addSeries(HistogramSeries, {
+         color: 'rgba(37, 99, 235, 0.25)',
+         priceFormat: { type: 'volume' },
+         priceScaleId: 'volume',
+      });
+      chart.priceScale('volume').applyOptions({
+         scaleMargins: { top: 0.8, bottom: 0 },
+      });
+      volumeSeriesRef.current = volumeSeries;
 
-         chartRef.current = chart;
-
-         areaSeries = chart.addSeries(AreaSeries, {
-            lineColor: '#2563EB',
-            topColor: 'rgba(37, 99, 235, 0.18)',
-            bottomColor: 'rgba(37, 99, 235, 0.0)',
-            lineWidth: 2,
-            priceFormat: {
-               type: 'custom',
-               formatter: (price: number) => `Rp ${price.toLocaleString('id-ID')}`,
-               minMove: 1,
-            },
-         });
-         seriesRef.current = areaSeries;
-
-         volumeSeries = chart.addSeries(HistogramSeries, {
-            color: 'rgba(37, 99, 235, 0.25)',
-            priceFormat: { type: 'volume' },
-            priceScaleId: 'volume',
-         });
-         chart.priceScale('volume').applyOptions({
-            scaleMargins: { top: 0.8, bottom: 0 },
-         });
-         volumeSeriesRef.current = volumeSeries;
-
-         // Tooltip crosshair
-         chart.subscribeCrosshairMove((param: any) => {
-            if (!param.time || !param.seriesData?.size) {
-               setTooltip((t) => ({ ...t, visible: false }));
-               return;
-            }
-            const areaPoint = param.seriesData.get(areaSeries);
-            if (!areaPoint) return;
-
-            const price = areaPoint.value ?? areaPoint.close ?? 0;
-            const date = new Date(param.time * 1000).toLocaleDateString('id-ID', {
-               day: 'numeric',
-               month: 'long',
-               year: 'numeric',
-            });
-
-            const data = currentDataRef.current;
-            const paramTimeMs = param.time * 1000;
-            const idx = data.findIndex((p) => Math.abs(p.timestamp - paramTimeMs) < 12 * 3600 * 1000);
-
-            let changePct = 0;
-            if (idx > 0) {
-               const prevClose = data[idx - 1]?.close ?? 0;
-               changePct = prevClose > 0 ? ((price - prevClose) / prevClose) * 100 : 0;
-            }
-
-            setTooltip({
-               price: `Rp ${price.toLocaleString('id-ID')}`,
-               date,
-               change: idx > 0 ? `${changePct >= 0 ? '+' : ''}${changePct.toFixed(2)}%` : '',
-               changeType: changePct > 0 ? 'positive' : changePct < 0 ? 'negative' : 'neutral',
-               visible: true,
-            });
-         });
-
-         // Resize observer
-         const resizeObserver = new ResizeObserver((entries) => {
-            if (entries[0] && chartRef.current) {
-               const { width } = entries[0].contentRect;
-               chartRef.current.applyOptions({ width });
-            }
-         });
-         resizeObserver.observe(chartContainerRef.current!);
-
-         // Render data awal / fetch jika kosong
-         const snapshot = currentDataRef.current;
-         if (snapshot && snapshot.length > 0) {
-            applyDataToSeries(snapshot, areaSeries, volumeSeries, chart);
-         } else {
-            fetchHistory('1y');
+      // Tooltip crosshair
+      chart.subscribeCrosshairMove((param: any) => {
+         if (!param.time || !param.seriesData?.size) {
+            setTooltip((t) => ({ ...t, visible: false }));
+            return;
          }
-      })();
+         const areaPoint = param.seriesData.get(areaSeries);
+         if (!areaPoint) return;
+
+         const price = areaPoint.value ?? areaPoint.close ?? 0;
+         const date = new Date(param.time * 1000).toLocaleDateString('id-ID', {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+         });
+
+         const data = currentDataRef.current;
+         const paramTimeMs = param.time * 1000;
+         const idx = data.findIndex((p) => Math.abs(p.timestamp - paramTimeMs) < 12 * 3600 * 1000);
+
+         let changePct = 0;
+         if (idx > 0) {
+            const prevClose = data[idx - 1]?.close ?? 0;
+            changePct = prevClose > 0 ? ((price - prevClose) / prevClose) * 100 : 0;
+         }
+
+         setTooltip({
+            price: `Rp ${price.toLocaleString('id-ID')}`,
+            date,
+            change: idx > 0 ? `${changePct >= 0 ? '+' : ''}${changePct.toFixed(2)}%` : '',
+            changeType: changePct > 0 ? 'positive' : changePct < 0 ? 'negative' : 'neutral',
+            visible: true,
+         });
+      });
+
+      // Resize observer
+      const resizeObserver = new ResizeObserver((entries) => {
+         if (entries[0] && chartRef.current) {
+            const { width } = entries[0].contentRect;
+            chartRef.current.applyOptions({ width });
+         }
+      });
+      resizeObserver.observe(chartContainerRef.current);
+
+      setIsChartReady(true);
+
+      // Render data awal / fetch jika kosong
+      const snapshot = currentDataRef.current;
+      if (snapshot && snapshot.length > 0) {
+         applyDataToSeries(snapshot, areaSeries, volumeSeries, chart);
+      } else {
+         fetchHistory('1y');
+      }
 
       return () => {
-         cleanup = true;
-         if (chart) chart.remove();
+         chart.remove();
          chartRef.current = null;
          seriesRef.current = null;
          volumeSeriesRef.current = null;
+         resizeObserver.disconnect();
       };
    }, []);
 
@@ -332,19 +325,19 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
 
          {/* Chart container */}
          <div className="relative" style={{ height }}>
-            {isLoading && (
-               <div className="absolute inset-0 flex items-center justify-center bg-white/70 z-10 rounded-lg">
+            {(!isChartReady || isLoading) && (
+               <div className="absolute inset-0 flex items-center justify-center bg-white/80 z-10 rounded-lg backdrop-blur-[1px]">
                   <div className="flex flex-col items-center gap-2">
                      <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
-                     <span className="text-sm text-gray-500">Memuat data...</span>
+                     <span className="text-sm font-medium text-gray-600">Memuat grafik {ticker}...</span>
                   </div>
                </div>
             )}
-            {error && (
-               <div className="absolute inset-0 flex items-center justify-center z-10">
+            {error && !isLoading && (
+               <div className="absolute inset-0 flex items-center justify-center z-10 bg-white/90">
                   <div className="text-center">
-                     <p className="text-sm text-red-500">{error}</p>
-                     <button onClick={() => fetchHistory(selectedRange)} className="mt-2 text-sm text-blue-600 hover:underline">
+                     <p className="text-sm text-red-500 mb-1">{error}</p>
+                     <button onClick={() => fetchHistory(selectedRange)} className="text-xs px-3 py-1.5 bg-blue-50 text-blue-600 rounded-md hover:bg-blue-100 font-medium">
                         Coba lagi
                      </button>
                   </div>
