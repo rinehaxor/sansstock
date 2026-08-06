@@ -76,20 +76,22 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
       async (range: Range) => {
          setIsLoading(true);
          setError(null);
+         const cleanTicker = ticker.toUpperCase().replace('.JK', '');
+         const yahooSymbol = `${cleanTicker}.JK`;
+
          try {
             // 1. Coba dari API internal (server-side)
-            const res = await fetch(`/api/emiten/${ticker}/history?range=${range}`);
+            const res = await fetch(`/api/emiten/${cleanTicker}/history?range=${range}`);
             if (res.ok) {
                const json = await res.json();
-               // Cek apakah server berhasil atau mengembalikan fallback flag
                if (json.data && json.data.length > 0 && !json.fallback) {
                   setCurrentData(json.data);
+                  setIsLoading(false);
                   return;
                }
             }
 
-            // 2. Fallback: fetch via Yahoo proxy endpoint (server-side proxy, no CORS issues)
-            const symbol = ticker.endsWith('.JK') ? ticker : `${ticker}.JK`;
+            // 2. Fallback: fetch via Yahoo proxy endpoint
             const intervalMap: Record<string, string> = {
                '1mo': '1d',
                '3mo': '1d',
@@ -100,20 +102,31 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
             };
             const interval = intervalMap[range] ?? '1d';
 
-            const proxyRes = await fetch(`/api/yahoo-proxy?symbol=${symbol}&interval=${interval}&range=${range}`);
-            if (!proxyRes.ok) throw new Error('Gagal memuat data histori');
-            const proxyJson = await proxyRes.json();
-
-            // Check if proxy returned error
-            if (proxyJson.error && !proxyJson.chart) throw new Error('Data tidak tersedia dari Yahoo');
-
-            const points = parseYahooChart(proxyJson);
-
-            if (points.length > 0) {
-               setCurrentData(points);
-            } else {
-               throw new Error('Data kosong');
+            const proxyRes = await fetch(`/api/yahoo-proxy?symbol=${yahooSymbol}&interval=${interval}&range=${range}`);
+            if (proxyRes.ok) {
+               const proxyJson = await proxyRes.json();
+               const points = parseYahooChart(proxyJson);
+               if (points.length > 0) {
+                  setCurrentData(points);
+                  setIsLoading(false);
+                  return;
+               }
             }
+
+            // 3. Fallback 3: Direct Client-side Fetch to Yahoo Finance (Browser user IP is never IP-blocked!)
+            const directUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${yahooSymbol}?interval=${interval}&range=${range}`;
+            const directRes = await fetch(directUrl);
+            if (directRes.ok) {
+               const directJson = await directRes.json();
+               const points = parseYahooChart(directJson);
+               if (points.length > 0) {
+                  setCurrentData(points);
+                  setIsLoading(false);
+                  return;
+               }
+            }
+
+            throw new Error('Data tidak tersedia');
          } catch (e) {
             setError('Data histori tidak tersedia');
          } finally {
@@ -124,7 +137,7 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
    );
 
    const applyDataToSeries = (data: HistoryPoint[], areaSeries: any, volumeSeries: any, chart: any) => {
-      if (!areaSeries || !volumeSeries || data.length === 0) return;
+      if (!areaSeries || !volumeSeries || !data || data.length === 0) return;
 
       const areaData = data.map((p) => ({
          time: Math.floor(p.timestamp / 1000) as any,
@@ -262,12 +275,11 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
          });
          resizeObserver.observe(chartContainerRef.current!);
 
-         // Render data awal
+         // Render data awal / fetch jika kosong
          const snapshot = currentDataRef.current;
-         if (snapshot.length > 0) {
+         if (snapshot && snapshot.length > 0) {
             applyDataToSeries(snapshot, areaSeries, volumeSeries, chart);
          } else {
-            // Tidak ada data awal (server gagal fetch), coba via proxy
             fetchHistory('1y');
          }
       })();
@@ -283,9 +295,18 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
 
    // Update data ke chart saat currentData berubah
    useEffect(() => {
-      if (!seriesRef.current || !volumeSeriesRef.current || currentData.length === 0) return;
+      if (!seriesRef.current || !volumeSeriesRef.current || !currentData || currentData.length === 0) return;
       applyDataToSeries(currentData, seriesRef.current, volumeSeriesRef.current, chartRef.current);
    }, [currentData]);
+
+   // Jika initialData berubah dari SSR
+   useEffect(() => {
+      if (initialData && initialData.length > 0) {
+         setCurrentData(initialData);
+      } else if (!currentData || currentData.length === 0) {
+         fetchHistory('1y');
+      }
+   }, [initialData]);
 
    const handleRangeChange = (range: Range) => {
       setSelectedRange(range);
