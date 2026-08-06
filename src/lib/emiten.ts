@@ -1,6 +1,9 @@
 import { cache } from './cache';
 import sql from './db';
 import { isYahooBlocked, blockYahoo } from './yahoo-circuit-breaker';
+import yahooFinance from 'yahoo-finance2';
+
+const yf = new yahooFinance();
 
 const PRICE_CACHE_TTL = 15 * 60 * 1000; // 15 menit
 const HISTORY_CACHE_TTL = 30 * 60 * 1000; // 30 menit
@@ -603,12 +606,13 @@ export async function getEmitenPrice(ticker: string): Promise<EmitenPrice | null
  */
 export async function getEmitenHistory(ticker: string, range: '1mo' | '3mo' | '6mo' | '1y' | '2y' | '5y' = '1y'): Promise<EmitenHistory | null> {
    const symbol = normalizeSymbol(ticker);
+   const cleanTicker = ticker.toUpperCase().replace('.JK', '');
    const cacheKey = `emiten:history:${symbol}:${range}`;
 
    const cached = cache.get<EmitenHistory>(cacheKey);
    if (cached) return cached;
 
-   const intervalMap: Record<string, string> = {
+   const intervalMap: Record<string, '1d' | '1wk' | '1mo'> = {
       '1mo': '1d',
       '3mo': '1d',
       '6mo': '1d',
@@ -618,50 +622,95 @@ export async function getEmitenHistory(ticker: string, range: '1mo' | '3mo' | '6
    };
    const interval = intervalMap[range] ?? '1d';
 
+   // 1. Coba via yahoo-finance2 chart
+   try {
+      // Hitung period1 berdasarkan range
+      const now = new Date();
+      const startDate = new Date();
+      if (range === '1mo') startDate.setMonth(now.getMonth() - 1);
+      else if (range === '3mo') startDate.setMonth(now.getMonth() - 3);
+      else if (range === '6mo') startDate.setMonth(now.getMonth() - 6);
+      else if (range === '1y') startDate.setFullYear(now.getFullYear() - 1);
+      else if (range === '2y') startDate.setFullYear(now.getFullYear() - 2);
+      else if (range === '5y') startDate.setFullYear(now.getFullYear() - 5);
+
+      const period1 = startDate.toISOString().split('T')[0];
+      const chartResult = await yf.chart(symbol, { period1, interval });
+
+      if (chartResult?.quotes && chartResult.quotes.length > 0) {
+         const points: EmitenHistoryPoint[] = chartResult.quotes
+            .filter((q: any) => typeof q.close === 'number' && q.close > 0)
+            .map((q: any) => {
+               const dateObj = new Date(q.date);
+               return {
+                  timestamp: dateObj.getTime(),
+                  date: dateObj.toISOString().split('T')[0],
+                  open: q.open ?? q.close ?? 0,
+                  high: q.high ?? q.close ?? 0,
+                  low: q.low ?? q.close ?? 0,
+                  close: q.close ?? 0,
+                  volume: q.volume ?? 0,
+               };
+            });
+
+         if (points.length > 0) {
+            const data: EmitenHistory = {
+               ticker: cleanTicker,
+               range,
+               interval,
+               data: points,
+            };
+            cache.set(cacheKey, data, HISTORY_CACHE_TTL);
+            saveHistoryToDb(cacheKey, data).catch(() => {});
+            return data;
+         }
+      }
+   } catch (err: any) {
+      console.warn(`[emiten] yahoo-finance2 history error untuk ${symbol}:${range}:`, err?.message);
+   }
+
+   // 2. Fallback: Direct Yahoo Fetch
    try {
       const url = `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?interval=${interval}&range=${range}`;
       const json = await yahooFetch(url, 10000);
-      if (!json) return null;
+      if (json?.chart?.result?.[0]) {
+         const result = json.chart.result[0];
+         const timestamps: number[] = result.timestamp ?? [];
+         const quotes = result.indicators?.quote?.[0] ?? {};
 
-      const result = json.chart?.result?.[0];
-      if (!result) return null;
+         const points: EmitenHistoryPoint[] = timestamps
+            .map((ts, i) => ({
+               timestamp: ts * 1000,
+               date: new Date(ts * 1000).toISOString().split('T')[0],
+               open: quotes.open?.[i] ?? 0,
+               high: quotes.high?.[i] ?? 0,
+               low: quotes.low?.[i] ?? 0,
+               close: quotes.close?.[i] ?? 0,
+               volume: quotes.volume?.[i] ?? 0,
+            }))
+            .filter((p) => p.close !== null && p.close > 0);
 
-      const timestamps: number[] = result.timestamp ?? [];
-      const quotes = result.indicators?.quote?.[0] ?? {};
+         const data: EmitenHistory = {
+            ticker: cleanTicker,
+            range,
+            interval,
+            data: points,
+         };
 
-      const points: EmitenHistoryPoint[] = timestamps
-         .map((ts, i) => ({
-            timestamp: ts * 1000,
-            date: new Date(ts * 1000).toISOString().split('T')[0],
-            open: quotes.open?.[i] ?? 0,
-            high: quotes.high?.[i] ?? 0,
-            low: quotes.low?.[i] ?? 0,
-            close: quotes.close?.[i] ?? 0,
-            volume: quotes.volume?.[i] ?? 0,
-         }))
-         .filter((p) => p.close !== null && p.close > 0);
-
-      const data: EmitenHistory = {
-         ticker: ticker.toUpperCase().replace('.JK', ''),
-         range,
-         interval,
-         data: points,
-      };
-
-      cache.set(cacheKey, data, HISTORY_CACHE_TTL);
-      saveHistoryToDb(cacheKey, data).catch(() => {}); // async, non-blocking
-      return data;
-   } catch {
-      // Yahoo gagal — pakai DB stale cache
-      console.warn(`[emiten] Yahoo history gagal untuk ${symbol}:${range}, pakai DB stale`);
-      const staleData = await getHistoryFromDb(cacheKey);
-      if (staleData) {
-         console.log(`[emiten] ℹ️ DB stale history dipakai untuk ${symbol}:${range}`);
-         cache.set(cacheKey, staleData, 5 * 60 * 1000);
-         return staleData;
+         cache.set(cacheKey, data, HISTORY_CACHE_TTL);
+         saveHistoryToDb(cacheKey, data).catch(() => {});
+         return data;
       }
-      return null;
+   } catch {}
+
+   // 3. Fallback: DB Stale Cache
+   const staleData = await getHistoryFromDb(cacheKey);
+   if (staleData) {
+      cache.set(cacheKey, staleData, 5 * 60 * 1000);
+      return staleData;
    }
+
+   return null;
 }
 
 // ─── Batch price (untuk listing page) ────────────────────────────────────────
