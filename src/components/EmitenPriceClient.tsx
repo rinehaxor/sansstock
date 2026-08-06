@@ -37,6 +37,9 @@ interface PriceData {
 
 interface EmitenPriceClientProps {
    ticker: string;
+   companyName?: string;
+   sector?: string;
+   industry?: string;
    /** If server already has data, pass it to avoid double fetch */
    serverData?: PriceData | null;
 }
@@ -156,7 +159,7 @@ async function fetchViaYahooProxy(ticker: string): Promise<PriceData | null> {
    }
 }
 
-export default function EmitenPriceClient({ ticker, serverData }: EmitenPriceClientProps) {
+export default function EmitenPriceClient({ ticker, companyName, sector, industry, serverData }: EmitenPriceClientProps) {
    // Normalize serverData sekali saja saat mount (bukan tiap render)
    const initialData = useRef<PriceData | null>(serverData ? normalizePriceData(ticker, serverData) : null);
 
@@ -247,64 +250,76 @@ export default function EmitenPriceClient({ ticker, serverData }: EmitenPriceCli
    }
 
    return (
-      <>
-         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-            <div>{/* Ticker badge & name handled by parent Astro component */}</div>
-            <div className="text-right">
-               <p className="text-3xl font-bold text-gray-900">{data.priceFormatted}</p>
-               <span
-                  className={`inline-flex items-center gap-1 text-sm font-semibold px-2.5 py-1 rounded-full mt-1 ${
-                     data.changeType === 'positive' ? 'bg-green-100 text-green-700' : data.changeType === 'negative' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-600'
-                  }`}
-               >
-                  {data.changeType === 'positive' ? '▲' : data.changeType === 'negative' ? '▼' : '–'}
-                  {data.changeFormatted}
-               </span>
-               <p className="text-xs text-gray-400 mt-1">
-                  {data.marketState === 'REGULAR' ? 'Pasar buka' : 'Pasar tutup'} · IDR
-                  {source === 'proxy' && (
-                     <span className="ml-1 text-blue-400" title="Data diambil via proxy">
-                        ⚡
-                     </span>
-                  )}
-               </p>
+      <div className="w-full">
+         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+               <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                  <span className="inline-block bg-blue-600 text-white text-sm font-bold px-3 py-1 rounded-lg">{ticker}</span>
+                  {sector && sector !== '-' && <span className="text-xs font-medium text-gray-600 bg-gray-100 px-2.5 py-1 rounded-full">{sector}</span>}
+               </div>
+               {companyName && <h1 className="text-xl sm:text-2xl font-bold text-gray-900 leading-tight">{companyName}</h1>}
+               {industry && industry !== '-' && <p className="text-sm text-gray-500 mt-0.5">{industry}</p>}
+            </div>
+
+            <div className="flex sm:flex-col items-baseline sm:items-end justify-between sm:justify-start gap-2 sm:gap-1 bg-gray-50 sm:bg-transparent p-3 sm:p-0 rounded-xl">
+               <div className="flex items-baseline gap-2">
+                  <span className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">{data.priceFormatted}</span>
+               </div>
+               <div className="flex items-center gap-2">
+                  <span
+                     className={`inline-flex items-center gap-1 text-xs sm:text-sm font-semibold px-2.5 py-0.5 rounded-full ${
+                        data.changeType === 'positive' ? 'bg-green-100 text-green-700' : data.changeType === 'negative' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-600'
+                     }`}
+                  >
+                     {data.changeType === 'positive' ? '▲' : data.changeType === 'negative' ? '▼' : '–'}
+                     {data.changeFormatted}
+                  </span>
+                  <span className="text-xs text-gray-400">
+                     {data.marketState === 'REGULAR' ? 'Pasar buka' : 'Pasar tutup'}
+                     {source === 'proxy' && (
+                        <span className="ml-1 text-blue-400" title="Data diambil via proxy">
+                           ⚡
+                        </span>
+                     )}
+                  </span>
+               </div>
             </div>
          </div>
 
-         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-5 border-t border-gray-100">
-            <div>
-               <p className="text-xs text-gray-500 mb-0.5">Open</p>
-               <p className="text-sm font-semibold text-gray-800">{data.open > 0 ? `Rp ${formatNum(data.open)}` : '-'}</p>
+         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mt-5 pt-5 border-t border-gray-100">
+            <div className="bg-gray-50/70 p-2.5 sm:p-3 rounded-lg">
+               <p className="text-xs text-gray-500 font-medium mb-0.5">Open</p>
+               <p className="text-sm sm:text-base font-semibold text-gray-900">{data.open > 0 ? `Rp ${formatNum(data.open)}` : '-'}</p>
             </div>
-            <div>
-               <p className="text-xs text-gray-500 mb-0.5">Prev Close</p>
-               <p className="text-sm font-semibold text-gray-800">{data.previousClose > 0 ? `Rp ${formatNum(data.previousClose)}` : '-'}</p>
+            <div className="bg-gray-50/70 p-2.5 sm:p-3 rounded-lg">
+               <p className="text-xs text-gray-500 font-medium mb-0.5 font-medium">Prev Close</p>
+               <p className="text-sm sm:text-base font-semibold text-gray-900">{data.previousClose > 0 ? `Rp ${formatNum(data.previousClose)}` : '-'}</p>
             </div>
-            <div>
-               <p className="text-xs text-gray-500 mb-0.5">Day High</p>
-               <p className="text-sm font-semibold text-green-700">{data.dayHigh > 0 ? `Rp ${formatNum(data.dayHigh)}` : '-'}</p>
+            <div className="bg-gray-50/70 p-2.5 sm:p-3 rounded-lg">
+               <p className="text-xs text-gray-500 font-medium mb-0.5">Day High</p>
+               <p className="text-sm sm:text-base font-semibold text-green-600">{data.dayHigh > 0 ? `Rp ${formatNum(data.dayHigh)}` : '-'}</p>
             </div>
-            <div>
-               <p className="text-xs text-gray-500 mb-0.5">Day Low</p>
-               <p className="text-sm font-semibold text-red-600">{data.dayLow > 0 ? `Rp ${formatNum(data.dayLow)}` : '-'}</p>
+            <div className="bg-gray-50/70 p-2.5 sm:p-3 rounded-lg">
+               <p className="text-xs text-gray-500 font-medium mb-0.5">Day Low</p>
+               <p className="text-sm sm:text-base font-semibold text-red-600">{data.dayLow > 0 ? `Rp ${formatNum(data.dayLow)}` : '-'}</p>
             </div>
-            <div>
-               <p className="text-xs text-gray-500 mb-0.5">Volume</p>
-               <p className="text-sm font-semibold text-gray-800">{data.volumeFormatted}</p>
+            <div className="bg-gray-50/70 p-2.5 sm:p-3 rounded-lg">
+               <p className="text-xs text-gray-500 font-medium mb-0.5">Volume</p>
+               <p className="text-sm sm:text-base font-semibold text-gray-900">{data.volumeFormatted}</p>
             </div>
-            <div>
-               <p className="text-xs text-gray-500 mb-0.5">Market Cap</p>
-               <p className="text-sm font-semibold text-gray-800">{data.marketCapFormatted}</p>
+            <div className="bg-gray-50/70 p-2.5 sm:p-3 rounded-lg">
+               <p className="text-xs text-gray-500 font-medium mb-0.5">Market Cap</p>
+               <p className="text-sm sm:text-base font-semibold text-gray-900">{data.marketCapFormatted}</p>
             </div>
-            <div>
-               <p className="text-xs text-gray-500 mb-0.5">52W High</p>
-               <p className="text-sm font-semibold text-gray-800">{data.weekHigh52 > 0 ? `Rp ${formatNum(data.weekHigh52)}` : '-'}</p>
+            <div className="bg-gray-50/70 p-2.5 sm:p-3 rounded-lg">
+               <p className="text-xs text-gray-500 font-medium mb-0.5">52W High</p>
+               <p className="text-sm sm:text-base font-semibold text-gray-900">{data.weekHigh52 > 0 ? `Rp ${formatNum(data.weekHigh52)}` : '-'}</p>
             </div>
-            <div>
-               <p className="text-xs text-gray-500 mb-0.5">52W Low</p>
-               <p className="text-sm font-semibold text-gray-800">{data.weekLow52 > 0 ? `Rp ${formatNum(data.weekLow52)}` : '-'}</p>
+            <div className="bg-gray-50/70 p-2.5 sm:p-3 rounded-lg">
+               <p className="text-xs text-gray-500 font-medium mb-0.5">52W Low</p>
+               <p className="text-sm sm:text-base font-semibold text-gray-900">{data.weekLow52 > 0 ? `Rp ${formatNum(data.weekLow52)}` : '-'}</p>
             </div>
          </div>
-      </>
+      </div>
    );
 }

@@ -225,7 +225,7 @@ async function fetchPriceFromTradingView(ticker: string): Promise<EmitenPrice | 
          },
          body: JSON.stringify({
             symbols: { tickers: [`IDX:${cleanTicker}`] },
-            columns: ['name', 'close', 'change', 'change_abs', 'volume', 'high', 'low', 'open'],
+            columns: ['name', 'close', 'change', 'change_abs', 'volume', 'high', 'low', 'open', 'market_cap_basic', 'price_52_week_high', 'price_52_week_low'],
          }),
          signal: controller.signal,
       });
@@ -246,6 +246,9 @@ async function fetchPriceFromTradingView(ticker: string): Promise<EmitenPrice | 
       const high = d[5] ?? price;
       const low = d[6] ?? price;
       const open = d[7] ?? price;
+      const marketCap = d[8] ?? null;
+      const weekHigh52 = d[9] ?? 0;
+      const weekLow52 = d[10] ?? 0;
       const prevClose = price - change;
 
       return {
@@ -263,10 +266,10 @@ async function fetchPriceFromTradingView(ticker: string): Promise<EmitenPrice | 
          dayLow: low,
          volume,
          volumeFormatted: formatVolume(volume),
-         marketCap: null,
-         marketCapFormatted: '-',
-         weekHigh52: 0,
-         weekLow52: 0,
+         marketCap,
+         marketCapFormatted: formatMarketCap(marketCap),
+         weekHigh52,
+         weekLow52,
          currency: 'IDR',
          marketState: 'CLOSED',
          lastUpdated: new Date().toISOString(),
@@ -457,7 +460,7 @@ export async function getMultipleEmitenPrices(tickers: string[]): Promise<Record
          },
          body: JSON.stringify({
             symbols: { tickers: formattedTickers },
-            columns: ['name', 'close', 'change', 'change_abs', 'volume', 'high', 'low', 'open'],
+            columns: ['name', 'close', 'change', 'change_abs', 'volume', 'high', 'low', 'open', 'market_cap_basic', 'price_52_week_high', 'price_52_week_low'],
          }),
       });
 
@@ -478,6 +481,9 @@ export async function getMultipleEmitenPrices(tickers: string[]): Promise<Record
             const high = d[5] ?? price;
             const low = d[6] ?? price;
             const open = d[7] ?? price;
+            const marketCap = d[8] ?? null;
+            const weekHigh52 = d[9] ?? 0;
+            const weekLow52 = d[10] ?? 0;
             const prevClose = price - change;
 
             const priceObj: EmitenPrice = {
@@ -495,10 +501,10 @@ export async function getMultipleEmitenPrices(tickers: string[]): Promise<Record
                dayLow: low,
                volume,
                volumeFormatted: formatVolume(volume),
-               marketCap: null,
-               marketCapFormatted: '-',
-               weekHigh52: 0,
-               weekLow52: 0,
+               marketCap,
+               marketCapFormatted: formatMarketCap(marketCap),
+               weekHigh52,
+               weekLow52,
                currency: 'IDR',
                marketState: 'CLOSED',
                lastUpdated: new Date().toISOString(),

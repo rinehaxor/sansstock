@@ -126,32 +126,15 @@ function formatNum(n: number): string {
       <div class="lg:col-span-2 space-y-6">
 
         <!-- ── Card Harga Terkini ── -->
-        <div class="bg-white rounded-xl border border-gray-200 p-6">
-          <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-            <div>
-              <div class="flex items-center gap-3 mb-1">
-                <span class="inline-block bg-blue-600 text-white text-sm font-bold px-3 py-1 rounded-lg">
-                  {tickerUpper}
-                </span>
-                {profile?.sector && profile.sector !== '-' && (
-                  <span class="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded-full">
-                    {profile.sector}
-                  </span>
-                )}
-              </div>
-              <h1 class="text-xl sm:text-2xl font-bold text-gray-900 mt-1">{companyName}</h1>
-              {profile?.industry && profile.industry !== '-' && (
-                <p class="text-sm text-gray-500 mt-0.5">{profile.industry}</p>
-              )}
-            </div>
-
-            <!-- Client-side price component with Yahoo fallback -->
-            <EmitenPriceClient
-              client:load
-              ticker={tickerUpper}
-              serverData={price ?? null}
-            />
-          </div>
+        <div class="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
+          <EmitenPriceClient
+            client:load
+            ticker={tickerUpper}
+            companyName={companyName}
+            sector={profile?.sector}
+            industry={profile?.industry}
+            serverData={price ?? null}
+          />
         </div>
 
         <!-- ── Grafik Historis ── -->
