@@ -2,16 +2,14 @@ export const prerender = false;
 
 import type { APIRoute } from 'astro';
 import { isYahooBlocked, blockYahoo } from '../../lib/yahoo-circuit-breaker';
+import { getEmitenHistory } from '../../lib/emiten';
 
 /**
- * Yahoo Finance CORS Proxy
+ * Yahoo Finance CORS Proxy dengan Stooq Fallback
  *
- * Browser tidak bisa langsung fetch Yahoo Finance karena CORS.
- * Endpoint ini menjadi proxy: client fetch ke /api/yahoo-proxy?symbol=BBCA.JK&range=1y
- * lalu server forward ke Yahoo dan return hasilnya dengan CORS headers.
- *
- * Pakai shared circuit breaker — kalau emiten.ts sudah kena 429,
- * proxy ini TIDAK akan coba lagi ke Yahoo, langsung return error graceful.
+ * Proxy ini me-forward request ke Yahoo Finance, tetapi jika Yahoo 429 / Circuit Breaker aktif,
+ * ia TIDAK akan gagal/error 429, melainkan mengambil data dari Stooq/DB via `getEmitenHistory`
+ * dan menyusunya menjadi struktur JSON Yahoo Finance chart yang dimengerti client component!
  */
 
 const ALLOWED_INTERVALS = ['1m', '2m', '5m', '15m', '30m', '60m', '90m', '1h', '1d', '1wk', '1mo'];
@@ -25,9 +23,9 @@ const YAHOO_HEADERS = {
    Referer: 'https://finance.yahoo.com/',
 };
 
-// Simple in-memory rate limiter (resets per process restart)
+// Rate limiter sederhana per IP
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
-const RATE_LIMIT = 300; // requests per minute per IP
+const RATE_LIMIT = 300;
 
 function isRateLimited(ip: string): boolean {
    const now = Date.now();
@@ -40,7 +38,6 @@ function isRateLimited(ip: string): boolean {
    return entry.count > RATE_LIMIT;
 }
 
-// Clean up rate limit map every 5 minutes
 setInterval(() => {
    const now = Date.now();
    for (const [key, val] of rateLimitMap) {
@@ -55,7 +52,6 @@ export const GET: APIRoute = async ({ url, request }) => {
       'Cache-Control': 'public, max-age=60, s-maxage=300',
    };
 
-   // Rate limit check
    const clientIp = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('cf-connecting-ip') || 'unknown';
 
    if (isRateLimited(clientIp)) {
@@ -76,7 +72,6 @@ export const GET: APIRoute = async ({ url, request }) => {
       });
    }
 
-   // Validate range dan interval
    if (!ALLOWED_RANGES.includes(range)) {
       return new Response(JSON.stringify({ error: 'Range tidak valid' }), { status: 400, headers: responseHeaders });
    }
@@ -84,24 +79,78 @@ export const GET: APIRoute = async ({ url, request }) => {
       return new Response(JSON.stringify({ error: 'Interval tidak valid' }), { status: 400, headers: responseHeaders });
    }
 
-   // Sanitize symbol: hanya alphanumeric, dot, dash
    const cleanSymbol = symbol.replace(/[^a-zA-Z0-9.\-]/g, '').toUpperCase();
    if (!cleanSymbol) {
       return new Response(JSON.stringify({ error: 'Symbol tidak valid' }), { status: 400, headers: responseHeaders });
    }
 
-   // Pastikan symbol .JK untuk saham Indonesia
    const yahooSymbol = cleanSymbol.endsWith('.JK') ? cleanSymbol : `${cleanSymbol}.JK`;
+   const cleanTicker = cleanSymbol.replace('.JK', '');
+
+   // Helper untuk buat respons format Yahoo Chart dari data Stooq/DB
+   const returnFallbackHistory = async () => {
+      const validRange = (['1mo', '3mo', '6mo', '1y', '2y', '5y'].includes(range) ? range : '1y') as any;
+      const history = await getEmitenHistory(cleanTicker, validRange);
+      if (!history || history.data.length === 0) {
+         return new Response(JSON.stringify({ error: 'Data histori tidak tersedia', data: null }), { status: 404, headers: responseHeaders });
+      }
+
+      const timestamps = history.data.map((p) => Math.floor(p.timestamp / 1000));
+      const opens = history.data.map((p) => p.open);
+      const highs = history.data.map((p) => p.high);
+      const lows = history.data.map((p) => p.low);
+      const closes = history.data.map((p) => p.close);
+      const volumes = history.data.map((p) => p.volume);
+
+      const lastClose = closes[closes.length - 1] ?? 0;
+      const prevClose = closes.length >= 2 ? closes[closes.length - 2] : lastClose;
+
+      const formattedJson = {
+         chart: {
+            result: [
+               {
+                  meta: {
+                     currency: 'IDR',
+                     symbol: yahooSymbol,
+                     exchangeName: 'JKT',
+                     instrumentType: 'EQUITY',
+                     regularMarketPrice: lastClose,
+                     chartPreviousClose: prevClose,
+                     previousClose: prevClose,
+                  },
+                  timestamp: timestamps,
+                  indicators: {
+                     quote: [
+                        {
+                           open: opens,
+                           high: highs,
+                           low: lows,
+                           close: closes,
+                           volume: volumes,
+                        },
+                     ],
+                  },
+               },
+            ],
+            error: null,
+         },
+      };
+
+      return new Response(JSON.stringify(formattedJson), {
+         status: 200,
+         headers: {
+            ...responseHeaders,
+            'X-Data-Source': 'fallback-stooq-db',
+         },
+      });
+   };
 
    // ─── Cek circuit breaker SEBELUM hit Yahoo ───────────────────────────────
-   // Circuit breaker di-share dengan emiten.ts — jika Yahoo sudah kena 429
-   // dari request lain, proxy ini langsung return tanpa coba ke Yahoo lagi.
    if (isYahooBlocked()) {
-      console.warn(`[yahoo-proxy] Circuit breaker aktif — skip Yahoo untuk ${yahooSymbol}`);
-      return new Response(JSON.stringify({ error: 'Yahoo Finance sedang dibatasi (rate limit), coba beberapa menit lagi', data: null, circuitOpen: true }), { status: 200, headers: responseHeaders });
+      console.warn(`[yahoo-proxy] Circuit breaker aktif — pakai Stooq/DB fallback untuk ${yahooSymbol}`);
+      return returnFallbackHistory();
    }
 
-   // Coba query1 dulu, lalu fallback ke query2
    const yahooHosts = ['https://query1.finance.yahoo.com', 'https://query2.finance.yahoo.com'];
 
    for (const host of yahooHosts) {
@@ -109,7 +158,7 @@ export const GET: APIRoute = async ({ url, request }) => {
 
       try {
          const controller = new AbortController();
-         const timeout = setTimeout(() => controller.abort(), 8000);
+         const timeout = setTimeout(() => controller.abort(), 6000);
 
          const res = await fetch(yahooUrl, {
             headers: YAHOO_HEADERS,
@@ -119,36 +168,36 @@ export const GET: APIRoute = async ({ url, request }) => {
 
          if (res.status === 429) {
             console.warn(`[yahoo-proxy] ${host} returned 429 for ${yahooSymbol}`);
-            blockYahoo('proxy 429'); // aktifkan shared circuit breaker
-            return new Response(JSON.stringify({ error: 'Yahoo Finance rate limit (429), coba beberapa menit lagi', data: null, circuitOpen: true }), { status: 200, headers: responseHeaders });
+            blockYahoo('proxy 429');
+            return returnFallbackHistory();
          }
 
          if (!res.ok) {
             console.warn(`[yahoo-proxy] ${host} returned ${res.status} for ${yahooSymbol}`);
-            continue; // coba host berikutnya
+            continue;
          }
 
          const json = await res.json();
-
-         return new Response(JSON.stringify(json), {
-            status: 200,
-            headers: {
-               ...responseHeaders,
-               'Cache-Control': range === '1d' ? 'public, max-age=60' : 'public, max-age=300, s-maxage=900',
-               'X-Data-Source': 'yahoo',
-               'X-Yahoo-Host': host.includes('query1') ? 'query1' : 'query2',
-            },
-         });
+         if (json?.chart?.result?.[0]) {
+            return new Response(JSON.stringify(json), {
+               status: 200,
+               headers: {
+                  ...responseHeaders,
+                  'Cache-Control': range === '1d' ? 'public, max-age=60' : 'public, max-age=300, s-maxage=900',
+                  'X-Data-Source': 'yahoo',
+                  'X-Yahoo-Host': host.includes('query1') ? 'query1' : 'query2',
+               },
+            });
+         }
       } catch (err: any) {
          if (err.name === 'AbortError') {
             console.warn(`[yahoo-proxy] Timeout dari ${host} untuk ${yahooSymbol}`);
          } else {
             console.warn(`[yahoo-proxy] Error dari ${host}:`, err?.message);
          }
-         // lanjut ke host berikutnya
       }
    }
 
-   // Semua host Yahoo gagal — return graceful error
-   return new Response(JSON.stringify({ error: 'Yahoo Finance tidak tersedia saat ini', data: null }), { status: 200, headers: responseHeaders });
+   // Semua host Yahoo gagal — panggil Stooq fallback
+   return returnFallbackHistory();
 };
