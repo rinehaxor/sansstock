@@ -276,31 +276,37 @@ async function fetchPriceFromTradingView(ticker: string): Promise<EmitenPrice | 
    }
 }
 
-// ─── Direct Yahoo Finance v8 Fetcher ────────────────────────────────────────
+// ─── Direct Yahoo Finance v8 Fetcher (Query2 primary, Query1 fallback) ─────
 
 async function fetchYahooV8Chart(ticker: string, range = '1d', interval = '1d'): Promise<any | null> {
    const yahooTicker = ticker.endsWith('.JK') ? ticker : `${ticker}.JK`;
-   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${yahooTicker}?interval=${interval}&range=${range}`;
+   const hosts = ['https://query2.finance.yahoo.com', 'https://query1.finance.yahoo.com'];
 
-   try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 4000);
+   for (const host of hosts) {
+      const url = `${host}/v8/finance/chart/${yahooTicker}?interval=${interval}&range=${range}`;
+      try {
+         const controller = new AbortController();
+         const timeout = setTimeout(() => controller.abort(), 4000);
 
-      const res = await fetch(url, {
-         headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36',
-            Accept: 'application/json',
-         },
-         signal: controller.signal,
-      });
-      clearTimeout(timeout);
+         const res = await fetch(url, {
+            headers: {
+               'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36',
+               Accept: 'application/json, text/plain, */*',
+            },
+            signal: controller.signal,
+         });
+         clearTimeout(timeout);
 
-      if (!res.ok) return null;
-      const json = await res.json();
-      return json?.chart?.result?.[0] ?? null;
-   } catch {
-      return null;
+         if (res.ok) {
+            const json = await res.json();
+            const result = json?.chart?.result?.[0];
+            if (result && result.timestamp && result.timestamp.length > 0) {
+               return result;
+            }
+         }
+      } catch {}
    }
+   return null;
 }
 
 // ─── Price (harga terkini) ───────────────────────────────────────────────────

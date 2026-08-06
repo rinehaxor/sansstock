@@ -80,18 +80,18 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
          const yahooSymbol = `${cleanTicker}.JK`;
 
          try {
-            // 1. Coba dari API internal (server-side)
+            // 1. Coba dari API internal (/api/emiten/[ticker]/history)
             const res = await fetch(`/api/emiten/${cleanTicker}/history?range=${range}`);
             if (res.ok) {
                const json = await res.json();
-               if (json.data && json.data.length > 0 && !json.fallback) {
+               if (json.data && Array.isArray(json.data) && json.data.length > 0) {
                   setCurrentData(json.data);
                   setIsLoading(false);
                   return;
                }
             }
 
-            // 2. Fallback: fetch via Yahoo proxy endpoint
+            // 2. Fallback: fetch via Yahoo proxy endpoint (/api/yahoo-proxy)
             const intervalMap: Record<string, string> = {
                '1mo': '1d',
                '3mo': '1d',
@@ -106,19 +106,6 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
             if (proxyRes.ok) {
                const proxyJson = await proxyRes.json();
                const points = parseYahooChart(proxyJson);
-               if (points.length > 0) {
-                  setCurrentData(points);
-                  setIsLoading(false);
-                  return;
-               }
-            }
-
-            // 3. Fallback 3: Direct Client-side Fetch to Yahoo Finance (Browser user IP is never IP-blocked!)
-            const directUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${yahooSymbol}?interval=${interval}&range=${range}`;
-            const directRes = await fetch(directUrl);
-            if (directRes.ok) {
-               const directJson = await directRes.json();
-               const points = parseYahooChart(directJson);
                if (points.length > 0) {
                   setCurrentData(points);
                   setIsLoading(false);
