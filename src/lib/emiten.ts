@@ -1,17 +1,12 @@
 import { cache } from './cache';
 import sql from './db';
-import { isYahooBlocked, blockYahoo } from './yahoo-circuit-breaker';
-import yahooFinance from 'yahoo-finance2';
-
-const yf = new yahooFinance();
 
 const PRICE_CACHE_TTL = 15 * 60 * 1000; // 15 menit
 const HISTORY_CACHE_TTL = 30 * 60 * 1000; // 30 menit
-const PROFILE_CACHE_TTL = 24 * 60 * 60 * 1000; // 24 jam — metadata jarang berubah
+const PROFILE_CACHE_TTL = 24 * 60 * 60 * 1000; // 24 jam
 
-// Stale DB cache — dipakai saat semua sumber live gagal
-const DB_PRICE_STALE_HOURS = 8; // pakai data lama sampai 8 jam
-const DB_HISTORY_STALE_HOURS = 24; // pakai history lama sampai 24 jam
+const DB_PRICE_STALE_HOURS = 24;
+const DB_HISTORY_STALE_HOURS = 48;
 
 export interface EmitenProfile {
    ticker: string;
@@ -149,48 +144,6 @@ async function getHistoryFromDb(cacheKey: string): Promise<EmitenHistory | null>
    }
 }
 
-// ─── Yahoo Finance Fetch ─────────────────────────────────────────────────────
-
-const YAHOO_HEADERS = {
-   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36',
-   Accept: 'application/json, text/plain, */*',
-   'Accept-Language': 'en-US,en;q=0.9',
-   'Cache-Control': 'no-cache',
-   Referer: 'https://finance.yahoo.com/',
-};
-
-async function yahooFetch(url: string, timeoutMs: number = 8000): Promise<any | null> {
-   if (isYahooBlocked()) return null;
-
-   const isQuery1 = url.includes('query1.');
-   const altUrl = isQuery1 ? url.replace('query1.', 'query2.') : url.replace('query2.', 'query1.');
-   const urls = [url, altUrl];
-
-   for (const fetchUrl of urls) {
-      try {
-         const controller = new AbortController();
-         const timeout = setTimeout(() => controller.abort(), timeoutMs);
-
-         const response = await fetch(fetchUrl, {
-            headers: YAHOO_HEADERS,
-            signal: controller.signal,
-         });
-         clearTimeout(timeout);
-
-         if (response.status === 429) {
-            blockYahoo('HTTP 429');
-            return null;
-         }
-
-         if (!response.ok) continue;
-         return await response.json();
-      } catch {
-         // Silently catch network errors
-      }
-   }
-   return null;
-}
-
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 function formatVolume(vol: number): string {
@@ -209,113 +162,56 @@ function formatMarketCap(mc: number | null): string {
    return `Rp ${mc.toLocaleString('id-ID')}`;
 }
 
-function normalizeSymbol(ticker: string): string {
-   return ticker.endsWith('.JK') ? ticker : `${ticker.toUpperCase()}.JK`;
-}
-
-// ─── Profile (metadata perusahaan) ──────────────────────────────────────────
+// ─── Profile (metadata perusahaan dari DB / Stooq) ──────────────────────────
 
 export async function getEmitenProfile(ticker: string): Promise<EmitenProfile | null> {
-   const symbol = normalizeSymbol(ticker);
-   const cacheKey = `emiten:profile:${symbol}`;
+   const cleanTicker = ticker.toUpperCase().replace('.JK', '');
+   const cacheKey = `emiten:profile:${cleanTicker}`;
 
    const cached = cache.get<EmitenProfile>(cacheKey);
    if (cached) return cached;
 
-   if (isYahooBlocked()) return null;
-
+   // Ambil nama emiten dari database jika ada
    try {
-      const url = `https://query2.finance.yahoo.com/v10/finance/quoteSummary/${symbol}?modules=assetProfile,price`;
-      const json = await yahooFetch(url, 10000);
-      if (!json) return null;
-
-      const result = json.quoteSummary?.result?.[0];
-      if (!result) return null;
-
-      const profile = result.assetProfile ?? {};
-      const priceData = result.price ?? {};
-
+      const rows = await sql<{ name: string; sector: string }[]>`
+         SELECT name, sector FROM emitens WHERE ticker = ${cleanTicker} LIMIT 1
+      `;
+      const emitenRow = rows[0];
       const data: EmitenProfile = {
-         ticker: ticker.toUpperCase().replace('.JK', ''),
-         name: priceData.longName || priceData.shortName || profile.longName || ticker,
-         shortName: priceData.shortName || ticker,
-         sector: profile.sector || '-',
-         industry: profile.industry || '-',
-         description: profile.longBusinessSummary || '',
-         website: profile.website || '',
-         employees: profile.fullTimeEmployees ?? null,
-         country: profile.country || 'Indonesia',
-         city: profile.city || '',
-         logoUrl: profile.website ? `https://logo.clearbit.com/${new URL(profile.website).hostname}` : null,
+         ticker: cleanTicker,
+         name: emitenRow?.name || `PT ${cleanTicker} Tbk`,
+         shortName: cleanTicker,
+         sector: emitenRow?.sector || 'Pasar Modal Indonesia',
+         industry: 'Keuangan & Investasi',
+         description: `${emitenRow?.name || cleanTicker} adalah perusahaan terbuka yang terdaftar di Bursa Efek Indonesia (BEI).`,
+         website: '',
+         employees: null,
+         country: 'Indonesia',
+         city: 'Jakarta',
+         logoUrl: null,
       };
 
       cache.set(cacheKey, data, PROFILE_CACHE_TTL);
       return data;
    } catch {
-      return null;
-   }
-}
-
-// ─── IDX (Bursa Efek Indonesia) Fallback ─────────────────────────────────────
-
-async function getEmitenPriceFromIDX(ticker: string): Promise<EmitenPrice | null> {
-   const symbol = ticker.toUpperCase().replace('.JK', '');
-
-   try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 8000);
-
-      const res = await fetch(`https://idx.co.id/primary/StockData/GetStockSummary?stockCode=${symbol}`, {
-         headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36',
-            Accept: 'application/json, text/plain, */*',
-            Referer: 'https://idx.co.id/',
-         },
-         signal: controller.signal,
-      });
-      clearTimeout(timeout);
-
-      if (!res.ok) return null;
-      const json = await res.json();
-      const d = json?.data ?? json;
-      if (!d || !d.Close || d.Close <= 0) return null;
-
-      const price = d.Close;
-      const prevClose = d.Previous ?? price;
-      const change = price - prevClose;
-      const changePercent = prevClose !== 0 ? (change / prevClose) * 100 : 0;
-
-      const data: EmitenPrice = {
-         ticker: symbol,
-         name: d.StockName || symbol,
-         price,
-         priceFormatted: `Rp ${price.toLocaleString('id-ID')}`,
-         change,
-         changePercent,
-         changeFormatted: `${change >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`,
-         changeType: change > 0 ? 'positive' : change < 0 ? 'negative' : 'neutral',
-         previousClose: prevClose,
-         open: d.OpenPrice ?? 0,
-         dayHigh: d.High ?? 0,
-         dayLow: d.Low ?? 0,
-         volume: d.Volume ?? 0,
-         volumeFormatted: formatVolume(d.Volume ?? 0),
-         marketCap: null,
-         marketCapFormatted: '-',
-         weekHigh52: 0,
-         weekLow52: 0,
-         currency: 'IDR',
-         marketState: 'CLOSED',
-         lastUpdated: new Date().toISOString(),
+      const fallbackProfile: EmitenProfile = {
+         ticker: cleanTicker,
+         name: cleanTicker,
+         shortName: cleanTicker,
+         sector: 'Bursa Efek Indonesia',
+         industry: 'Saham',
+         description: '',
+         website: '',
+         employees: null,
+         country: 'Indonesia',
+         city: '',
+         logoUrl: null,
       };
-
-      return data;
-   } catch {
-      return null;
+      return fallbackProfile;
    }
 }
 
-// ─── Stooq Fallback ──────────────────────────────────────────────────────────
+// ─── Stooq & IDX Core Fetchers (Utama & Bebas Blokir VPS) ────────────────────
 
 async function getEmitenPriceFromStooq(ticker: string): Promise<EmitenPrice | null> {
    const symbol = ticker.toUpperCase().replace('.JK', '');
@@ -324,11 +220,11 @@ async function getEmitenPriceFromStooq(ticker: string): Promise<EmitenPrice | nu
    try {
       const url = `https://stooq.com/q/d/l/?s=${stooqSymbol}&i=d`;
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 8000);
+      const timeout = setTimeout(() => controller.abort(), 6000);
 
       const res = await fetch(url, {
          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36',
             Accept: 'text/csv,text/plain,*/*',
          },
          signal: controller.signal,
@@ -357,7 +253,7 @@ async function getEmitenPriceFromStooq(ticker: string): Promise<EmitenPrice | nu
       const change = closePrice - prevClose;
       const changePercent = prevClose !== 0 ? (change / prevClose) * 100 : 0;
 
-      const data: EmitenPrice = {
+      return {
          ticker: symbol,
          name: symbol,
          price: closePrice,
@@ -380,8 +276,61 @@ async function getEmitenPriceFromStooq(ticker: string): Promise<EmitenPrice | nu
          marketState: 'CLOSED',
          lastUpdated: new Date().toISOString(),
       };
+   } catch {
+      return null;
+   }
+}
 
-      return data;
+async function getEmitenPriceFromIDX(ticker: string): Promise<EmitenPrice | null> {
+   const symbol = ticker.toUpperCase().replace('.JK', '');
+
+   try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 6000);
+
+      const res = await fetch(`https://idx.co.id/primary/StockData/GetStockSummary?stockCode=${symbol}`, {
+         headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36',
+            Accept: 'application/json, text/plain, */*',
+            Referer: 'https://idx.co.id/',
+         },
+         signal: controller.signal,
+      });
+      clearTimeout(timeout);
+
+      if (!res.ok) return null;
+      const json = await res.json();
+      const d = json?.data ?? json;
+      if (!d || !d.Close || d.Close <= 0) return null;
+
+      const price = d.Close;
+      const prevClose = d.Previous ?? price;
+      const change = price - prevClose;
+      const changePercent = prevClose !== 0 ? (change / prevClose) * 100 : 0;
+
+      return {
+         ticker: symbol,
+         name: d.StockName || symbol,
+         price,
+         priceFormatted: `Rp ${price.toLocaleString('id-ID')}`,
+         change,
+         changePercent,
+         changeFormatted: `${change >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`,
+         changeType: change > 0 ? 'positive' : change < 0 ? 'negative' : 'neutral',
+         previousClose: prevClose,
+         open: d.OpenPrice ?? 0,
+         dayHigh: d.High ?? 0,
+         dayLow: d.Low ?? 0,
+         volume: d.Volume ?? 0,
+         volumeFormatted: formatVolume(d.Volume ?? 0),
+         marketCap: null,
+         marketCapFormatted: '-',
+         weekHigh52: 0,
+         weekLow52: 0,
+         currency: 'IDR',
+         marketState: 'CLOSED',
+         lastUpdated: new Date().toISOString(),
+      };
    } catch {
       return null;
    }
@@ -390,269 +339,83 @@ async function getEmitenPriceFromStooq(ticker: string): Promise<EmitenPrice | nu
 // ─── Price (harga terkini) ───────────────────────────────────────────────────
 
 export async function getEmitenPrice(ticker: string): Promise<EmitenPrice | null> {
-   const symbol = normalizeSymbol(ticker);
    const cleanTicker = ticker.toUpperCase().replace('.JK', '');
-   const cacheKey = `emiten:price:${symbol}`;
+   const cacheKey = `emiten:price:${cleanTicker}`;
 
    const cached = cache.get<EmitenPrice>(cacheKey);
    if (cached) return cached;
 
-   // 1. Coba via yahoo-finance2 (quote) HANYA jika Circuit Breaker tidak aktif
-   if (!isYahooBlocked()) {
-      try {
-         const q = await yf.quote(symbol);
-         if (q && (q.regularMarketPrice !== undefined || q.regularMarketPreviousClose !== undefined)) {
-            const price = q.regularMarketPrice ?? q.regularMarketPreviousClose ?? 0;
-            const prevClose = q.regularMarketPreviousClose ?? price;
-            const change = q.regularMarketChange ?? price - prevClose;
-            const changePercent = q.regularMarketChangePercent ?? (prevClose !== 0 ? (change / prevClose) * 100 : 0);
-
-            const data: EmitenPrice = {
-               ticker: cleanTicker,
-               name: q.longName || q.shortName || cleanTicker,
-               price,
-               priceFormatted: `Rp ${price.toLocaleString('id-ID')}`,
-               change,
-               changePercent,
-               changeFormatted: `${change >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`,
-               changeType: change > 0 ? 'positive' : change < 0 ? 'negative' : 'neutral',
-               previousClose: prevClose,
-               open: q.regularMarketOpen ?? 0,
-               dayHigh: q.regularMarketDayHigh ?? 0,
-               dayLow: q.regularMarketDayLow ?? 0,
-               volume: q.regularMarketVolume ?? 0,
-               volumeFormatted: formatVolume(q.regularMarketVolume ?? 0),
-               marketCap: q.marketCap ?? null,
-               marketCapFormatted: formatMarketCap(q.marketCap ?? null),
-               weekHigh52: q.fiftyTwoWeekHigh ?? 0,
-               weekLow52: q.fiftyTwoWeekLow ?? 0,
-               currency: q.currency ?? 'IDR',
-               marketState: q.marketState ?? 'CLOSED',
-               lastUpdated: new Date().toISOString(),
-            };
-
-            cache.set(cacheKey, data, PRICE_CACHE_TTL);
-            savePriceToDb(symbol, data).catch(() => {});
-            return data;
-         }
-      } catch (err: any) {
-         if (err?.status === 429 || err?.message?.includes('429')) {
-            blockYahoo('yf2 quote 429');
-         }
-      }
-
-      // 2. Fallback: Yahoo Direct Fetch
-      try {
-         const url = `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=1d`;
-         const json = await yahooFetch(url, 8000);
-         if (json?.chart?.result?.[0]) {
-            const result = json.chart.result[0];
-            const meta = result.meta;
-            const price = meta.regularMarketPrice ?? meta.previousClose ?? 0;
-            const prevClose = meta.chartPreviousClose ?? meta.previousClose ?? price;
-            const change = price - prevClose;
-            const changePercent = prevClose !== 0 ? (change / prevClose) * 100 : 0;
-
-            const data: EmitenPrice = {
-               ticker: cleanTicker,
-               name: meta.shortName || meta.longName || cleanTicker,
-               price,
-               priceFormatted: `Rp ${price.toLocaleString('id-ID')}`,
-               change,
-               changePercent,
-               changeFormatted: `${change >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`,
-               changeType: change > 0 ? 'positive' : change < 0 ? 'negative' : 'neutral',
-               previousClose: prevClose,
-               open: meta.regularMarketOpen ?? 0,
-               dayHigh: meta.regularMarketDayHigh ?? 0,
-               dayLow: meta.regularMarketDayLow ?? 0,
-               volume: meta.regularMarketVolume ?? 0,
-               volumeFormatted: formatVolume(meta.regularMarketVolume ?? 0),
-               marketCap: meta.marketCap ?? null,
-               marketCapFormatted: formatMarketCap(meta.marketCap ?? null),
-               weekHigh52: meta.fiftyTwoWeekHigh ?? 0,
-               weekLow52: meta.fiftyTwoWeekLow ?? 0,
-               currency: meta.currency ?? 'IDR',
-               marketState: meta.marketState ?? 'CLOSED',
-               lastUpdated: new Date().toISOString(),
-            };
-
-            cache.set(cacheKey, data, PRICE_CACHE_TTL);
-            savePriceToDb(symbol, data).catch(() => {});
-            return data;
-         }
-      } catch {}
-   }
-
-   // 3. Fallback: Stooq
-   const stooqData = await getEmitenPriceFromStooq(ticker);
+   // 1. Primary: Stooq CSV
+   const stooqData = await getEmitenPriceFromStooq(cleanTicker);
    if (stooqData) {
       cache.set(cacheKey, stooqData, PRICE_CACHE_TTL);
-      savePriceToDb(symbol, stooqData).catch(() => {});
+      savePriceToDb(cleanTicker, stooqData).catch(() => {});
       return stooqData;
    }
 
-   // 4. Fallback: IDX
-   const idxData = await getEmitenPriceFromIDX(ticker);
+   // 2. Secondary: IDX API
+   const idxData = await getEmitenPriceFromIDX(cleanTicker);
    if (idxData) {
       cache.set(cacheKey, idxData, PRICE_CACHE_TTL);
-      savePriceToDb(symbol, idxData).catch(() => {});
+      savePriceToDb(cleanTicker, idxData).catch(() => {});
       return idxData;
    }
 
-   // 5. Fallback: DB Stale Cache
-   const staleFromDb = await getPriceFromDb(symbol);
+   // 3. Fallback: Persistent DB Cache
+   const staleFromDb = await getPriceFromDb(cleanTicker);
    if (staleFromDb) {
-      cache.set(cacheKey, staleFromDb, 2 * 60 * 1000);
+      cache.set(cacheKey, staleFromDb, 5 * 60 * 1000);
       return staleFromDb;
    }
 
    return null;
 }
 
-// ─── History (data historis untuk grafik) ────────────────────────────────────
+// ─── History (data grafik dari Stooq CSV) ───────────────────────────────────
 
 export async function getEmitenHistory(ticker: string, range: '1mo' | '3mo' | '6mo' | '1y' | '2y' | '5y' = '1y'): Promise<EmitenHistory | null> {
-   const symbol = normalizeSymbol(ticker);
    const cleanTicker = ticker.toUpperCase().replace('.JK', '');
-   const cacheKey = `emiten:history:${symbol}:${range}`;
+   const cacheKey = `emiten:history:${cleanTicker}:${range}`;
 
    const cached = cache.get<EmitenHistory>(cacheKey);
    if (cached) return cached;
 
-   const intervalMap: Record<string, '1d' | '1wk' | '1mo'> = {
-      '1mo': '1d',
-      '3mo': '1d',
-      '6mo': '1d',
-      '1y': '1d',
-      '2y': '1wk',
-      '5y': '1mo',
-   };
-   const interval = intervalMap[range] ?? '1d';
-
-   // 1. Coba Yahoo Finance HANYA jika Circuit Breaker tidak aktif
-   if (!isYahooBlocked()) {
-      try {
-         const now = new Date();
-         const startDate = new Date();
-         if (range === '1mo') startDate.setMonth(now.getMonth() - 1);
-         else if (range === '3mo') startDate.setMonth(now.getMonth() - 3);
-         else if (range === '6mo') startDate.setMonth(now.getMonth() - 6);
-         else if (range === '1y') startDate.setFullYear(now.getFullYear() - 1);
-         else if (range === '2y') startDate.setFullYear(now.getFullYear() - 2);
-         else if (range === '5y') startDate.setFullYear(now.getFullYear() - 5);
-
-         const period1 = startDate.toISOString().split('T')[0];
-         const chartResult = await yf.chart(symbol, { period1, interval });
-
-         if (chartResult?.quotes && chartResult.quotes.length > 0) {
-            const points: EmitenHistoryPoint[] = chartResult.quotes
-               .filter((q: any) => typeof q.close === 'number' && q.close > 0)
-               .map((q: any) => {
-                  const dateObj = new Date(q.date);
-                  return {
-                     timestamp: dateObj.getTime(),
-                     date: dateObj.toISOString().split('T')[0],
-                     open: q.open ?? q.close ?? 0,
-                     high: q.high ?? q.close ?? 0,
-                     low: q.low ?? q.close ?? 0,
-                     close: q.close ?? 0,
-                     volume: q.volume ?? 0,
-                  };
-               });
-
-            if (points.length > 0) {
-               const data: EmitenHistory = {
-                  ticker: cleanTicker,
-                  range,
-                  interval,
-                  data: points,
-               };
-               cache.set(cacheKey, data, HISTORY_CACHE_TTL);
-               saveHistoryToDb(cacheKey, data).catch(() => {});
-               return data;
-            }
-         }
-      } catch (err: any) {
-         if (err?.status === 429 || err?.message?.includes('429')) {
-            blockYahoo('yf2 history 429');
-         }
-      }
-
-      // 2. Fallback: Direct Yahoo Fetch
-      try {
-         const url = `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?interval=${interval}&range=${range}`;
-         const json = await yahooFetch(url, 10000);
-         if (json?.chart?.result?.[0]) {
-            const result = json.chart.result[0];
-            const timestamps: number[] = result.timestamp ?? [];
-            const quotes = result.indicators?.quote?.[0] ?? {};
-
-            const points: EmitenHistoryPoint[] = timestamps
-               .map((ts, i) => ({
-                  timestamp: ts * 1000,
-                  date: new Date(ts * 1000).toISOString().split('T')[0],
-                  open: quotes.open?.[i] ?? 0,
-                  high: quotes.high?.[i] ?? 0,
-                  low: quotes.low?.[i] ?? 0,
-                  close: quotes.close?.[i] ?? 0,
-                  volume: quotes.volume?.[i] ?? 0,
-               }))
-               .filter((p) => p.close !== null && p.close > 0);
-
-            const data: EmitenHistory = {
-               ticker: cleanTicker,
-               range,
-               interval,
-               data: points,
-            };
-
-            cache.set(cacheKey, data, HISTORY_CACHE_TTL);
-            saveHistoryToDb(cacheKey, data).catch(() => {});
-            return data;
-         }
-      } catch {}
+   // 1. Primary: Stooq CSV (100% Bebas Rate Limit/Blokir VPS)
+   const stooqHistory = await getEmitenHistoryFromStooq(cleanTicker, range);
+   if (stooqHistory && stooqHistory.data.length > 0) {
+      cache.set(cacheKey, stooqHistory, HISTORY_CACHE_TTL);
+      saveHistoryToDb(cacheKey, stooqHistory).catch(() => {});
+      return stooqHistory;
    }
 
-   // 3. Fallback: Stooq CSV History
-   try {
-      const stooqHistory = await getEmitenHistoryFromStooq(ticker, range);
-      if (stooqHistory && stooqHistory.data.length > 0) {
-         cache.set(cacheKey, stooqHistory, HISTORY_CACHE_TTL);
-         saveHistoryToDb(cacheKey, stooqHistory).catch(() => {});
-         return stooqHistory;
-      }
-   } catch {}
-
-   // 4. Fallback: DB Stale Cache
+   // 2. Fallback: Persistent DB Cache
    const staleData = await getHistoryFromDb(cacheKey);
    if (staleData) {
-      cache.set(cacheKey, staleData, 5 * 60 * 1000);
+      cache.set(cacheKey, staleData, 10 * 60 * 1000);
       return staleData;
    }
 
    return null;
 }
 
-/**
- * Fallback ambil history dari Stooq.com CSV.
- * Berfungsi 100% bebas dari blokir/rate limit VPS.
- */
 async function getEmitenHistoryFromStooq(ticker: string, range: string): Promise<EmitenHistory | null> {
    const symbol = ticker.toUpperCase().replace('.JK', '');
    const stooqSymbol = `${symbol.toLowerCase()}.jk`;
+
    try {
       const url = `https://stooq.com/q/d/l/?s=${stooqSymbol}&i=d`;
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 8000);
+      const timeout = setTimeout(() => controller.abort(), 6000);
+
       const res = await fetch(url, {
          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36',
             Accept: 'text/csv,text/plain,*/*',
          },
          signal: controller.signal,
       });
       clearTimeout(timeout);
+
       if (!res.ok) return null;
       const csvText = await res.text();
       const lines = csvText.trim().split('\n');
