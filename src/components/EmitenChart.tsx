@@ -115,6 +115,20 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
                }
             }
 
+            // 3. Fallback: Direct Yahoo v8 fetch dari browser client
+            try {
+               const directRes = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${yahooSymbol}?interval=${interval}&range=${range}`);
+               if (directRes.ok) {
+                  const directJson = await directRes.json();
+                  const points = parseYahooChart(directJson);
+                  if (points.length > 0) {
+                     setCurrentData(points);
+                     setIsLoading(false);
+                     return;
+                  }
+               }
+            } catch {}
+
             throw new Error('Data tidak tersedia');
          } catch (e) {
             setError('Data histori tidak tersedia');

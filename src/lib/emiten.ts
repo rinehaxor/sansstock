@@ -279,17 +279,17 @@ async function fetchPriceFromTradingView(ticker: string): Promise<EmitenPrice | 
    }
 }
 
-// ─── Direct Yahoo Finance v8 Fetcher (Query2 primary, Query1 fallback) ─────
+// ─── Direct Yahoo Finance v8 Fetcher (Query1 primary, Query2 fallback) ─────
 
 async function fetchYahooV8Chart(ticker: string, range = '1d', interval = '1d'): Promise<any | null> {
    const yahooTicker = ticker.endsWith('.JK') ? ticker : `${ticker}.JK`;
-   const hosts = ['https://query2.finance.yahoo.com', 'https://query1.finance.yahoo.com'];
+   const hosts = ['https://query1.finance.yahoo.com', 'https://query2.finance.yahoo.com'];
 
    for (const host of hosts) {
       const url = `${host}/v8/finance/chart/${yahooTicker}?interval=${interval}&range=${range}`;
       try {
          const controller = new AbortController();
-         const timeout = setTimeout(() => controller.abort(), 4000);
+         const timeout = setTimeout(() => controller.abort(), 3000);
 
          const res = await fetch(url, {
             headers: {
