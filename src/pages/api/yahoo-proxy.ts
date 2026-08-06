@@ -4,10 +4,9 @@ import type { APIRoute } from 'astro';
 import { getEmitenHistory } from '../../lib/emiten';
 
 /**
- * Proxy Endpoint Histori Saham (Stooq Powered)
+ * Proxy Endpoint Histori Saham (Yahoo Chart v8 Compatible)
  *
- * Mengembalikan data histori saham dalam format JSON chart standar (dapat dikonsumsi oleh Lightweight Charts).
- * Menggunakan Stooq CSV & DB Cache lokal sehingga 100% bebas dari blokir IP 429 Yahoo Finance.
+ * Mengembalikan data histori saham dalam format JSON chart standar (dapat dikonsumsi oleh Lightweight Charts / EmitenChart).
  */
 
 const ALLOWED_INTERVALS = ['1m', '2m', '5m', '15m', '30m', '60m', '90m', '1h', '1d', '1wk', '1mo'];
@@ -50,7 +49,39 @@ export const GET: APIRoute = async ({ url }) => {
    const history = await getEmitenHistory(cleanTicker, validRange);
 
    if (!history || history.data.length === 0) {
-      return new Response(JSON.stringify({ error: 'Data histori tidak tersedia', data: null }), { status: 404, headers: responseHeaders });
+      return new Response(
+         JSON.stringify({
+            chart: {
+               result: [
+                  {
+                     meta: {
+                        currency: 'IDR',
+                        symbol: yahooSymbol,
+                        exchangeName: 'JKT',
+                        instrumentType: 'EQUITY',
+                        regularMarketPrice: 0,
+                        chartPreviousClose: 0,
+                        previousClose: 0,
+                     },
+                     timestamp: [],
+                     indicators: {
+                        quote: [
+                           {
+                              open: [],
+                              high: [],
+                              low: [],
+                              close: [],
+                              volume: [],
+                           },
+                        ],
+                     },
+                  },
+               ],
+               error: null,
+            },
+         }),
+         { status: 200, headers: responseHeaders },
+      );
    }
 
    const timestamps = history.data.map((p) => Math.floor(p.timestamp / 1000));
@@ -98,7 +129,7 @@ export const GET: APIRoute = async ({ url }) => {
       status: 200,
       headers: {
          ...responseHeaders,
-         'X-Data-Source': 'stooq-db',
+         'X-Data-Source': 'tradingview-yahoo-db',
       },
    });
 };

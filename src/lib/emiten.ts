@@ -5,8 +5,8 @@ const PRICE_CACHE_TTL = 15 * 60 * 1000; // 15 menit
 const HISTORY_CACHE_TTL = 30 * 60 * 1000; // 30 menit
 const PROFILE_CACHE_TTL = 24 * 60 * 60 * 1000; // 24 jam
 
-const DB_PRICE_STALE_HOURS = 24;
-const DB_HISTORY_STALE_HOURS = 48;
+const DB_PRICE_STALE_HOURS = 72; // simpan hingga 3 hari
+const DB_HISTORY_STALE_HOURS = 168; // simpan hingga 7 hari
 
 export interface EmitenProfile {
    ticker: string;
@@ -162,7 +162,7 @@ function formatMarketCap(mc: number | null): string {
    return `Rp ${mc.toLocaleString('id-ID')}`;
 }
 
-// ─── Profile (metadata perusahaan dari DB / Stooq) ──────────────────────────
+// ─── Profile ─────────────────────────────────────────────────────────────────
 
 export async function getEmitenProfile(ticker: string): Promise<EmitenProfile | null> {
    const cleanTicker = ticker.toUpperCase().replace('.JK', '');
@@ -171,7 +171,6 @@ export async function getEmitenProfile(ticker: string): Promise<EmitenProfile | 
    const cached = cache.get<EmitenProfile>(cacheKey);
    if (cached) return cached;
 
-   // Ambil nama emiten dari database jika ada
    try {
       const rows = await sql<{ name: string; sector: string }[]>`
          SELECT name, sector FROM emitens WHERE ticker = ${cleanTicker} LIMIT 1
@@ -194,7 +193,7 @@ export async function getEmitenProfile(ticker: string): Promise<EmitenProfile | 
       cache.set(cacheKey, data, PROFILE_CACHE_TTL);
       return data;
    } catch {
-      const fallbackProfile: EmitenProfile = {
+      return {
          ticker: cleanTicker,
          name: cleanTicker,
          shortName: cleanTicker,
@@ -207,65 +206,61 @@ export async function getEmitenProfile(ticker: string): Promise<EmitenProfile | 
          city: '',
          logoUrl: null,
       };
-      return fallbackProfile;
    }
 }
 
-// ─── Stooq & IDX Core Fetchers (Utama & Bebas Blokir VPS) ────────────────────
+// ─── TradingView Public Scanner API (Bebas Blokir 100%) ──────────────────────
 
-async function getEmitenPriceFromStooq(ticker: string): Promise<EmitenPrice | null> {
-   const symbol = ticker.toUpperCase().replace('.JK', '');
-   const stooqSymbol = `${symbol.toLowerCase()}.jk`;
-
+async function fetchPriceFromTradingView(ticker: string): Promise<EmitenPrice | null> {
+   const cleanTicker = ticker.toUpperCase().replace('.JK', '');
    try {
-      const url = `https://stooq.com/q/d/l/?s=${stooqSymbol}&i=d`;
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 6000);
+      const timeout = setTimeout(() => controller.abort(), 4000);
 
-      const res = await fetch(url, {
+      const res = await fetch('https://scanner.tradingview.com/indonesia/scan', {
+         method: 'POST',
          headers: {
+            'Content-Type': 'application/json',
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36',
-            Accept: 'text/csv,text/plain,*/*',
          },
+         body: JSON.stringify({
+            symbols: { tickers: [`IDX:${cleanTicker}`] },
+            columns: ['name', 'close', 'change', 'change_abs', 'volume', 'high', 'low', 'open'],
+         }),
          signal: controller.signal,
       });
       clearTimeout(timeout);
 
       if (!res.ok) return null;
+      const json = await res.json();
+      const item = json?.data?.[0];
+      if (!item || !item.d) return null;
 
-      const csvText = await res.text();
-      const lines = csvText.trim().split('\n');
-      if (lines.length < 2) return null;
+      const d = item.d;
+      const price = d[1];
+      if (typeof price !== 'number' || price <= 0) return null;
 
-      const lastLine = lines[lines.length - 1].split(',');
-      if (lastLine.length < 5) return null;
-
-      const closePrice = parseFloat(lastLine[4]);
-      const openPrice = parseFloat(lastLine[1]) || 0;
-      const highPrice = parseFloat(lastLine[2]) || 0;
-      const lowPrice = parseFloat(lastLine[3]) || 0;
-      const volume = parseInt(lastLine[5] || '0') || 0;
-
-      if (isNaN(closePrice) || closePrice <= 0) return null;
-
-      const prevLine = lines.length >= 3 ? lines[lines.length - 2].split(',') : null;
-      const prevClose = prevLine && prevLine.length >= 5 ? parseFloat(prevLine[4]) : closePrice;
-      const change = closePrice - prevClose;
-      const changePercent = prevClose !== 0 ? (change / prevClose) * 100 : 0;
+      const changePercent = d[2] ?? 0;
+      const change = d[3] ?? 0;
+      const volume = d[4] ?? 0;
+      const high = d[5] ?? price;
+      const low = d[6] ?? price;
+      const open = d[7] ?? price;
+      const prevClose = price - change;
 
       return {
-         ticker: symbol,
-         name: symbol,
-         price: closePrice,
-         priceFormatted: `Rp ${closePrice.toLocaleString('id-ID')}`,
+         ticker: cleanTicker,
+         name: cleanTicker,
+         price,
+         priceFormatted: `Rp ${price.toLocaleString('id-ID')}`,
          change,
          changePercent,
          changeFormatted: `${change >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`,
          changeType: change > 0 ? 'positive' : change < 0 ? 'negative' : 'neutral',
          previousClose: prevClose,
-         open: openPrice,
-         dayHigh: highPrice,
-         dayLow: lowPrice,
+         open,
+         dayHigh: high,
+         dayLow: low,
          volume,
          volumeFormatted: formatVolume(volume),
          marketCap: null,
@@ -281,18 +276,20 @@ async function getEmitenPriceFromStooq(ticker: string): Promise<EmitenPrice | nu
    }
 }
 
-async function getEmitenPriceFromIDX(ticker: string): Promise<EmitenPrice | null> {
-   const symbol = ticker.toUpperCase().replace('.JK', '');
+// ─── Direct Yahoo Finance v8 Fetcher ────────────────────────────────────────
+
+async function fetchYahooV8Chart(ticker: string, range = '1d', interval = '1d'): Promise<any | null> {
+   const yahooTicker = ticker.endsWith('.JK') ? ticker : `${ticker}.JK`;
+   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${yahooTicker}?interval=${interval}&range=${range}`;
 
    try {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 6000);
+      const timeout = setTimeout(() => controller.abort(), 4000);
 
-      const res = await fetch(`https://idx.co.id/primary/StockData/GetStockSummary?stockCode=${symbol}`, {
+      const res = await fetch(url, {
          headers: {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36',
-            Accept: 'application/json, text/plain, */*',
-            Referer: 'https://idx.co.id/',
+            Accept: 'application/json',
          },
          signal: controller.signal,
       });
@@ -300,37 +297,7 @@ async function getEmitenPriceFromIDX(ticker: string): Promise<EmitenPrice | null
 
       if (!res.ok) return null;
       const json = await res.json();
-      const d = json?.data ?? json;
-      if (!d || !d.Close || d.Close <= 0) return null;
-
-      const price = d.Close;
-      const prevClose = d.Previous ?? price;
-      const change = price - prevClose;
-      const changePercent = prevClose !== 0 ? (change / prevClose) * 100 : 0;
-
-      return {
-         ticker: symbol,
-         name: d.StockName || symbol,
-         price,
-         priceFormatted: `Rp ${price.toLocaleString('id-ID')}`,
-         change,
-         changePercent,
-         changeFormatted: `${change >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`,
-         changeType: change > 0 ? 'positive' : change < 0 ? 'negative' : 'neutral',
-         previousClose: prevClose,
-         open: d.OpenPrice ?? 0,
-         dayHigh: d.High ?? 0,
-         dayLow: d.Low ?? 0,
-         volume: d.Volume ?? 0,
-         volumeFormatted: formatVolume(d.Volume ?? 0),
-         marketCap: null,
-         marketCapFormatted: '-',
-         weekHigh52: 0,
-         weekLow52: 0,
-         currency: 'IDR',
-         marketState: 'CLOSED',
-         lastUpdated: new Date().toISOString(),
-      };
+      return json?.chart?.result?.[0] ?? null;
    } catch {
       return null;
    }
@@ -345,20 +312,57 @@ export async function getEmitenPrice(ticker: string): Promise<EmitenPrice | null
    const cached = cache.get<EmitenPrice>(cacheKey);
    if (cached) return cached;
 
-   // 1. Primary: Stooq CSV
-   const stooqData = await getEmitenPriceFromStooq(cleanTicker);
-   if (stooqData) {
-      cache.set(cacheKey, stooqData, PRICE_CACHE_TTL);
-      savePriceToDb(cleanTicker, stooqData).catch(() => {});
-      return stooqData;
+   // 1. Primary: TradingView Scanner API (100% Reliable di VPS)
+   const tvPrice = await fetchPriceFromTradingView(cleanTicker);
+   if (tvPrice) {
+      cache.set(cacheKey, tvPrice, PRICE_CACHE_TTL);
+      savePriceToDb(cleanTicker, tvPrice).catch(() => {});
+      return tvPrice;
    }
 
-   // 2. Secondary: IDX API
-   const idxData = await getEmitenPriceFromIDX(cleanTicker);
-   if (idxData) {
-      cache.set(cacheKey, idxData, PRICE_CACHE_TTL);
-      savePriceToDb(cleanTicker, idxData).catch(() => {});
-      return idxData;
+   // 2. Secondary: Direct Yahoo Finance v8 Chart API
+   const chartData = await fetchYahooV8Chart(cleanTicker, '1d', '1d');
+   if (chartData && chartData.meta) {
+      const meta = chartData.meta;
+      const price = meta.regularMarketPrice ?? 0;
+
+      if (price > 0) {
+         const prevClose = meta.chartPreviousClose ?? meta.previousClose ?? price;
+         const change = price - prevClose;
+         const changePercent = prevClose !== 0 ? (change / prevClose) * 100 : 0;
+         const open = meta.regularMarketDayLow ?? chartData.indicators?.quote?.[0]?.open?.[0] ?? price;
+         const high = meta.regularMarketDayHigh ?? Math.max(...(chartData.indicators?.quote?.[0]?.high || [price]));
+         const low = meta.regularMarketDayLow ?? Math.min(...(chartData.indicators?.quote?.[0]?.low || [price]));
+         const volume = meta.regularMarketVolume ?? chartData.indicators?.quote?.[0]?.volume?.[0] ?? 0;
+
+         const result: EmitenPrice = {
+            ticker: cleanTicker,
+            name: cleanTicker,
+            price,
+            priceFormatted: `Rp ${price.toLocaleString('id-ID')}`,
+            change,
+            changePercent,
+            changeFormatted: `${change >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`,
+            changeType: change > 0 ? 'positive' : change < 0 ? 'negative' : 'neutral',
+            previousClose: prevClose,
+            open,
+            dayHigh: high,
+            dayLow: low,
+            volume,
+            volumeFormatted: formatVolume(volume),
+            marketCap: null,
+            marketCapFormatted: '-',
+            weekHigh52: meta.fiftyTwoWeekHigh ?? 0,
+            weekLow52: meta.fiftyTwoWeekLow ?? 0,
+            currency: 'IDR',
+            marketState: 'CLOSED',
+            lastUpdated: new Date().toISOString(),
+         };
+
+         cache.set(cacheKey, result, PRICE_CACHE_TTL);
+         savePriceToDb(cleanTicker, result).catch(() => {});
+         return result;
+      }
    }
 
    // 3. Fallback: Persistent DB Cache
@@ -371,7 +375,7 @@ export async function getEmitenPrice(ticker: string): Promise<EmitenPrice | null
    return null;
 }
 
-// ─── History (data grafik dari Stooq CSV) ───────────────────────────────────
+// ─── History (data grafik) ──────────────────────────────────────────────────
 
 export async function getEmitenHistory(ticker: string, range: '1mo' | '3mo' | '6mo' | '1y' | '2y' | '5y' = '1y'): Promise<EmitenHistory | null> {
    const cleanTicker = ticker.toUpperCase().replace('.JK', '');
@@ -380,12 +384,44 @@ export async function getEmitenHistory(ticker: string, range: '1mo' | '3mo' | '6
    const cached = cache.get<EmitenHistory>(cacheKey);
    if (cached) return cached;
 
-   // 1. Primary: Stooq CSV (100% Bebas Rate Limit/Blokir VPS)
-   const stooqHistory = await getEmitenHistoryFromStooq(cleanTicker, range);
-   if (stooqHistory && stooqHistory.data.length > 0) {
-      cache.set(cacheKey, stooqHistory, HISTORY_CACHE_TTL);
-      saveHistoryToDb(cacheKey, stooqHistory).catch(() => {});
-      return stooqHistory;
+   // 1. Primary: Direct Yahoo Finance v8 Chart API
+   const chartResult = await fetchYahooV8Chart(cleanTicker, range, '1d');
+   if (chartResult && chartResult.timestamp && chartResult.indicators?.quote?.[0]) {
+      const timestamps = chartResult.timestamp;
+      const quote = chartResult.indicators.quote[0];
+
+      const points: EmitenHistoryPoint[] = [];
+      for (let i = 0; i < timestamps.length; i++) {
+         const close = quote.close[i];
+         if (close === null || close === undefined || isNaN(close) || close <= 0) continue;
+
+         const ts = timestamps[i] * 1000;
+         const dt = new Date(ts);
+         const dateStr = dt.toISOString().split('T')[0];
+
+         points.push({
+            timestamp: ts,
+            date: dateStr,
+            open: quote.open[i] ?? close,
+            high: quote.high[i] ?? close,
+            low: quote.low[i] ?? close,
+            close,
+            volume: quote.volume[i] ?? 0,
+         });
+      }
+
+      if (points.length > 0) {
+         const historyResult: EmitenHistory = {
+            ticker: cleanTicker,
+            range,
+            interval: '1d',
+            data: points,
+         };
+
+         cache.set(cacheKey, historyResult, HISTORY_CACHE_TTL);
+         saveHistoryToDb(cacheKey, historyResult).catch(() => {});
+         return historyResult;
+      }
    }
 
    // 2. Fallback: Persistent DB Cache
@@ -398,89 +434,87 @@ export async function getEmitenHistory(ticker: string, range: '1mo' | '3mo' | '6
    return null;
 }
 
-async function getEmitenHistoryFromStooq(ticker: string, range: string): Promise<EmitenHistory | null> {
-   const symbol = ticker.toUpperCase().replace('.JK', '');
-   const stooqSymbol = `${symbol.toLowerCase()}.jk`;
-
-   try {
-      const url = `https://stooq.com/q/d/l/?s=${stooqSymbol}&i=d`;
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 6000);
-
-      const res = await fetch(url, {
-         headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36',
-            Accept: 'text/csv,text/plain,*/*',
-         },
-         signal: controller.signal,
-      });
-      clearTimeout(timeout);
-
-      if (!res.ok) return null;
-      const csvText = await res.text();
-      const lines = csvText.trim().split('\n');
-      if (lines.length < 2) return null;
-
-      const header = lines[0].toLowerCase();
-      if (!header.includes('date') || !header.includes('close')) return null;
-
-      const dataLines = lines.slice(1);
-      const now = new Date();
-      let limitDays = 365;
-      if (range === '1mo') limitDays = 30;
-      else if (range === '3mo') limitDays = 90;
-      else if (range === '6mo') limitDays = 180;
-      else if (range === '1y') limitDays = 365;
-      else if (range === '2y') limitDays = 730;
-      else if (range === '5y') limitDays = 1825;
-
-      const cutoff = new Date(now.getTime() - limitDays * 24 * 60 * 60 * 1000);
-
-      const points: EmitenHistoryPoint[] = [];
-      for (const line of dataLines) {
-         const parts = line.split(',');
-         if (parts.length < 5) continue;
-         const dateStr = parts[0].trim();
-         const open = parseFloat(parts[1]) || 0;
-         const high = parseFloat(parts[2]) || 0;
-         const low = parseFloat(parts[3]) || 0;
-         const close = parseFloat(parts[4]) || 0;
-         const volume = parseInt(parts[5] || '0') || 0;
-
-         if (isNaN(close) || close <= 0) continue;
-         const dt = new Date(dateStr);
-         if (isNaN(dt.getTime()) || dt < cutoff) continue;
-
-         points.push({
-            timestamp: dt.getTime(),
-            date: dateStr,
-            open: open > 0 ? open : close,
-            high: high > 0 ? high : close,
-            low: low > 0 ? low : close,
-            close,
-            volume,
-         });
-      }
-
-      if (points.length === 0) return null;
-      points.sort((a, b) => a.timestamp - b.timestamp);
-
-      return {
-         ticker: symbol,
-         range,
-         interval: '1d',
-         data: points,
-      };
-   } catch {
-      return null;
-   }
-}
-
 // ─── Batch price (untuk listing page) ────────────────────────────────────────
 
 export async function getMultipleEmitenPrices(tickers: string[]): Promise<Record<string, EmitenPrice | null>> {
+   const cleanTickers = tickers.map((t) => t.toUpperCase().replace('.JK', ''));
+   if (cleanTickers.length === 0) return {};
+
+   // Coba fetch sekalian via TradingView Scanner (bisa batch banyak ticker sekaligus dalam 1 request HTTP!)
+   try {
+      const formattedTickers = cleanTickers.map((t) => `IDX:${t}`);
+      const res = await fetch('https://scanner.tradingview.com/indonesia/scan', {
+         method: 'POST',
+         headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36',
+         },
+         body: JSON.stringify({
+            symbols: { tickers: formattedTickers },
+            columns: ['name', 'close', 'change', 'change_abs', 'volume', 'high', 'low', 'open'],
+         }),
+      });
+
+      if (res.ok) {
+         const json = await res.json();
+         const map: Record<string, EmitenPrice | null> = {};
+
+         for (const item of json?.data || []) {
+            const d = item.d;
+            if (!d) continue;
+            const ticker = d[0];
+            const price = d[1];
+            if (!ticker || !price) continue;
+
+            const changePercent = d[2] ?? 0;
+            const change = d[3] ?? 0;
+            const volume = d[4] ?? 0;
+            const high = d[5] ?? price;
+            const low = d[6] ?? price;
+            const open = d[7] ?? price;
+            const prevClose = price - change;
+
+            const priceObj: EmitenPrice = {
+               ticker,
+               name: ticker,
+               price,
+               priceFormatted: `Rp ${price.toLocaleString('id-ID')}`,
+               change,
+               changePercent,
+               changeFormatted: `${change >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`,
+               changeType: change > 0 ? 'positive' : change < 0 ? 'negative' : 'neutral',
+               previousClose: prevClose,
+               open,
+               dayHigh: high,
+               dayLow: low,
+               volume,
+               volumeFormatted: formatVolume(volume),
+               marketCap: null,
+               marketCapFormatted: '-',
+               weekHigh52: 0,
+               weekLow52: 0,
+               currency: 'IDR',
+               marketState: 'CLOSED',
+               lastUpdated: new Date().toISOString(),
+            };
+
+            map[ticker] = priceObj;
+            cache.set(`emiten:price:${ticker}`, priceObj, PRICE_CACHE_TTL);
+            savePriceToDb(ticker, priceObj).catch(() => {});
+         }
+
+         // Lengkapi ticker yang belum ada dari single getEmitenPrice
+         for (const t of cleanTickers) {
+            if (!map[t]) {
+               map[t] = await getEmitenPrice(t);
+            }
+         }
+         return map;
+      }
+   } catch {}
+
    const results = await Promise.all(
-      tickers.map(async (ticker) => ({
+      cleanTickers.map(async (ticker) => ({
          ticker,
          price: await getEmitenPrice(ticker),
       })),
