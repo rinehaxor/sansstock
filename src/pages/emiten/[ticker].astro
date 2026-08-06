@@ -111,12 +111,24 @@ function formatNum(n: number): string {
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
 
     <!-- Breadcrumb Nav -->
-    <nav class="flex items-center gap-2 text-sm text-gray-500 mb-6">
-      <a href="/" class="hover:text-blue-600">Beranda</a>
-      <span>/</span>
-      <a href="/emiten" class="hover:text-blue-600">Emiten</a>
-      <span>/</span>
-      <span class="text-gray-900 font-medium">{tickerUpper}</span>
+    <nav class="mb-4 sm:mb-6 breadcrumb-nav" aria-label="Breadcrumb">
+      <ol class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs sm:text-sm text-gray-500">
+        <li class="flex items-center shrink-0">
+          <a href="/" class="hover:text-blue-600 transition-colors whitespace-nowrap">Beranda</a>
+        </li>
+        <li class="flex items-center shrink-0 text-gray-400">
+          <span class="mx-1" aria-hidden="true">/</span>
+        </li>
+        <li class="flex items-center shrink-0">
+          <a href="/emiten" class="hover:text-blue-600 transition-colors whitespace-nowrap">Emiten</a>
+        </li>
+        <li class="flex items-center shrink-0 text-gray-400">
+          <span class="mx-1" aria-hidden="true">/</span>
+        </li>
+        <li class="flex items-center min-w-0">
+          <span class="text-gray-900 font-medium truncate" aria-current="page">{tickerUpper}</span>
+        </li>
+      </ol>
     </nav>
 
     <!-- LAYOUT: Sidebar kiri (content utama) + Sidebar kanan -->
