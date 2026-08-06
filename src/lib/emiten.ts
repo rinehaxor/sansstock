@@ -456,146 +456,124 @@ async function getEmitenPriceFromStooq(ticker: string): Promise<EmitenPrice | nu
 // ─── Price (harga terkini) ───────────────────────────────────────────────────
 
 /**
- * Ambil harga terkini dari Yahoo Finance.
- * Cache 15 menit per ticker.
- * Jika Yahoo gagal (VPS diblokir), fallback ke stooq.com.
+ * Ambil harga terkini menggunakan yahoo-finance2.
+ * Cache 15 menit per ticker. Fallback ke Yahoo direct fetch, Stooq, IDX, & DB stale.
  */
 export async function getEmitenPrice(ticker: string): Promise<EmitenPrice | null> {
    const symbol = normalizeSymbol(ticker);
+   const cleanTicker = ticker.toUpperCase().replace('.JK', '');
    const cacheKey = `emiten:price:${symbol}`;
 
    const cached = cache.get<EmitenPrice>(cacheKey);
    if (cached) return cached;
 
+   // 1. Coba via yahoo-finance2 (quote)
+   try {
+      const q = await yf.quote(symbol);
+      if (q && (q.regularMarketPrice !== undefined || q.regularMarketPreviousClose !== undefined)) {
+         const price = q.regularMarketPrice ?? q.regularMarketPreviousClose ?? 0;
+         const prevClose = q.regularMarketPreviousClose ?? price;
+         const change = q.regularMarketChange ?? price - prevClose;
+         const changePercent = q.regularMarketChangePercent ?? (prevClose !== 0 ? (change / prevClose) * 100 : 0);
+
+         const data: EmitenPrice = {
+            ticker: cleanTicker,
+            name: q.longName || q.shortName || cleanTicker,
+            price,
+            priceFormatted: `Rp ${price.toLocaleString('id-ID')}`,
+            change,
+            changePercent,
+            changeFormatted: `${change >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`,
+            changeType: change > 0 ? 'positive' : change < 0 ? 'negative' : 'neutral',
+            previousClose: prevClose,
+            open: q.regularMarketOpen ?? 0,
+            dayHigh: q.regularMarketDayHigh ?? 0,
+            dayLow: q.regularMarketDayLow ?? 0,
+            volume: q.regularMarketVolume ?? 0,
+            volumeFormatted: formatVolume(q.regularMarketVolume ?? 0),
+            marketCap: q.marketCap ?? null,
+            marketCapFormatted: formatMarketCap(q.marketCap ?? null),
+            weekHigh52: q.fiftyTwoWeekHigh ?? 0,
+            weekLow52: q.fiftyTwoWeekLow ?? 0,
+            currency: q.currency ?? 'IDR',
+            marketState: q.marketState ?? 'CLOSED',
+            lastUpdated: new Date().toISOString(),
+         };
+
+         cache.set(cacheKey, data, PRICE_CACHE_TTL);
+         savePriceToDb(symbol, data).catch(() => {});
+         return data;
+      }
+   } catch (err: any) {
+      console.warn(`[emiten] yahoo-finance2 quote error untuk ${symbol}:`, err?.message);
+   }
+
+   // 2. Fallback: Yahoo Direct Fetch
    try {
       const url = `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=1d`;
       const json = await yahooFetch(url, 8000);
-      if (!json) {
-         // Yahoo gagal — coba stooq fallback
-         console.warn(`[emiten] Yahoo gagal untuk ${symbol}, coba stooq fallback`);
-         const stooqData = await getEmitenPriceFromStooq(ticker);
-         if (stooqData) {
-            cache.set(cacheKey, stooqData, PRICE_CACHE_TTL);
-            savePriceToDb(symbol, stooqData).catch(() => {});
-            console.log(`[emiten] ✅ Stooq fallback berhasil untuk ${symbol}: ${stooqData.price}`);
-            return stooqData;
-         }
-         // Stooq juga gagal — coba IDX BEI
-         console.warn(`[emiten] Stooq gagal untuk ${symbol}, coba IDX fallback`);
-         const idxData = await getEmitenPriceFromIDX(ticker);
-         if (idxData) {
-            cache.set(cacheKey, idxData, PRICE_CACHE_TTL);
-            savePriceToDb(symbol, idxData).catch(() => {});
-            console.log(`[emiten] ✅ IDX fallback berhasil untuk ${symbol}: ${idxData.price}`);
-            return idxData;
-         }
-         // IDX juga gagal — pakai DB stale cache
-         console.warn(`[emiten] IDX gagal untuk ${symbol}, coba DB stale cache`);
-         const staleFromDb = await getPriceFromDb(symbol);
-         if (staleFromDb) {
-            console.log(`[emiten] ℹ️ DB stale cache dipakai untuk ${symbol}`);
-            cache.set(cacheKey, staleFromDb, 2 * 60 * 1000);
-            return staleFromDb;
-         }
-         return null;
+      if (json?.chart?.result?.[0]) {
+         const result = json.chart.result[0];
+         const meta = result.meta;
+         const price = meta.regularMarketPrice ?? meta.previousClose ?? 0;
+         const prevClose = meta.chartPreviousClose ?? meta.previousClose ?? price;
+         const change = price - prevClose;
+         const changePercent = prevClose !== 0 ? (change / prevClose) * 100 : 0;
+
+         const data: EmitenPrice = {
+            ticker: cleanTicker,
+            name: meta.shortName || meta.longName || cleanTicker,
+            price,
+            priceFormatted: `Rp ${price.toLocaleString('id-ID')}`,
+            change,
+            changePercent,
+            changeFormatted: `${change >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`,
+            changeType: change > 0 ? 'positive' : change < 0 ? 'negative' : 'neutral',
+            previousClose: prevClose,
+            open: meta.regularMarketOpen ?? 0,
+            dayHigh: meta.regularMarketDayHigh ?? 0,
+            dayLow: meta.regularMarketDayLow ?? 0,
+            volume: meta.regularMarketVolume ?? 0,
+            volumeFormatted: formatVolume(meta.regularMarketVolume ?? 0),
+            marketCap: meta.marketCap ?? null,
+            marketCapFormatted: formatMarketCap(meta.marketCap ?? null),
+            weekHigh52: meta.fiftyTwoWeekHigh ?? 0,
+            weekLow52: meta.fiftyTwoWeekLow ?? 0,
+            currency: meta.currency ?? 'IDR',
+            marketState: meta.marketState ?? 'CLOSED',
+            lastUpdated: new Date().toISOString(),
+         };
+
+         cache.set(cacheKey, data, PRICE_CACHE_TTL);
+         savePriceToDb(symbol, data).catch(() => {});
+         return data;
       }
+   } catch {}
 
-      const result = json.chart?.result?.[0];
-      if (!result) {
-         const stooqData = await getEmitenPriceFromStooq(ticker);
-         if (stooqData) {
-            cache.set(cacheKey, stooqData, PRICE_CACHE_TTL);
-            savePriceToDb(symbol, stooqData).catch(() => {});
-            return stooqData;
-         }
-         const idxData2 = await getEmitenPriceFromIDX(ticker);
-         if (idxData2) {
-            cache.set(cacheKey, idxData2, PRICE_CACHE_TTL);
-            savePriceToDb(symbol, idxData2).catch(() => {});
-            return idxData2;
-         }
-         const staleFromDb = await getPriceFromDb(symbol);
-         if (staleFromDb) {
-            cache.set(cacheKey, staleFromDb, 2 * 60 * 1000);
-            return staleFromDb;
-         }
-         return null;
-      }
-
-      const meta = result.meta;
-      // indicators.quote[0] berisi data OHLCV intraday — lebih lengkap dari meta saja
-      const quote = result.indicators?.quote?.[0] ?? {};
-
-      const price = meta.regularMarketPrice ?? meta.previousClose ?? 0;
-      // chartPreviousClose lebih akurat dari previousClose untuk menghitung change hari ini
-      const prevClose = meta.chartPreviousClose ?? meta.previousClose ?? price;
-      const change = price - prevClose;
-      const changePercent = prevClose !== 0 ? (change / prevClose) * 100 : 0;
-
-      // open: meta.regularMarketOpen sering null di luar jam bursa
-      // fallback ke open pertama yang valid dari quote[].open
-      const openFromMeta = typeof meta.regularMarketOpen === 'number' ? meta.regularMarketOpen : 0;
-      const openFromQuote: number = Array.isArray(quote.open) ? (quote.open.find((v: number | null) => typeof v === 'number' && v > 0) ?? 0) : 0;
-      const openPrice = openFromMeta > 0 ? openFromMeta : openFromQuote;
-
-      // dayHigh / dayLow: ambil dari meta, fallback ke max/min dari quote
-      const dayHighArr: number[] = Array.isArray(quote.high) ? quote.high.filter((v: any) => typeof v === 'number' && v > 0) : [];
-      const dayLowArr: number[] = Array.isArray(quote.low) ? quote.low.filter((v: any) => typeof v === 'number' && v > 0) : [];
-      const dayHigh = (meta.regularMarketDayHigh ?? 0) > 0 ? meta.regularMarketDayHigh : dayHighArr.length > 0 ? Math.max(...dayHighArr) : 0;
-      const dayLow = (meta.regularMarketDayLow ?? 0) > 0 ? meta.regularMarketDayLow : dayLowArr.length > 0 ? Math.min(...dayLowArr) : 0;
-
-      const data: EmitenPrice = {
-         ticker: ticker.toUpperCase().replace('.JK', ''),
-         name: meta.shortName || meta.longName || ticker,
-         price,
-         priceFormatted: `Rp ${price.toLocaleString('id-ID')}`,
-         change,
-         changePercent,
-         changeFormatted: `${change >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`,
-         changeType: change > 0 ? 'positive' : change < 0 ? 'negative' : 'neutral',
-         previousClose: prevClose,
-         open: openPrice,
-         dayHigh,
-         dayLow,
-         volume: meta.regularMarketVolume ?? 0,
-         volumeFormatted: formatVolume(meta.regularMarketVolume ?? 0),
-         marketCap: meta.marketCap ?? null,
-         marketCapFormatted: formatMarketCap(meta.marketCap ?? null),
-         weekHigh52: meta.fiftyTwoWeekHigh ?? 0,
-         weekLow52: meta.fiftyTwoWeekLow ?? 0,
-         currency: meta.currency ?? 'IDR',
-         marketState: meta.marketState ?? 'CLOSED',
-         lastUpdated: new Date().toISOString(),
-      };
-
-      cache.set(cacheKey, data, PRICE_CACHE_TTL);
-      savePriceToDb(symbol, data).catch(() => {}); // async, jangan blocking
-      return data;
-   } catch {
-      // Yahoo error — coba stooq
-      try {
-         const stooqData = await getEmitenPriceFromStooq(ticker);
-         if (stooqData) {
-            cache.set(cacheKey, stooqData, PRICE_CACHE_TTL);
-            savePriceToDb(symbol, stooqData).catch(() => {});
-         } else {
-            // Stooq juga gagal — pakai DB stale cache
-            console.warn(`[emiten] Semua sumber gagal untuk ${symbol}, pakai DB stale`);
-            const staleData = await getPriceFromDb(symbol);
-            if (staleData) {
-               console.log(`[emiten] ℹ️ DB stale cache dipakai untuk ${symbol}`);
-               cache.set(cacheKey, staleData, 2 * 60 * 1000); // retry lebih cepat
-               return staleData;
-            }
-         }
-         return stooqData;
-      } catch {
-         // Last resort: DB stale cache
-         const staleData = await getPriceFromDb(symbol);
-         if (staleData) cache.set(cacheKey, staleData, 2 * 60 * 1000);
-         return staleData;
-      }
+   // 3. Fallback: Stooq
+   const stooqData = await getEmitenPriceFromStooq(ticker);
+   if (stooqData) {
+      cache.set(cacheKey, stooqData, PRICE_CACHE_TTL);
+      savePriceToDb(symbol, stooqData).catch(() => {});
+      return stooqData;
    }
+
+   // 4. Fallback: IDX
+   const idxData = await getEmitenPriceFromIDX(ticker);
+   if (idxData) {
+      cache.set(cacheKey, idxData, PRICE_CACHE_TTL);
+      savePriceToDb(symbol, idxData).catch(() => {});
+      return idxData;
+   }
+
+   // 5. Fallback: DB Stale Cache
+   const staleFromDb = await getPriceFromDb(symbol);
+   if (staleFromDb) {
+      cache.set(cacheKey, staleFromDb, 2 * 60 * 1000);
+      return staleFromDb;
+   }
+
+   return null;
 }
 
 // ─── History (data historis untuk grafik) ────────────────────────────────────
