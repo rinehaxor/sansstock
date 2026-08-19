@@ -590,7 +590,7 @@ const tags = allKeywords.join(', ') || '';
         }
       }
       
-      // Add 'about' entities from tags — improves AI citability (GEO)
+      // Add 'about' entities from tags - improves AI citability (GEO)
       if (allKeywords.length > 0) {
         articleSchema.about = allKeywords.slice(0, 5).map((kw: string) => ({
           "@type": "Thing",
@@ -598,7 +598,7 @@ const tags = allKeywords.join(', ') || '';
         }));
       }
 
-      // Add 'mentions' from tags — helps AI engines understand entity coverage
+      // Add 'mentions' from tags - helps AI engines understand entity coverage
       if (article.article_tags && article.article_tags.length > 0) {
         const mentionedEntities = article.article_tags
           .map((at: any) => at.tags?.name)

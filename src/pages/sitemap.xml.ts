@@ -92,7 +92,7 @@ export const GET: APIRoute = async ({ site, url }) => {
          if (!val) return currentDate;
          if (val instanceof Date) return val.toISOString();
          const s = String(val);
-         // JS Date.toString() format contains "GMT" — parse and convert
+         // JS Date.toString() format contains "GMT" - parse and convert
          if (s.includes('GMT') || s.includes('UTC')) return new Date(s).toISOString();
          return s; // Already ISO or safe string
       };
