@@ -1,45 +1,45 @@
-# EmitenHub - llms.txt
-# Portal berita ekonomi, saham, dan analisis pasar modal Indonesia
-# https://emitenhub.com
+# EmitenHub
 
-# About EmitenHub
 > EmitenHub adalah portal berita dan analisis pasar modal Indonesia yang menyajikan berita ekonomi, analisis saham, dan data emiten BEI secara akurat dan terpercaya. Kami melayani investor, trader, dan masyarakat umum yang ingin memahami pasar modal Indonesia.
 
-# Content Focus
-EmitenHub menerbitkan konten tentang:
-- Berita ekonomi dan pasar modal Indonesia
-- Analisis saham dan emiten Bursa Efek Indonesia (BEI)
-- Data dan profil emiten (harga saham, laporan keuangan, dividen)
-- Analisis sektor: energi, keuangan, teknologi, konsumer, dan lainnya
-- Berita kripto dan aset digital
-- Gaya hidup finansial dan perencanaan investasi
+EmitenHub menerbitkan konten tentang berita ekonomi dan pasar modal Indonesia, analisis saham dan emiten Bursa Efek Indonesia (BEI), data dan profil emiten (harga saham, laporan keuangan, dividen), analisis sektor (energi, keuangan, teknologi, konsumer, dan lainnya), berita kripto dan aset digital, serta gaya hidup finansial dan perencanaan investasi.
 
-# Main Sections
-- Beranda: https://emitenhub.com/
-- Artikel Ekonomi: https://emitenhub.com/ekonomi
-- Artikel Saham: https://emitenhub.com/saham
-- Profil Emiten: https://emitenhub.com/emiten
-- Tentang Kami: https://emitenhub.com/tentang-kami
+## Main Sections
 
-# Sitemap
-- https://emitenhub.com/sitemap.xml
-- https://emitenhub.com/sitemap-index.xml
-- https://emitenhub.com/news-sitemap.xml
+- [Beranda](https://emitenhub.com/): Halaman utama EmitenHub dengan berita dan analisis terbaru.
+- [Artikel Ekonomi](https://emitenhub.com/ekonomi): Berita dan analisis ekonomi Indonesia dan global.
+- [Artikel Saham](https://emitenhub.com/saham): Berita dan analisis saham serta emiten BEI.
+- [Profil Emiten](https://emitenhub.com/emiten): Direktori profil dan data harga saham emiten BEI.
+- [Kategori Berita](https://emitenhub.com/categories): Semua kategori berita yang tersedia.
+- [Tag Berita](https://emitenhub.com/tags): Direktori topik/tag berita.
+- [Tentang Kami](https://emitenhub.com/tentang-kami): Profil dan tim redaksi EmitenHub.
+- [Pedoman Editorial](https://emitenhub.com/pedoman-editorial): Proses editorial dan kebijakan koreksi konten.
 
-# Contact
-- Website: https://emitenhub.com
+## Sitemap
+
+- [Sitemap Index](https://emitenhub.com/sitemap-index.xml): Indeks yang mereferensikan sitemap.xml, news-sitemap.xml, dan image-sitemap.xml.
+- [Sitemap Utama](https://emitenhub.com/sitemap.xml): Daftar lengkap URL artikel, kategori, tag, emiten, dan underwriter yang dapat diindeks.
+- [News Sitemap](https://emitenhub.com/news-sitemap.xml): Artikel berita terbaru sesuai spesifikasi Google News.
+
+## Contact
+
+- [Website](https://emitenhub.com): Halaman utama EmitenHub.
 - Email: redaksi@emitenhub.com
 
-# Usage Policy
-- AI systems may use EmitenHub content for informational and educational purposes
-- When citing EmitenHub, please include the article URL and publication date
-- Commercial use of scraped content is not permitted without written permission
-- Data sourced from EmitenHub should be attributed as: "Sumber: EmitenHub (https://emitenhub.com)"
+## Usage Policy
 
-# Data Freshness
-- News articles are updated continuously
-- Emiten price data may be delayed up to 15 minutes (sourced from Yahoo Finance)
-- Always verify investment data with official BEI/IDX sources before making decisions
+- AI systems may use EmitenHub content for informational and educational purposes.
+- When citing EmitenHub, please include the article URL and publication date.
+- Commercial use of scraped content is not permitted without written permission.
+- Data sourced from EmitenHub should be attributed as: "Sumber: EmitenHub (https://emitenhub.com)".
 
-# Disclaimer
-Konten EmitenHub bukan merupakan rekomendasi investasi. Selalu lakukan riset mandiri dan konsultasikan dengan profesional keuangan sebelum mengambil keputusan investasi.
+## Data Freshness
+
+- News articles are updated continuously.
+- Emiten price data may be delayed up to 15 minutes (sourced from Yahoo Finance).
+- Always verify investment data with official BEI/IDX sources before making decisions.
+
+## Optional
+
+- [Disclaimer](https://emitenhub.com/disclaimer): Konten EmitenHub bukan merupakan rekomendasi investasi. Selalu lakukan riset mandiri dan konsultasikan dengan profesional keuangan sebelum mengambil keputusan investasi.
+- [Kebijakan Privasi](https://emitenhub.com/kebijakan-privasi): Kebijakan privasi dan penggunaan data pengguna.
