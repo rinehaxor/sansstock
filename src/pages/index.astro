@@ -1,4 +1,4 @@
-﻿---
+---
 // Tetap SSR untuk dynamic content
 // Optimasi dilakukan dengan: cache, parallel queries, dan warmup
 export const prerender = false;
@@ -388,7 +388,7 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 					"@type": "SearchAction",
 					"target": {
 						"@type": "EntryPoint",
-						"urlTemplate": `${siteUrl}/search?q={search_term_string}`
+						"urlTemplate": `${siteUrl}/artikel?search={search_term_string}`
 					},
 					"query-input": "required name=search_term_string"
 				},
@@ -448,4 +448,3 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 	<NewsList />
 	</div>
 </Layout>
-

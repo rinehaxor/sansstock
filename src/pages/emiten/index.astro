@@ -1,4 +1,4 @@
-﻿---
+---
 export const prerender = false;
 
 import Layout from '../../layouts/Layout.astro';
@@ -145,7 +145,7 @@ if (totalPages > 1) {
               class="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 text-xs font-bold"
               title="Bersihkan pencarian"
             >
-              âœ•
+              ✕
             </a>
           )}
         </div>
@@ -155,7 +155,7 @@ if (totalPages > 1) {
     {search && (
       <div class="mb-6 flex items-center justify-between bg-blue-50 border border-blue-100 rounded-lg p-3 text-sm text-blue-900">
         <span>
-          Hasil pencarian untuk <strong class="font-bold">"{search}"</strong> â€” {totalCount} emiten ditemukan
+          Hasil pencarian untuk <strong class="font-bold">"{search}"</strong> — {totalCount} emiten ditemukan
         </span>
         <a href="/emiten" class="text-blue-700 hover:underline text-xs font-semibold">
           Reset Filter
@@ -179,7 +179,7 @@ if (totalPages > 1) {
       </div>
     )}
 
-    <!-- Grid Emiten â€” pure static, no price fetch -->
+    <!-- Grid Emiten — pure static, no price fetch -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
       {emitenList.map((emiten: any) => {
         const name = emiten.name || emiten.ticker;
@@ -208,7 +208,7 @@ if (totalPages > 1) {
 
             <div class="mt-3 pt-3 border-t border-gray-100">
               <span class="text-xs text-blue-600 group-hover:text-blue-700 font-medium">
-                Lihat profil & harga â†’
+                Lihat profil & harga →
               </span>
             </div>
           </a>
@@ -220,16 +220,16 @@ if (totalPages > 1) {
     {totalPages > 1 && (
       <div class="mt-8 flex flex-col sm:flex-row items-center justify-between gap-4 bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
         <div class="text-sm text-gray-600">
-          Menampilkan <span class="font-semibold text-gray-900">{(validPage - 1) * ITEMS_PER_PAGE + 1}</span>â€“<span class="font-semibold text-gray-900">{Math.min(validPage * ITEMS_PER_PAGE, totalCount)}</span> dari <span class="font-semibold text-gray-900">{totalCount}</span> emiten
+          Menampilkan <span class="font-semibold text-gray-900">{(validPage - 1) * ITEMS_PER_PAGE + 1}</span>–<span class="font-semibold text-gray-900">{Math.min(validPage * ITEMS_PER_PAGE, totalCount)}</span> dari <span class="font-semibold text-gray-900">{totalCount}</span> emiten
         </div>
 
         <div class="flex items-center gap-1.5">
           {validPage > 1 ? (
             <a href={getPageUrl(validPage - 1)} class="px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition">
-              â† Prev
+              ← Prev
             </a>
           ) : (
-            <span class="px-3 py-1.5 text-xs font-medium text-gray-300 bg-gray-50 border border-gray-200 rounded-lg cursor-not-allowed">â† Prev</span>
+            <span class="px-3 py-1.5 text-xs font-medium text-gray-300 bg-gray-50 border border-gray-200 rounded-lg cursor-not-allowed">← Prev</span>
           )}
 
           {paginationItems.map((item) => {
@@ -252,10 +252,10 @@ if (totalPages > 1) {
 
           {validPage < totalPages ? (
             <a href={getPageUrl(validPage + 1)} class="px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition">
-              Next â†’
+              Next →
             </a>
           ) : (
-            <span class="px-3 py-1.5 text-xs font-medium text-gray-300 bg-gray-50 border border-gray-200 rounded-lg cursor-not-allowed">Next â†’</span>
+            <span class="px-3 py-1.5 text-xs font-medium text-gray-300 bg-gray-50 border border-gray-200 rounded-lg cursor-not-allowed">Next →</span>
           )}
         </div>
       </div>
@@ -266,4 +266,3 @@ if (totalPages > 1) {
     </p>
   </div>
 </Layout>
-
