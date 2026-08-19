@@ -1,4 +1,4 @@
----
+﻿---
 export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
@@ -179,7 +179,7 @@ const stats = statsResult[0] || { total: 0, active: 0, inactive: 0 };
 												: 'bg-gray-100 text-gray-500 border-gray-200 hover:bg-gray-200'
 										]}
 									>
-										{e.is_active ? '● Aktif' : '○ Nonaktif'}
+										{e.is_active ? 'â— Aktif' : 'â—‹ Nonaktif'}
 									</button>
 								</td>
 								<td class="px-6 py-4 align-middle">
@@ -287,7 +287,7 @@ const stats = statsResult[0] || { total: 0, active: 0, inactive: 0 };
 			<div class="space-y-3 text-sm text-gray-600">
 				<p>Script ini akan fetch semua emiten dari <strong>IDX API</strong> dan menambah yang belum ada ke database.</p>
 				<div class="bg-amber-50 border border-amber-200 rounded-lg p-3 text-amber-800 text-xs">
-					⚠️ Proses ini bisa memakan waktu beberapa menit karena fetch ratusan ticker dari IDX.
+					âš ï¸ Proses ini bisa memakan waktu beberapa menit karena fetch ratusan ticker dari IDX.
 					Emiten yang sudah ada tidak akan ditimpa.
 				</div>
 				<div class="flex items-center gap-2">
@@ -309,7 +309,7 @@ const stats = statsResult[0] || { total: 0, active: 0, inactive: 0 };
 </AdminLayout>
 
 <script>
-	// ── Modal helpers ──
+	// â”€â”€ Modal helpers â”€â”€
 	function openModal(id: string) {
 		document.getElementById(id)?.classList.remove('hidden');
 	}
@@ -334,7 +334,7 @@ const stats = statsResult[0] || { total: 0, active: 0, inactive: 0 };
 		});
 	});
 
-	// ── Tambah Emiten ──
+	// â”€â”€ Tambah Emiten â”€â”€
 	document.getElementById('btn-submit-add')?.addEventListener('click', async () => {
 		const raw = (document.getElementById('input-tickers') as HTMLTextAreaElement)?.value || '';
 		const isInactive = (document.getElementById('input-inactive') as HTMLInputElement)?.checked;
@@ -365,17 +365,17 @@ const stats = statsResult[0] || { total: 0, active: 0, inactive: 0 };
 
 			if (res.ok) {
 				resultEl.className = 'mt-4 p-3 rounded-lg text-sm bg-green-50 text-green-700';
-				resultEl.textContent = `✅ Berhasil: ${data.inserted} ditambah, ${data.skipped} sudah ada.`;
+				resultEl.textContent = `âœ… Berhasil: ${data.inserted} ditambah, ${data.skipped} sudah ada.`;
 				resultEl.classList.remove('hidden');
 				setTimeout(() => window.location.reload(), 1500);
 			} else {
 				resultEl.className = 'mt-4 p-3 rounded-lg text-sm bg-red-50 text-red-700';
-				resultEl.textContent = `❌ Error: ${data.error || 'Gagal menambah emiten.'}`;
+				resultEl.textContent = `âŒ Error: ${data.error || 'Gagal menambah emiten.'}`;
 				resultEl.classList.remove('hidden');
 			}
 		} catch (err) {
 			resultEl.className = 'mt-4 p-3 rounded-lg text-sm bg-red-50 text-red-700';
-			resultEl.textContent = '❌ Network error. Coba lagi.';
+			resultEl.textContent = 'âŒ Network error. Coba lagi.';
 			resultEl.classList.remove('hidden');
 		} finally {
 			btn.disabled = false;
@@ -383,7 +383,7 @@ const stats = statsResult[0] || { total: 0, active: 0, inactive: 0 };
 		}
 	});
 
-	// ── Sync dari IDX ──
+	// â”€â”€ Sync dari IDX â”€â”€
 	document.getElementById('btn-submit-sync')?.addEventListener('click', async () => {
 		const isInactive = (document.getElementById('sync-inactive') as HTMLInputElement)?.checked;
 		const resultEl = document.getElementById('sync-result')!;
@@ -405,23 +405,23 @@ const stats = statsResult[0] || { total: 0, active: 0, inactive: 0 };
 
 			if (res.ok) {
 				resultEl.className = 'mt-4 p-3 rounded-lg text-sm font-mono whitespace-pre-wrap max-h-48 overflow-y-auto bg-green-50 text-green-800';
-				resultEl.textContent = `✅ Sync selesai!\n\nTotal dari IDX: ${data.total}\nDitambah baru: ${data.inserted}\nSudah ada: ${data.skipped}`;
+				resultEl.textContent = `âœ… Sync selesai!\n\nTotal dari IDX: ${data.total}\nDitambah baru: ${data.inserted}\nSudah ada: ${data.skipped}`;
 				document.getElementById('modal-sync-cancel')!.textContent = 'Tutup & Refresh';
 				document.getElementById('modal-sync-cancel')!.addEventListener('click', () => window.location.reload(), { once: true });
 			} else {
 				resultEl.className = 'mt-4 p-3 rounded-lg text-sm font-mono whitespace-pre-wrap max-h-48 overflow-y-auto bg-red-50 text-red-800';
-				resultEl.textContent = `❌ Error: ${data.error || 'Gagal sync.'}`;
+				resultEl.textContent = `âŒ Error: ${data.error || 'Gagal sync.'}`;
 			}
 		} catch (err) {
 			resultEl.className = 'mt-4 p-3 rounded-lg text-sm font-mono whitespace-pre-wrap max-h-48 overflow-y-auto bg-red-50 text-red-800';
-			resultEl.textContent = '❌ Network error. Coba lagi.';
+			resultEl.textContent = 'âŒ Network error. Coba lagi.';
 		} finally {
 			btn.disabled = false;
 			btn.textContent = 'Mulai Sync';
 		}
 	});
 
-	// ── Toggle aktif/nonaktif ──
+	// â”€â”€ Toggle aktif/nonaktif â”€â”€
 	document.querySelectorAll('.toggle-status-btn').forEach(btn => {
 		btn.addEventListener('click', async () => {
 			const id = btn.getAttribute('data-id');
@@ -439,10 +439,10 @@ const stats = statsResult[0] || { total: 0, active: 0, inactive: 0 };
 					btn.setAttribute('data-active', String(newActive));
 					if (newActive) {
 						btn.className = 'toggle-status-btn inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer border transition-colors bg-green-50 text-green-700 border-green-200 hover:bg-green-100';
-						btn.textContent = '● Aktif';
+						btn.textContent = 'â— Aktif';
 					} else {
 						btn.className = 'toggle-status-btn inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer border transition-colors bg-gray-100 text-gray-500 border-gray-200 hover:bg-gray-200';
-						btn.textContent = '○ Nonaktif';
+						btn.textContent = 'â—‹ Nonaktif';
 					}
 				}
 			} catch (err) {
@@ -451,7 +451,7 @@ const stats = statsResult[0] || { total: 0, active: 0, inactive: 0 };
 		});
 	});
 
-	// ── Hapus emiten ──
+	// â”€â”€ Hapus emiten â”€â”€
 	document.querySelectorAll('.delete-emiten-btn').forEach(btn => {
 		btn.addEventListener('click', async () => {
 			const id = btn.getAttribute('data-id');
@@ -472,3 +472,4 @@ const stats = statsResult[0] || { total: 0, active: 0, inactive: 0 };
 		});
 	});
 </script>
+
