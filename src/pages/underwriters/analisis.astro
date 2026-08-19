@@ -1,4 +1,4 @@
----
+﻿---
 export const prerender = false;
 
 import { Fragment } from 'astro/jsx-runtime';
@@ -12,7 +12,7 @@ const siteUrl = import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${
 const pageUrl = `${siteUrl}/underwriters/analisis`;
 const pageTitle = 'Analisis Performa Underwriter - EmitenHub';
 const pageDescription = 'Analisis performa gabungan dari multiple underwriter IPO. Bandingkan performa ketika 1-3 underwriter bekerja sama menangani IPO di Bursa Efek Indonesia (BEI/IHSG).';
-const pageImage = `${siteUrl}/logo.png`;
+const pageImage = `${siteUrl}/og-image.png`;
 
 // Fetch underwriters along with IPO listings and performance metrics using single SQL query
 const underwriters = await sql<any[]>`
@@ -287,3 +287,4 @@ const serializedUnderwriters = JSON.stringify(underwritersList || []);
 		}
 	</style>
 </Layout>
+

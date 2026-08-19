@@ -1,4 +1,4 @@
----
+﻿---
 // Tetap SSR untuk dynamic content
 // Optimasi dilakukan dengan: cache, parallel queries, dan warmup
 export const prerender = false;
@@ -148,7 +148,7 @@ const newsArticlesWithAlt = newsArticles.map((article: any) => ({
 const siteUrl = import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321');
 const pageTitle = 'EmitenHub - Berita Ekonomi & Analisis Pasar Terpercaya';
 const pageDescription = 'Portal berita ekonomi, saham, dan analisis pasar terpercaya. Dapatkan insight terbaru tentang pasar modal Indonesia, analisis saham, dan berita ekonomi terkini.';
-const pageImage = `${siteUrl}/logo.png`;
+const pageImage = `${siteUrl}/og-image.png`;
 
 // Generate LCP image preload URL for featured article
 // Optimized for mobile: smaller size for faster loading
@@ -257,7 +257,7 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 				"url": siteUrl,
 				"logo": {
 					"@type": "ImageObject",
-					"url": `${siteUrl}/logo.png`,
+					"url": `${siteUrl}/og-image.png`,
 					"width": 200,
 					"height": 200
 				},
@@ -388,7 +388,7 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 					"@type": "SearchAction",
 					"target": {
 						"@type": "EntryPoint",
-						"urlTemplate": `${siteUrl}/artikel?search={search_term_string}`
+						"urlTemplate": `${siteUrl}/search?q={search_term_string}`
 					},
 					"query-input": "required name=search_term_string"
 				},
@@ -448,3 +448,4 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 	<NewsList />
 	</div>
 </Layout>
+

@@ -1,4 +1,4 @@
----
+﻿---
 export const prerender = false;
 
 import Layout from '../layouts/Layout.astro';
@@ -17,7 +17,7 @@ const pageTitle = searchQuery ? `Hasil Pencarian: ${searchQuery} - EmitenHub` : 
 const pageDescription = searchQuery 
    ? `Hasil pencarian untuk "${searchQuery}" di EmitenHub. Temukan artikel terbaru tentang ${searchQuery}.`
    : 'Cari artikel berita ekonomi, saham, dan analisis pasar di EmitenHub.';
-const pageImage = `${siteUrl}/logo.png`;
+const pageImage = `${siteUrl}/og-image.png`;
 
 // Fetch articles based on search query
 let articlesWithAltText: any[] = [];
@@ -177,4 +177,5 @@ if (searchQuery.trim()) {
       </div>
    </div>
 </Layout>
+
 

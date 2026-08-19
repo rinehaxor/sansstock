@@ -1,4 +1,4 @@
----
+﻿---
 export const prerender = false;
 
 import Layout from '../layouts/Layout.astro';
@@ -7,7 +7,7 @@ const siteUrl = import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${
 const pageUrl = `${siteUrl}/tentang-kami`;
 const pageTitle = 'Tentang Kami - EmitenHub';
 const pageDescription = 'EmitenHub.com adalah platform media digital yang berfokus pada berita, analisis, dan informasi seputar pasar modal Indonesia. Pelajari lebih lanjut tentang visi, misi, dan komitmen kami.';
-const pageImage = `${siteUrl}/logo.png`;
+const pageImage = `${siteUrl}/og-image.png`;
 ---
 
 <Layout 
@@ -237,4 +237,5 @@ const pageImage = `${siteUrl}/logo.png`;
     </div>
   </div>
 </Layout>
+
 

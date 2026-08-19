@@ -70,30 +70,57 @@ function formatNum(n: number): string {
   keywords={`${tickerUpper}, ${companyName}, saham ${tickerUpper}, harga saham ${tickerUpper}, profil emiten`}
 >
   <Fragment slot="head">
-    <meta name="robots" content="index, follow, max-snippet:-1" />
-    <link rel="canonical" href={`${siteUrl}emiten/${ticker}`} />
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
+    <link rel="canonical" href={`${siteUrl}/emiten/${tickerUpper}`} />
 
     <!-- Open Graph -->
     <meta property="og:type" content="website" />
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={pageDescription} />
-    <meta property="og:url" content={`${siteUrl}emiten/${ticker}`} />
+    <meta property="og:url" content={`${siteUrl}/emiten/${tickerUpper}`} />
+    <meta property="og:image" content={`${siteUrl}/og-image.png`} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={pageTitle} />
     <meta property="og:site_name" content="EmitenHub" />
+    <meta property="og:locale" content="id_ID" />
 
-    <!-- Structured Data: FinancialProduct -->
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@emitenhub" />
+    <meta name="twitter:title" content={pageTitle} />
+    <meta name="twitter:description" content={pageDescription} />
+    <meta name="twitter:image" content={`${siteUrl}/og-image.png`} />
+
+    <!-- Structured Data: Corporation (Schema.org) -->
     <script type="application/ld+json" set:html={JSON.stringify({
       "@context": "https://schema.org",
       "@type": "Corporation",
       "name": companyName,
       "tickerSymbol": tickerUpper,
       "description": pageDescription,
-      "url": profile?.website || `${siteUrl}emiten/${ticker}`,
-      "numberOfEmployees": profile?.employees ? { "@type": "QuantitativeValue", "value": profile.employees } : undefined,
+      "url": profile?.website || `${siteUrl}/emiten/${tickerUpper}`,
+      "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": `${siteUrl}/emiten/${tickerUpper}`
+      },
+      ...(profile?.employees ? { "numberOfEmployees": { "@type": "QuantitativeValue", "value": profile.employees } } : {}),
       "address": {
         "@type": "PostalAddress",
         "addressCountry": "ID",
         "addressLocality": profile?.city || "Jakarta"
-      }
+      },
+      "memberOf": {
+        "@type": "ExchangeListing",
+        "name": "Bursa Efek Indonesia (BEI/IDX)",
+        "url": "https://www.idx.co.id"
+      },
+      "knowsAbout": [
+        `Saham ${tickerUpper}`,
+        `Emiten ${companyName}`,
+        "Pasar Modal Indonesia",
+        "Bursa Efek Indonesia"
+      ]
     })} />
 
     <!-- Breadcrumb -->
@@ -101,9 +128,9 @@ function formatNum(n: number): string {
       "@context": "https://schema.org",
       "@type": "BreadcrumbList",
       "itemListElement": [
-        { "@type": "ListItem", "position": 1, "name": "Beranda", "item": siteUrl },
-        { "@type": "ListItem", "position": 2, "name": "Emiten", "item": `${siteUrl}emiten` },
-        { "@type": "ListItem", "position": 3, "name": tickerUpper, "item": `${siteUrl}emiten/${ticker}` }
+        { "@type": "ListItem", "position": 1, "name": "Beranda", "item": siteUrl.replace(/\/$/, '') },
+        { "@type": "ListItem", "position": 2, "name": "Emiten", "item": `${siteUrl.replace(/\/$/, '')}/emiten` },
+        { "@type": "ListItem", "position": 3, "name": tickerUpper, "item": `${siteUrl.replace(/\/$/, '')}/emiten/${tickerUpper}` }
       ]
     })} />
   </Fragment>

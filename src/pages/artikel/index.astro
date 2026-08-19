@@ -1,4 +1,4 @@
----
+﻿---
 export const prerender = false;
 
 import Layout from '../../layouts/Layout.astro';
@@ -10,7 +10,7 @@ const siteUrl = import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${
 const pageUrl = `${siteUrl}/artikel`;
 const pageTitle = 'Artikel Terbaru - EmitenHub';
 const pageDescription = 'Temukan analisis mendalam, berita terkini, dan insight terbaru dari dunia ekonomi dan pasar saham Indonesia.';
-const pageImage = `${siteUrl}/logo.png`;
+const pageImage = `${siteUrl}/og-image.png`;
 
 // Get query params
 const searchQuery = Astro.url.searchParams.get('search') || '';
@@ -142,3 +142,4 @@ const totalPages = Math.ceil(totalArticles / limit);
     </section>
   </main>
 </Layout>
+

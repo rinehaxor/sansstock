@@ -1,4 +1,4 @@
----
+﻿---
 import Layout from '../layouts/Layout.astro';
 import FAQ from '../components/FAQ.astro';
 
@@ -7,7 +7,7 @@ const siteUrl = import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${
 const pageUrl = `${siteUrl}/faq`;
 const pageTitle = 'Pertanyaan yang Sering Diajukan - EmitenHub';
 const pageDescription = 'Temukan jawaban untuk pertanyaan umum seputar investasi saham, pasar modal, dan ekonomi di EmitenHub.';
-const pageImage = `${siteUrl}/logo.png`;
+const pageImage = `${siteUrl}/og-image.png`;
 ---
 
 <Layout 
@@ -152,4 +152,5 @@ const pageImage = `${siteUrl}/logo.png`;
     </div>
   </main>
 </Layout>
+
 

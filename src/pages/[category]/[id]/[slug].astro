@@ -537,7 +537,7 @@ const tags = allKeywords.join(', ') || '';
           "name": "EmitenHub",
           "logo": {
             "@type": "ImageObject",
-            "url": `${siteUrl}/logo.png`,
+            "url": `${siteUrl}/og-image.png`,
             "width": 200,
             "height": 200
           },
@@ -555,7 +555,11 @@ const tags = allKeywords.join(', ') || '';
           "@id": articleUrl
         },
         "inLanguage": "id-ID",
-        "isAccessibleForFree": true
+        "isAccessibleForFree": true,
+        "speakable": {
+          "@type": "SpeakableSpecification",
+          "cssSelector": ["h1", ".article-summary", ".article-content p:first-of-type"]
+        }
       };
       
       if (thumbnailAltText) {
@@ -583,6 +587,28 @@ const tags = allKeywords.join(', ') || '';
         const textContent = article.content.replace(/<[^>]*>/g, '').trim();
         if (textContent.length > 0) {
           articleSchema.articleBody = textContent.substring(0, 5000); // Limit to 5000 chars
+        }
+      }
+      
+      // Add 'about' entities from tags — improves AI citability (GEO)
+      if (allKeywords.length > 0) {
+        articleSchema.about = allKeywords.slice(0, 5).map((kw: string) => ({
+          "@type": "Thing",
+          "name": kw
+        }));
+      }
+
+      // Add 'mentions' from tags — helps AI engines understand entity coverage
+      if (article.article_tags && article.article_tags.length > 0) {
+        const mentionedEntities = article.article_tags
+          .map((at: any) => at.tags?.name)
+          .filter(Boolean)
+          .slice(0, 8);
+        if (mentionedEntities.length > 0) {
+          articleSchema.mentions = mentionedEntities.map((name: string) => ({
+            "@type": "Thing",
+            "name": name
+          }));
         }
       }
       

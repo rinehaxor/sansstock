@@ -59,7 +59,7 @@ function getTimeAgo(dateString: string): string {
     <meta property="og:type" content="profile" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:image" content={author.photo_url || `${siteUrl}/logo.png`} />
+    <meta property="og:image" content={author.photo_url || `${siteUrl}/og-image.png`} />
     <meta property="og:image:width" content="400" />
     <meta property="og:image:height" content="400" />
     <meta property="og:url" content={authorUrl} />
@@ -70,7 +70,7 @@ function getTimeAgo(dateString: string): string {
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
-    <meta name="twitter:image" content={author.photo_url || `${siteUrl}/logo.png`} />
+    <meta name="twitter:image" content={author.photo_url || `${siteUrl}/og-image.png`} />
 
     <!-- Canonical URL -->
     <link rel="canonical" href={authorUrl} />

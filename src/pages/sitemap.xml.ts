@@ -87,10 +87,20 @@ export const GET: APIRoute = async ({ site, url }) => {
     <priority>0.5</priority>
   </url>`);
 
+      // Helper: normalize any date value to ISO 8601 string
+      const toISO = (val: any): string => {
+         if (!val) return currentDate;
+         if (val instanceof Date) return val.toISOString();
+         const s = String(val);
+         // JS Date.toString() format contains "GMT" — parse and convert
+         if (s.includes('GMT') || s.includes('UTC')) return new Date(s).toISOString();
+         return s; // Already ISO or safe string
+      };
+
       // Published articles (with category-based URL structure)
       if (articles && articles.length > 0) {
          articles.forEach((article: any) => {
-            const lastmod = article.updated_at || article.published_at || currentDate;
+            const lastmod = toISO(article.updated_at || article.published_at);
             const categorySlug = article.categories?.slug || 'artikel';
             urls.push(`  <url>
     <loc>${escapeXml(siteUrl)}/${escapeXml(categorySlug)}/${article.id}/${escapeXml(article.slug)}</loc>
@@ -104,7 +114,7 @@ export const GET: APIRoute = async ({ site, url }) => {
       // Categories
       if (categories && categories.length > 0) {
          categories.forEach((category: any) => {
-            const lastmod = category.updated_at || currentDate;
+            const lastmod = toISO(category.updated_at);
             urls.push(`  <url>
     <loc>${escapeXml(siteUrl)}/categories/${escapeXml(category.slug)}</loc>
     <lastmod>${lastmod}</lastmod>
@@ -117,7 +127,7 @@ export const GET: APIRoute = async ({ site, url }) => {
       // Tags
       if (tags && tags.length > 0) {
          tags.forEach((tag: any) => {
-            const lastmod = tag.updated_at || currentDate;
+            const lastmod = toISO(tag.updated_at);
             urls.push(`  <url>
     <loc>${escapeXml(siteUrl)}/tags/${escapeXml(tag.slug)}</loc>
     <lastmod>${lastmod}</lastmod>
@@ -154,7 +164,7 @@ export const GET: APIRoute = async ({ site, url }) => {
       // Underwriter detail pages
       if (underwriters && underwriters.length > 0) {
          underwriters.forEach((underwriter: any) => {
-            const lastmod = underwriter.updated_at || underwriter.created_at || currentDate;
+            const lastmod = toISO(underwriter.updated_at || underwriter.created_at);
             const slug = sanitizeSlug(underwriter.name);
             urls.push(`  <url>
     <loc>${escapeXml(siteUrl)}/underwriters/${escapeXml(slug)}</loc>
