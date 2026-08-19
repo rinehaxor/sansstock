@@ -45,7 +45,11 @@ const relatedArticles = await sql`
 `;
 
 const companyName = profile?.name || price?.name || tickerUpper;
-const siteUrl = Astro.site?.href ?? Astro.url.origin;
+// Normalize to strip trailing slash (Astro.site.href always ends with "/") to avoid a double
+// slash before "/emiten/...", and always canonicalize to lowercase to match the linked URL.
+const siteUrl = (Astro.site?.href ?? Astro.url.origin).replace(/\/$/, '');
+const tickerLower = tickerUpper.toLowerCase();
+const canonicalUrl = `${siteUrl}/emiten/${tickerLower}`;
 
 const pageTitle = `${tickerUpper} - ${companyName} | Profil Saham & Berita Terkini - EmitenHub`;
 const pageDescription = profile?.description
@@ -71,13 +75,13 @@ function formatNum(n: number): string {
 >
   <Fragment slot="head">
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
-    <link rel="canonical" href={`${siteUrl}/emiten/${tickerUpper}`} />
+    <link rel="canonical" href={canonicalUrl} />
 
     <!-- Open Graph -->
     <meta property="og:type" content="website" />
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={pageDescription} />
-    <meta property="og:url" content={`${siteUrl}/emiten/${tickerUpper}`} />
+    <meta property="og:url" content={canonicalUrl} />
     <meta property="og:image" content={`${siteUrl}/og-image.png`} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -99,10 +103,10 @@ function formatNum(n: number): string {
       "name": companyName,
       "tickerSymbol": tickerUpper,
       "description": pageDescription,
-      "url": profile?.website || `${siteUrl}/emiten/${tickerUpper}`,
+      "url": profile?.website || canonicalUrl,
       "mainEntityOfPage": {
         "@type": "WebPage",
-        "@id": `${siteUrl}/emiten/${tickerUpper}`
+        "@id": canonicalUrl
       },
       ...(profile?.employees ? { "numberOfEmployees": { "@type": "QuantitativeValue", "value": profile.employees } } : {}),
       "address": {
@@ -128,9 +132,9 @@ function formatNum(n: number): string {
       "@context": "https://schema.org",
       "@type": "BreadcrumbList",
       "itemListElement": [
-        { "@type": "ListItem", "position": 1, "name": "Beranda", "item": siteUrl.replace(/\/$/, '') },
-        { "@type": "ListItem", "position": 2, "name": "Emiten", "item": `${siteUrl.replace(/\/$/, '')}/emiten` },
-        { "@type": "ListItem", "position": 3, "name": tickerUpper, "item": `${siteUrl.replace(/\/$/, '')}/emiten/${tickerUpper}` }
+        { "@type": "ListItem", "position": 1, "name": "Beranda", "item": siteUrl },
+        { "@type": "ListItem", "position": 2, "name": "Emiten", "item": `${siteUrl}/emiten` },
+        { "@type": "ListItem", "position": 3, "name": tickerUpper, "item": canonicalUrl }
       ]
     })} />
   </Fragment>
@@ -180,7 +184,7 @@ function formatNum(n: number): string {
         <div class="bg-white rounded-xl border border-gray-200 p-6">
           <h2 class="text-lg font-bold text-gray-900 mb-4">Grafik Harga</h2>
           <EmitenChart
-            client:load
+            client:visible
             ticker={tickerUpper}
             initialData={history?.data ?? []}
             height={360}
@@ -246,6 +250,7 @@ function formatNum(n: number): string {
                           alt={article.title}
                           class="w-20 h-14 object-cover rounded-lg"
                           loading="lazy"
+                          fetchpriority="low"
                           width="80"
                           height="56"
                         />
@@ -291,7 +296,7 @@ function formatNum(n: number): string {
           <div class="flex flex-col gap-2">
             <a
               id="share-twitter"
-              href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(`${tickerUpper} - ${companyName}: ${price?.priceFormatted ?? ''} (${price?.changeFormatted ?? ''}) via @emitenhub`)}&url=${encodeURIComponent(`${siteUrl}emiten/${ticker}`)}`}
+              href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(`${tickerUpper} - ${companyName}: ${price?.priceFormatted ?? ''} (${price?.changeFormatted ?? ''}) via @emitenhub`)}&url=${encodeURIComponent(canonicalUrl)}`}
               target="_blank"
               rel="noopener noreferrer"
               class="flex items-center gap-2 px-4 py-2.5 bg-[#1DA1F2] text-white text-sm font-medium rounded-lg hover:bg-[#1a91da] transition-colors"
@@ -301,7 +306,7 @@ function formatNum(n: number): string {
             </a>
             <a
               id="share-whatsapp"
-              href={`https://wa.me/?text=${encodeURIComponent(`${tickerUpper} - ${companyName}: ${price?.priceFormatted ?? ''} (${price?.changeFormatted ?? ''})\n${siteUrl}emiten/${ticker}`)}`}
+              href={`https://wa.me/?text=${encodeURIComponent(`${tickerUpper} - ${companyName}: ${price?.priceFormatted ?? ''} (${price?.changeFormatted ?? ''})\n${canonicalUrl}`)}`}
               target="_blank"
               rel="noopener noreferrer"
               class="flex items-center gap-2 px-4 py-2.5 bg-[#25D366] text-white text-sm font-medium rounded-lg hover:bg-[#22c35e] transition-colors"
@@ -312,7 +317,7 @@ function formatNum(n: number): string {
             <button
               id="share-copy"
               class="flex items-center gap-2 px-4 py-2.5 bg-gray-100 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-200 transition-colors"
-              data-url={`${siteUrl}emiten/${ticker}`}
+              data-url={canonicalUrl}
             >
               <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
               Salin Link

@@ -1,0 +1,84 @@
+---
+export const prerender = false;
+
+import Layout from '../../layouts/Layout.astro';
+import sql from '../../lib/db';
+
+const siteUrl = import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321');
+const normalizedSiteUrl = siteUrl.replace(/\/$/, '');
+const pageTitle = 'Kategori Berita - EmitenHub';
+const pageDescription = 'Jelajahi semua kategori berita ekonomi, saham, dan analisis pasar modal Indonesia di EmitenHub.';
+
+const categories = await sql<any[]>`
+   SELECT c.id, c.name, c.slug, c.description,
+      (SELECT COUNT(*) FROM articles a WHERE a.status = 'published' AND a.category_id = c.id) as article_count
+   FROM categories c
+   ORDER BY c.name ASC
+`;
+---
+
+<Layout title={pageTitle} description={pageDescription} keywords="kategori berita, kategori saham, kategori ekonomi, EmitenHub">
+   <Fragment slot="head">
+      <link rel="canonical" href={`${normalizedSiteUrl}/categories`} />
+      <script type="application/ld+json" set:html={JSON.stringify({
+         "@context": "https://schema.org",
+         "@type": "BreadcrumbList",
+         "itemListElement": [
+            { "@type": "ListItem", "position": 1, "name": "Beranda", "item": normalizedSiteUrl },
+            { "@type": "ListItem", "position": 2, "name": "Kategori", "item": `${normalizedSiteUrl}/categories` }
+         ]
+      })} />
+      <script type="application/ld+json" set:html={JSON.stringify({
+         "@context": "https://schema.org",
+         "@type": "CollectionPage",
+         "name": pageTitle,
+         "description": pageDescription,
+         "url": `${normalizedSiteUrl}/categories`,
+         "mainEntity": {
+            "@type": "ItemList",
+            "itemListElement": categories.map((category: any, index: number) => ({
+               "@type": "ListItem",
+               "position": index + 1,
+               "name": category.name,
+               "url": `${normalizedSiteUrl}/categories/${category.slug}`
+            }))
+         }
+      })} />
+   </Fragment>
+
+   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <nav class="mb-6 text-sm text-gray-600" aria-label="Breadcrumb">
+         <a href="/" class="hover:text-gray-900">Beranda</a>
+         <span class="mx-2">/</span>
+         <span class="text-gray-900">Kategori</span>
+      </nav>
+
+      <div class="mb-8">
+         <h1 class="text-3xl sm:text-4xl font-bold text-gray-900 mb-3">Kategori Berita</h1>
+         <p class="text-gray-600 max-w-2xl">
+            Semua kategori berita ekonomi, saham, dan analisis pasar modal Indonesia di EmitenHub.
+         </p>
+      </div>
+
+      {categories.length > 0 ? (
+         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {categories.map((category: any) => (
+               <a
+                  href={`/categories/${category.slug}`}
+                  class="block bg-white rounded-xl border border-gray-200 p-5 hover:border-blue-300 hover:shadow-sm transition-all"
+               >
+                  <h2 class="text-lg font-bold text-gray-900 mb-1">{category.name}</h2>
+                  {category.description && (
+                     <p class="text-sm text-gray-500 line-clamp-2 mb-3">{category.description}</p>
+                  )}
+                  <span class="text-xs font-medium text-blue-600">
+                     {category.article_count} artikel
+                  </span>
+               </a>
+            ))}
+         </div>
+      ) : (
+         <p class="text-gray-500">Belum ada kategori.</p>
+      )}
+   </div>
+</Layout>

@@ -115,9 +115,19 @@ function getCategoryColor(categoryName: string): string {
    keywords={`${tag.name}, berita ekonomi, saham, analisis pasar, EmitenHub`}
 >
    <Fragment slot="head">
-      {/* Robots Meta */}
-      <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
-      <meta name="googlebot" content="index, follow" />
+      {/* Robots Meta - tags with fewer than 3 published articles are thin/near-duplicate
+          archive pages, so keep them crawlable (follow) but out of the index. */}
+      {totalArticles >= 3 ? (
+         <>
+            <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+            <meta name="googlebot" content="index, follow" />
+         </>
+      ) : (
+         <>
+            <meta name="robots" content="noindex, follow" />
+            <meta name="googlebot" content="noindex, follow" />
+         </>
+      )}
       
       {/* Open Graph */}
       <meta property="og:type" content="website" />

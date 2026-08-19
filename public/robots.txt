@@ -7,10 +7,9 @@ Disallow: /dashboard/
 Disallow: /portal/
 Disallow: /api/
 
-# Sitemap location
+# Sitemap location - single authoritative index; it references sitemap.xml,
+# news-sitemap.xml and image-sitemap.xml, so those don't need separate lines here.
 Sitemap: https://emitenhub.com/sitemap-index.xml
-Sitemap: https://emitenhub.com/sitemap.xml
-Sitemap: https://emitenhub.com/news-sitemap.xml
 
 # Specific rules for major search engines
 User-agent: Googlebot

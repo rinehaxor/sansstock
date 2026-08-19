@@ -23,17 +23,28 @@ export const GET: APIRoute = async ({ site, url }) => {
 
    try {
       // Fetch all required data in parallel using PostgreSQL
-      const [articles, categories, tags, underwriters] = await Promise.all([
+      const [articles, categories, tags, underwriters, emitens] = await Promise.all([
          sql`
-            SELECT a.id, a.slug, a.updated_at, a.published_at, json_build_object('slug', c.slug) as categories 
-            FROM articles a 
-            LEFT JOIN categories c ON c.id = a.category_id 
-            WHERE a.status = 'published' 
+            SELECT a.id, a.slug, a.updated_at, a.published_at, json_build_object('slug', c.slug) as categories
+            FROM articles a
+            LEFT JOIN categories c ON c.id = a.category_id
+            WHERE a.status = 'published'
             ORDER BY a.published_at DESC
          `,
          sql`SELECT slug, updated_at FROM categories ORDER BY name`,
-         sql`SELECT slug, updated_at FROM tags ORDER BY name`,
+         // Only tags with >=3 published articles: fewer than that reads as thin/near-duplicate
+         // archive content (matches the noindex threshold applied on the tag page itself).
+         sql`
+            SELECT t.slug, t.updated_at
+            FROM tags t
+            JOIN article_tags at2 ON at2.tag_id = t.id
+            JOIN articles a ON a.id = at2.article_id AND a.status = 'published'
+            GROUP BY t.id, t.slug, t.updated_at
+            HAVING COUNT(a.id) >= 3
+            ORDER BY t.slug
+         `,
          sql`SELECT name, created_at, updated_at FROM underwriters ORDER BY name`,
+         sql`SELECT ticker FROM emiten WHERE is_active = true ORDER BY ticker ASC`,
       ]);
 
       // Build sitemap XML
@@ -79,6 +90,14 @@ export const GET: APIRoute = async ({ site, url }) => {
     <priority>0.5</priority>
   </url>`);
 
+      // Editorial guidelines / corrections policy page
+      urls.push(`  <url>
+    <loc>${escapeXml(siteUrl)}/pedoman-editorial</loc>
+    <lastmod>${currentDate}</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>`);
+
       // Privacy Policy page
       urls.push(`  <url>
     <loc>${escapeXml(siteUrl)}/kebijakan-privasi</loc>
@@ -111,6 +130,14 @@ export const GET: APIRoute = async ({ site, url }) => {
          });
       }
 
+      // Categories index
+      urls.push(`  <url>
+    <loc>${escapeXml(siteUrl)}/categories</loc>
+    <lastmod>${currentDate}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>`);
+
       // Categories
       if (categories && categories.length > 0) {
          categories.forEach((category: any) => {
@@ -124,6 +151,14 @@ export const GET: APIRoute = async ({ site, url }) => {
          });
       }
 
+      // Tags index
+      urls.push(`  <url>
+    <loc>${escapeXml(siteUrl)}/tags</loc>
+    <lastmod>${currentDate}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>`);
+
       // Tags
       if (tags && tags.length > 0) {
          tags.forEach((tag: any) => {
@@ -133,6 +168,27 @@ export const GET: APIRoute = async ({ site, url }) => {
     <lastmod>${lastmod}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
+  </url>`);
+         });
+      }
+
+      // Emiten hub page
+      urls.push(`  <url>
+    <loc>${escapeXml(siteUrl)}/emiten</loc>
+    <lastmod>${currentDate}</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+  </url>`);
+
+      // Emiten (ticker) profile pages
+      if (emitens && emitens.length > 0) {
+         emitens.forEach((emiten: any) => {
+            const tickerLower = String(emiten.ticker).toLowerCase();
+            urls.push(`  <url>
+    <loc>${escapeXml(siteUrl)}/emiten/${escapeXml(tickerLower)}</loc>
+    <lastmod>${currentDate}</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.7</priority>
   </url>`);
          });
       }

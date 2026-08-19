@@ -3,7 +3,6 @@ import tailwind from '@astrojs/tailwind';
 import react from '@astrojs/react';
 import node from '@astrojs/node';
 import cloudflare from '@astrojs/cloudflare';
-import sitemap from '@astrojs/sitemap';
 
 const siteUrl = process.env.SITE_URL || 'https://emitenhub.com';
 
@@ -32,7 +31,10 @@ export default defineConfig({
          applyBaseStyles: true,
       }),
       react(),
-      sitemap(),
+      // NOTE: @astrojs/sitemap intentionally removed. It auto-crawls every static route
+      // (including robots.txt-disallowed /dashboard/* and /portal/* pages) into a competing
+      // sitemap-index.xml/sitemap-0.xml pair that conflicts with the custom, DB-driven
+      // src/pages/sitemap.xml.ts + sitemap-index.xml.ts, which is the single authoritative sitemap.
    ],
    image: {
       // Allow images from Supabase storage, R2, and other trusted sources

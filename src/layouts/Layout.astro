@@ -259,113 +259,105 @@ const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href
 		
 		<link rel="manifest" href="/site.webmanifest" />
 		
-		<!-- Structured Data (JSON-LD) - WebSite with SearchAction -->
-		<!-- This enables the Google search box in search results -->
+		<!-- Structured Data (JSON-LD) - canonical Organization + WebSite -->
+		<!-- Single @graph so every page reuses the same @id instead of re-declaring duplicate/conflicting entities -->
 		<script type="application/ld+json" set:html={JSON.stringify({
 			"@context": "https://schema.org",
-			"@type": "WebSite",
-			"name": "EmitenHub",
-			"alternateName": "EmitenHub - Portal Berita Ekonomi & Saham Indonesia",
-			"url": startUrl,
-			"description": "Portal berita ekonomi, saham, dan analisis pasar terpercaya di Indonesia",
-			"potentialAction": {
-				"@type": "SearchAction",
-				"target": {
-					"@type": "EntryPoint",
-					"urlTemplate": `${startUrl}search?q={search_term_string}`
+			"@graph": [
+				{
+					"@type": "Organization",
+					"@id": `${startUrl}#organization`,
+					"name": "EmitenHub",
+					"alternateName": ["EmitenHub.com", "Emiten Hub"],
+					"url": startUrl,
+					"logo": {
+						"@type": "ImageObject",
+						"url": `${startUrl}logo.png`,
+						"width": 200,
+						"height": 200,
+						"caption": "EmitenHub Logo"
+					},
+					"image": `${startUrl}og-image.png`,
+					"description": "EmitenHub adalah portal berita ekonomi, saham, dan analisis pasar modal Indonesia yang menyajikan informasi terpercaya bagi investor, trader, dan masyarakat umum.",
+					"foundingDate": "2023",
+					"areaServed": {
+						"@type": "Country",
+						"name": "Indonesia"
+					},
+					"knowsAbout": [
+						"Pasar Modal Indonesia",
+						"Bursa Efek Indonesia",
+						"Analisis Saham",
+						"Berita Ekonomi",
+						"Investasi Saham",
+						"Emiten BEI"
+					],
+					"address": {
+						"@type": "PostalAddress",
+						"streetAddress": "Jl. Sudirman Kav. 52-53",
+						"addressLocality": "Jakarta",
+						"addressRegion": "DKI Jakarta",
+						"postalCode": "12190",
+						"addressCountry": "ID"
+					},
+					"contactPoint": {
+						"@type": "ContactPoint",
+						"contactType": "customer support",
+						"email": "redaksi@emitenhub.com",
+						"availableLanguage": "Indonesian"
+					},
+					"sameAs": [
+						"https://www.instagram.com/emitenhub",
+						"https://twitter.com/emitenhub",
+						"https://t.me/emitenhub"
+					],
+					"publishingPrinciples": `${startUrl}disclaimer`,
+					"diversityPolicy": `${startUrl}tentang-kami`
 				},
-				"query-input": "required name=search_term_string"
-			},
-			"publisher": {
-				"@type": "Organization",
-				"name": "EmitenHub",
-				"url": startUrl,
-				"logo": {
-					"@type": "ImageObject",
-					"url": `${startUrl}logo.png`,
-					"width": 200,
-					"height": 200
-				},
-				"address": {
-				"@type": "PostalAddress",
-				"streetAddress": "Jl. Sudirman Kav. 52-53",
-				"addressLocality": "Jakarta",
-				"addressRegion": "DKI Jakarta",
-				"postalCode": "12190",
-				"addressCountry": "ID"
-			}
-		}
-	})} />
-
-		<!-- Structured Data (JSON-LD) - Organization (standalone, for entity clarity) -->
-		<!-- Improves AI citability: brand mention signals, entity linking, sameAs -->
-		<script type="application/ld+json" set:html={JSON.stringify({
-			"@context": "https://schema.org",
-			"@type": "Organization",
-			"@id": `${startUrl}#organization`,
-			"name": "EmitenHub",
-			"alternateName": ["EmitenHub.com", "Emiten Hub"],
-			"url": startUrl,
-			"logo": {
-				"@type": "ImageObject",
-				"url": `${startUrl}logo.png`,
-				"width": 200,
-				"height": 200,
-				"caption": "EmitenHub Logo"
-			},
-			"image": `${startUrl}og-image.png`,
-			"description": "EmitenHub adalah portal berita ekonomi, saham, dan analisis pasar modal Indonesia yang menyajikan informasi terpercaya bagi investor, trader, dan masyarakat umum.",
-			"foundingDate": "2023",
-			"areaServed": {
-				"@type": "Country",
-				"name": "Indonesia"
-			},
-			"knowsAbout": [
-				"Pasar Modal Indonesia",
-				"Bursa Efek Indonesia",
-				"Analisis Saham",
-				"Berita Ekonomi",
-				"Investasi Saham",
-				"Emiten BEI"
-			],
-			"address": {
-				"@type": "PostalAddress",
-				"streetAddress": "Jl. Sudirman Kav. 52-53",
-				"addressLocality": "Jakarta",
-				"addressRegion": "DKI Jakarta",
-				"postalCode": "12190",
-				"addressCountry": "ID"
-			},
-			"contactPoint": {
-				"@type": "ContactPoint",
-				"contactType": "customer support",
-				"email": "redaksi@emitenhub.com",
-				"availableLanguage": "Indonesian"
-			},
-			"sameAs": [
-				"https://www.instagram.com/emitenhub",
-				"https://twitter.com/emitenhub",
-				"https://t.me/emitenhub"
-			],
-			"publishingPrinciples": `${startUrl}disclaimer`,
-			"diversityPolicy": `${startUrl}tentang-kami`
+				{
+					"@type": "WebSite",
+					"@id": `${startUrl}#website`,
+					"url": startUrl,
+					"name": "EmitenHub",
+					"alternateName": "EmitenHub - Portal Berita Ekonomi & Saham Indonesia",
+					"description": "Portal berita ekonomi, saham, dan analisis pasar terpercaya di Indonesia",
+					"publisher": { "@id": `${startUrl}#organization` },
+					"potentialAction": {
+						"@type": "SearchAction",
+						"target": {
+							"@type": "EntryPoint",
+							"urlTemplate": `${startUrl}search?q={search_term_string}`
+						},
+						"query-input": "required name=search_term_string"
+					}
+				}
+			]
 		})} />
 		
-		<!-- Google AdSense - Load Immediately -->
+		<!-- Google AdSense - Deferred until idle so it doesn't compete with LCP -->
 		<script is:inline>
 		(function() {
 			'use strict';
 			const isProduction = window.location.hostname !== 'localhost' && !window.location.hostname.includes('127.0.0.1');
 			if (!isProduction) return;
-			
-			if (window.adsenseLoaded) return;
-			window.adsenseLoaded = true;
-			
-			const adsScript = document.createElement('script');
-			adsScript.async = true;
-			adsScript.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6449480993818690';
-			adsScript.crossOrigin = 'anonymous';
-			document.head.appendChild(adsScript);
+
+			function loadAdSense() {
+				if (window.adsenseLoaded) return;
+				window.adsenseLoaded = true;
+
+				const adsScript = document.createElement('script');
+				adsScript.async = true;
+				adsScript.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6449480993818690';
+				adsScript.crossOrigin = 'anonymous';
+				adsScript.setAttribute('fetchpriority', 'low');
+				document.head.appendChild(adsScript);
+			}
+
+			if ('requestIdleCallback' in window) {
+				requestIdleCallback(loadAdSense, { timeout: 2500 });
+			} else {
+				setTimeout(loadAdSense, 2000);
+			}
 		})();
 		</script>
 		
