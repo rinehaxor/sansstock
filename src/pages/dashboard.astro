@@ -1,4 +1,4 @@
-﻿---
+---
 export const prerender = false;
 
 import sql from '../lib/db';
@@ -177,7 +177,7 @@ function getTimeAgo(dateString: string | null): string {
 				<div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
 					<h3 class="text-lg font-medium text-gray-900">Artikel Terbaru</h3>
 					<a href="/dashboard/articles" class="text-sm text-blue-600 hover:text-blue-700 font-medium">
-						Lihat Semua â†’
+						Lihat Semua →
 					</a>
 				</div>
 				<div class="p-6">
@@ -205,7 +205,7 @@ function getTimeAgo(dateString: string | null): string {
 													{article.categories && (
 														<span class="text-xs text-gray-500">{article.categories.name}</span>
 													)}
-													<span class="text-xs text-gray-400">â€¢</span>
+													<span class="text-xs text-gray-400">•</span>
 													<span class="text-xs text-gray-500">{getTimeAgo(lastUpdated)}</span>
 												</div>
 											</div>
@@ -249,4 +249,3 @@ function getTimeAgo(dateString: string | null): string {
 		</div>
 	</div>
 </AdminLayout>
-
