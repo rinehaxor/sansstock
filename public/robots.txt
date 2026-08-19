@@ -64,3 +64,18 @@ Allow: /
 Disallow: /dashboard/
 Disallow: /portal/
 Disallow: /api/
+
+# ByteDance/TikTok AI crawler
+User-agent: Bytespider
+Allow: /
+
+# Meta AI crawler
+User-agent: meta-externalagent
+Allow: /
+
+# Amazon AI crawler
+User-agent: Amazonbot
+Allow: /
+
+# llms.txt for non-Google AI crawlers
+# https://emitenhub.com/llms.txt

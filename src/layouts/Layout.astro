@@ -56,6 +56,7 @@ const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href
 		<meta property="og:image:height" content="630" />
 		<meta property="og:image:alt" content={title} />
 		<meta property="og:site_name" content="EmitenHub" />
+		<meta property="og:locale" content="id_ID" />
 		
 		<!-- Twitter -->
 		<meta name="twitter:card" content="summary_large_image" />
@@ -295,6 +296,60 @@ const ogImage = image.startsWith('http') ? image : new URL(image, startUrl).href
 			}
 		}
 	})} />
+
+		<!-- Structured Data (JSON-LD) - Organization (standalone, for entity clarity) -->
+		<!-- Improves AI citability: brand mention signals, entity linking, sameAs -->
+		<script type="application/ld+json" set:html={JSON.stringify({
+			"@context": "https://schema.org",
+			"@type": "Organization",
+			"@id": `${startUrl}#organization`,
+			"name": "EmitenHub",
+			"alternateName": ["EmitenHub.com", "Emiten Hub"],
+			"url": startUrl,
+			"logo": {
+				"@type": "ImageObject",
+				"url": `${startUrl}logo.png`,
+				"width": 200,
+				"height": 200,
+				"caption": "EmitenHub Logo"
+			},
+			"image": `${startUrl}og-image.png`,
+			"description": "EmitenHub adalah portal berita ekonomi, saham, dan analisis pasar modal Indonesia yang menyajikan informasi terpercaya bagi investor, trader, dan masyarakat umum.",
+			"foundingDate": "2023",
+			"areaServed": {
+				"@type": "Country",
+				"name": "Indonesia"
+			},
+			"knowsAbout": [
+				"Pasar Modal Indonesia",
+				"Bursa Efek Indonesia",
+				"Analisis Saham",
+				"Berita Ekonomi",
+				"Investasi Saham",
+				"Emiten BEI"
+			],
+			"address": {
+				"@type": "PostalAddress",
+				"streetAddress": "Jl. Sudirman Kav. 52-53",
+				"addressLocality": "Jakarta",
+				"addressRegion": "DKI Jakarta",
+				"postalCode": "12190",
+				"addressCountry": "ID"
+			},
+			"contactPoint": {
+				"@type": "ContactPoint",
+				"contactType": "customer support",
+				"email": "redaksi@emitenhub.com",
+				"availableLanguage": "Indonesian"
+			},
+			"sameAs": [
+				"https://www.instagram.com/emitenhub",
+				"https://twitter.com/emitenhub",
+				"https://t.me/emitenhub"
+			],
+			"publishingPrinciples": `${startUrl}disclaimer`,
+			"diversityPolicy": `${startUrl}tentang-kami`
+		})} />
 		
 		<!-- Google AdSense - Load Immediately -->
 		<script is:inline>

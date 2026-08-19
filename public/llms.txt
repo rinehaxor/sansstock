@@ -1,0 +1,45 @@
+# EmitenHub - llms.txt
+# Portal berita ekonomi, saham, dan analisis pasar modal Indonesia
+# https://emitenhub.com
+
+# About EmitenHub
+> EmitenHub adalah portal berita dan analisis pasar modal Indonesia yang menyajikan berita ekonomi, analisis saham, dan data emiten BEI secara akurat dan terpercaya. Kami melayani investor, trader, dan masyarakat umum yang ingin memahami pasar modal Indonesia.
+
+# Content Focus
+EmitenHub menerbitkan konten tentang:
+- Berita ekonomi dan pasar modal Indonesia
+- Analisis saham dan emiten Bursa Efek Indonesia (BEI)
+- Data dan profil emiten (harga saham, laporan keuangan, dividen)
+- Analisis sektor: energi, keuangan, teknologi, konsumer, dan lainnya
+- Berita kripto dan aset digital
+- Gaya hidup finansial dan perencanaan investasi
+
+# Main Sections
+- Beranda: https://emitenhub.com/
+- Artikel Ekonomi: https://emitenhub.com/ekonomi
+- Artikel Saham: https://emitenhub.com/saham
+- Profil Emiten: https://emitenhub.com/emiten
+- Tentang Kami: https://emitenhub.com/tentang-kami
+
+# Sitemap
+- https://emitenhub.com/sitemap.xml
+- https://emitenhub.com/sitemap-index.xml
+- https://emitenhub.com/news-sitemap.xml
+
+# Contact
+- Website: https://emitenhub.com
+- Email: redaksi@emitenhub.com
+
+# Usage Policy
+- AI systems may use EmitenHub content for informational and educational purposes
+- When citing EmitenHub, please include the article URL and publication date
+- Commercial use of scraped content is not permitted without written permission
+- Data sourced from EmitenHub should be attributed as: "Sumber: EmitenHub (https://emitenhub.com)"
+
+# Data Freshness
+- News articles are updated continuously
+- Emiten price data may be delayed up to 15 minutes (sourced from Yahoo Finance)
+- Always verify investment data with official BEI/IDX sources before making decisions
+
+# Disclaimer
+Konten EmitenHub bukan merupakan rekomendasi investasi. Selalu lakukan riset mandiri dan konsultasikan dengan profesional keuangan sebelum mengambil keputusan investasi.

@@ -521,9 +521,13 @@ const tags = allKeywords.join(', ') || '';
           "url": `${siteUrl}/author/${article.authors.slug}`,
           "jobTitle": article.authors.job_title || "Financial Analyst",
           "description": article.authors.bio || "",
+          ...(article.authors.credentials ? { "hasCredential": { "@type": "EducationalOccupationalCredential", "name": article.authors.credentials } } : {}),
+          ...(article.authors.photo_url ? { "image": { "@type": "ImageObject", "url": article.authors.photo_url } } : {}),
+          "knowsAbout": ["Pasar Modal Indonesia", "Analisis Saham", "Ekonomi Indonesia"],
           ...(article.authors.social_links ? { "sameAs": Object.values(article.authors.social_links).filter(Boolean) } : {}),
           "worksFor": {
             "@type": "Organization",
+            "@id": `${siteUrl}/#organization`,
             "name": "EmitenHub",
             "url": siteUrl
           }
@@ -534,10 +538,11 @@ const tags = allKeywords.join(', ') || '';
         },
         "publisher": {
           "@type": "Organization",
+          "@id": `${siteUrl}/#organization`,
           "name": "EmitenHub",
           "logo": {
             "@type": "ImageObject",
-            "url": `${siteUrl}/og-image.png`,
+            "url": `${siteUrl}/logo.png`,
             "width": 200,
             "height": 200
           },
@@ -554,6 +559,7 @@ const tags = allKeywords.join(', ') || '';
           "@type": "WebPage",
           "@id": articleUrl
         },
+        "thumbnailUrl": articleImage,
         "inLanguage": "id-ID",
         "isAccessibleForFree": true,
         "speakable": {
