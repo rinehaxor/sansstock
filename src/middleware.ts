@@ -46,8 +46,10 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
       // XSS Protection (legacy, but still good to have)
       response.headers.set('X-XSS-Protection', '1; mode=block');
 
-      // HSTS - Force HTTPS for 1 year
-      response.headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+      // HSTS intentionally NOT set here. Cloudflare's edge (SSL/TLS > Edge Certificates > HSTS)
+      // already injects this header with its own settings (incl. "preload"), and having both the
+      // origin and the edge set different values results in two conflicting HSTS headers on the
+      // same response. Cloudflare edge is the single source of truth -- see item 20 in the audit.
 
       // Referrer policy
       response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');

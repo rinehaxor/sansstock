@@ -9,6 +9,7 @@ import { apiRateLimit } from '../../../lib/ratelimit';
 import { createErrorResponse, createSuccessResponse, createValidationErrorResponse, ErrorMessages, handleRouteError } from '../../../lib/error-handler';
 import { sanitizeArticleContent } from '../../../lib/sanitize';
 import { generateUniqueSlug } from '../../../lib/slug-utils';
+import { submitArticleToIndexNow } from '../../../lib/indexnow';
 
 // GET /api/articles - Public (semua bisa akses)
 export const GET: APIRoute = async ({ request, url }) => {
@@ -261,6 +262,15 @@ export const POST: APIRoute = async (context) => {
 
       if (!article) {
          return createErrorResponse(new Error('Failed to create article'), 500, 'POST /api/articles - insert');
+      }
+
+      // Submit to IndexNow if published on creation (not just when later updated via PUT)
+      if (article.status === 'published') {
+         const category = await sql`SELECT slug FROM categories WHERE id = ${article.category_id}`;
+         const categorySlug = category[0]?.slug;
+         if (categorySlug) {
+            submitArticleToIndexNow(categorySlug, article.id, article.slug).catch((e) => console.error('[INDEXNOW] Submit failed:', e));
+         }
       }
 
       // Add tags if provided

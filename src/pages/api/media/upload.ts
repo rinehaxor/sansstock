@@ -56,16 +56,33 @@ export const POST: APIRoute = async (context) => {
       // Generate unique filename
       const timestamp = Date.now();
       const randomString = Math.random().toString(36).substring(2, 15);
-      const ext = file.name.split('.').pop() || 'jpg';
-      const key = `uploads/${timestamp}-${randomString}.${ext}`;
 
       // Convert file to buffer
       const arrayBuffer = await file.arrayBuffer();
-      const buffer = Buffer.from(arrayBuffer);
+      let buffer = Buffer.from(arrayBuffer);
+      let uploadContentType = file.type;
+      let ext = file.name.split('.').pop() || 'jpg';
+
+      // Re-encode raster images to WebP server-side (GIF is left untouched to
+      // preserve animation). This is the single upload path the article editor
+      // uses, so it's the one place that can guarantee a modern, compressed
+      // format regardless of what the editor uploads.
+      if (file.type !== 'image/gif' && file.type !== 'image/webp') {
+         try {
+            const sharp = (await import('sharp')).default;
+            buffer = await sharp(buffer).webp({ quality: 82 }).toBuffer();
+            uploadContentType = 'image/webp';
+            ext = 'webp';
+         } catch (conversionError) {
+            console.error('[API] WebP conversion failed, uploading original format:', conversionError);
+         }
+      }
+
+      const key = `uploads/${timestamp}-${randomString}.${ext}`;
 
       // Dynamic import to keep r2.ts server-only
       const { uploadToR2 } = await import('../../../lib/r2');
-      const publicUrl = await uploadToR2(buffer, key, file.type);
+      const publicUrl = await uploadToR2(buffer, key, uploadContentType);
 
       // Save metadata to database (skip created_by/updated_by - UUID vs Integer type mismatch)
       await sql`
@@ -81,7 +98,7 @@ export const POST: APIRoute = async (context) => {
             ${key},
             ${file.name},
             ${publicUrl},
-            ${file.size},
+            ${buffer.length},
             ${altText},
             ${description},
             'r2'

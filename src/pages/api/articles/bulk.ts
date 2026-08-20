@@ -6,6 +6,7 @@ import { isAdmin, getAuthenticatedUser } from '../../../lib/auth';
 import { csrfProtection } from '../../../lib/csrf';
 import { apiRateLimit } from '../../../lib/ratelimit';
 import { createErrorResponse, createSuccessResponse, ErrorMessages } from '../../../lib/error-handler';
+import { submitArticleToIndexNow } from '../../../lib/indexnow';
 
 // POST /api/articles/bulk - Bulk actions (delete, update status)
 export const POST: APIRoute = async (context) => {
@@ -56,15 +57,31 @@ export const POST: APIRoute = async (context) => {
          return createSuccessResponse({ deleted: ids.length });
       } else if (action === 'publish') {
          // Bulk publish
-         await sql`
-            UPDATE articles 
-            SET 
+         const published = await sql`
+            UPDATE articles
+            SET
                status = 'published',
                published_at = NOW(),
                updated_at = NOW(),
                updated_by = ${user.id}
             WHERE id = ANY(${ids})
+            RETURNING id, slug, category_id
          `;
+
+         // Submit each newly-published article to IndexNow (fire-and-forget)
+         if (published.length > 0) {
+            (async () => {
+               const categoryIds = [...new Set(published.map((a: any) => a.category_id))];
+               const categories = await sql`SELECT id, slug FROM categories WHERE id = ANY(${categoryIds})`;
+               const slugById = new Map(categories.map((c: any) => [c.id, c.slug]));
+               for (const article of published) {
+                  const categorySlug = slugById.get(article.category_id);
+                  if (categorySlug) {
+                     await submitArticleToIndexNow(categorySlug, article.id, article.slug).catch((e) => console.error('[INDEXNOW] Submit failed:', e));
+                  }
+               }
+            })().catch((e) => console.error('[INDEXNOW] Bulk submit failed:', e));
+         }
 
          return createSuccessResponse({ updated: ids.length });
       } else if (action === 'unpublish') {

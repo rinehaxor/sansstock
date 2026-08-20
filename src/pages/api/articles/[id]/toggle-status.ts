@@ -6,6 +6,7 @@ import { isAdmin, getAuthenticatedUser } from '../../../../lib/auth';
 import { csrfProtection } from '../../../../lib/csrf';
 import { apiRateLimit } from '../../../../lib/ratelimit';
 import { createErrorResponse, createSuccessResponse, ErrorMessages } from '../../../../lib/error-handler';
+import { submitArticleToIndexNow } from '../../../../lib/indexnow';
 
 // POST /api/articles/[id]/toggle-status - Quick action: toggle publish/unpublish
 export const POST: APIRoute = async (context) => {
@@ -80,7 +81,17 @@ export const POST: APIRoute = async (context) => {
          `;
       }
 
-      return createSuccessResponse(updatedArticle[0]);
+      const result = updatedArticle[0];
+
+      if (result.status === 'published') {
+         const category = await sql`SELECT slug FROM categories WHERE id = ${result.category_id}`;
+         const categorySlug = category[0]?.slug;
+         if (categorySlug) {
+            submitArticleToIndexNow(categorySlug, result.id, result.slug).catch((e) => console.error('[INDEXNOW] Submit failed:', e));
+         }
+      }
+
+      return createSuccessResponse(result);
    } catch (error) {
       console.error('[POST /api/articles/[id]/toggle-status] Error:', error);
       return createErrorResponse(error, 500, 'POST /api/articles/[id]/toggle-status');
