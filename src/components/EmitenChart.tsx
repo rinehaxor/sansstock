@@ -115,20 +115,12 @@ export default function EmitenChart({ ticker, initialData, height = 380 }: Emite
                }
             }
 
-            // 3. Fallback: Direct Yahoo v8 fetch dari browser client
-            try {
-               const directRes = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${yahooSymbol}?interval=${interval}&range=${range}`);
-               if (directRes.ok) {
-                  const directJson = await directRes.json();
-                  const points = parseYahooChart(directJson);
-                  if (points.length > 0) {
-                     setCurrentData(points);
-                     setIsLoading(false);
-                     return;
-                  }
-               }
-            } catch {}
-
+            // NOTE: a 3rd fallback (direct browser -> Yahoo fetch) used to live here, but
+            // Yahoo Finance doesn't send CORS headers for browser-origin requests, so it
+            // never actually worked (see the same finding documented in EmitenPriceClient.tsx).
+            // The real fix for intermittent failures is the server-side stale-cache fallback
+            // in getEmitenHistory() -- if both API paths above failed, Yahoo itself is down/
+            // rate-limited and a same-origin browser retry won't succeed either.
             throw new Error('Data tidak tersedia');
          } catch (e) {
             setError('Data histori tidak tersedia');

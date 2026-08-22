@@ -131,15 +131,21 @@ async function saveHistoryToDb(cacheKey: string, data: EmitenHistory): Promise<v
    } catch {}
 }
 
-async function getHistoryFromDb(cacheKey: string): Promise<EmitenHistory | null> {
+async function getHistoryFromDb(cacheKey: string, ignoreStaleness = false): Promise<EmitenHistory | null> {
    try {
       await ensureDbCacheTables();
-      const rows = await sql<{ data: EmitenHistory }[]>`
-         SELECT data FROM emiten_history_cache
-         WHERE cache_key = ${cacheKey}
-           AND fetched_at > NOW() - INTERVAL '1 hour' * ${DB_HISTORY_STALE_HOURS}
-         LIMIT 1
-      `;
+      const rows = ignoreStaleness
+         ? await sql<{ data: EmitenHistory }[]>`
+              SELECT data FROM emiten_history_cache
+              WHERE cache_key = ${cacheKey}
+              LIMIT 1
+           `
+         : await sql<{ data: EmitenHistory }[]>`
+              SELECT data FROM emiten_history_cache
+              WHERE cache_key = ${cacheKey}
+                AND fetched_at > NOW() - INTERVAL '1 hour' * ${DB_HISTORY_STALE_HOURS}
+              LIMIT 1
+           `;
       if (rows.length === 0) return null;
       return rows[0].data as EmitenHistory;
    } catch {
@@ -453,6 +459,14 @@ export async function getEmitenHistory(ticker: string, range: '1mo' | '3mo' | '6
          saveHistoryToDb(cacheKey, historyResult).catch(() => {});
          return historyResult;
       }
+   }
+
+   // 4. Last resort: serve whatever was cached before, even past the normal 7-day
+   // staleness window, rather than showing no chart at all when Yahoo is down/rate-limited.
+   const staleFromDb = await getHistoryFromDb(cacheKey, true);
+   if (staleFromDb) {
+      cache.set(cacheKey, staleFromDb, 5 * 60 * 1000);
+      return staleFromDb;
    }
 
    return null;
