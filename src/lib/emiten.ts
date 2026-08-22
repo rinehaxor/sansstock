@@ -44,6 +44,9 @@ export interface EmitenPrice {
    currency: string;
    marketState: string;
    lastUpdated: string;
+   peRatio: number | null;
+   pbRatio: number | null;
+   epsTtm: number | null;
 }
 
 export interface EmitenHistoryPoint {
@@ -225,7 +228,7 @@ async function fetchPriceFromTradingView(ticker: string): Promise<EmitenPrice | 
          },
          body: JSON.stringify({
             symbols: { tickers: [`IDX:${cleanTicker}`] },
-            columns: ['name', 'close', 'change', 'change_abs', 'volume', 'high', 'low', 'open', 'market_cap_basic', 'price_52_week_high', 'price_52_week_low'],
+            columns: ['name', 'close', 'change', 'change_abs', 'volume', 'high', 'low', 'open', 'market_cap_basic', 'price_52_week_high', 'price_52_week_low', 'price_earnings_ttm', 'price_book_ratio', 'earnings_per_share_basic_ttm'],
          }),
          signal: controller.signal,
       });
@@ -249,6 +252,9 @@ async function fetchPriceFromTradingView(ticker: string): Promise<EmitenPrice | 
       const marketCap = d[8] ?? null;
       const weekHigh52 = d[9] ?? 0;
       const weekLow52 = d[10] ?? 0;
+      const peRatio = typeof d[11] === 'number' ? d[11] : null;
+      const pbRatio = typeof d[12] === 'number' ? d[12] : null;
+      const epsTtm = typeof d[13] === 'number' ? d[13] : null;
       const prevClose = price - change;
 
       return {
@@ -273,6 +279,9 @@ async function fetchPriceFromTradingView(ticker: string): Promise<EmitenPrice | 
          currency: 'IDR',
          marketState: 'CLOSED',
          lastUpdated: new Date().toISOString(),
+         peRatio,
+         pbRatio,
+         epsTtm,
       };
    } catch {
       return null;
@@ -366,6 +375,11 @@ export async function getEmitenPrice(ticker: string): Promise<EmitenPrice | null
             currency: 'IDR',
             marketState: 'CLOSED',
             lastUpdated: new Date().toISOString(),
+            // Yahoo's chart v8 endpoint doesn't expose fundamentals -- only the TradingView
+            // scanner path above does. Left null rather than guessed.
+            peRatio: null,
+            pbRatio: null,
+            epsTtm: null,
          };
 
          cache.set(cacheKey, result, PRICE_CACHE_TTL);
@@ -461,7 +475,7 @@ export async function getMultipleEmitenPrices(tickers: string[]): Promise<Record
          },
          body: JSON.stringify({
             symbols: { tickers: formattedTickers },
-            columns: ['name', 'close', 'change', 'change_abs', 'volume', 'high', 'low', 'open', 'market_cap_basic', 'price_52_week_high', 'price_52_week_low'],
+            columns: ['name', 'close', 'change', 'change_abs', 'volume', 'high', 'low', 'open', 'market_cap_basic', 'price_52_week_high', 'price_52_week_low', 'price_earnings_ttm', 'price_book_ratio', 'earnings_per_share_basic_ttm'],
          }),
       });
 
@@ -485,6 +499,9 @@ export async function getMultipleEmitenPrices(tickers: string[]): Promise<Record
             const marketCap = d[8] ?? null;
             const weekHigh52 = d[9] ?? 0;
             const weekLow52 = d[10] ?? 0;
+            const peRatio = typeof d[11] === 'number' ? d[11] : null;
+            const pbRatio = typeof d[12] === 'number' ? d[12] : null;
+            const epsTtm = typeof d[13] === 'number' ? d[13] : null;
             const prevClose = price - change;
 
             const priceObj: EmitenPrice = {
@@ -509,6 +526,9 @@ export async function getMultipleEmitenPrices(tickers: string[]): Promise<Record
                currency: 'IDR',
                marketState: 'CLOSED',
                lastUpdated: new Date().toISOString(),
+               peRatio,
+               pbRatio,
+               epsTtm,
             };
 
             map[ticker] = priceObj;

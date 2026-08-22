@@ -172,6 +172,14 @@ export const GET: APIRoute = async ({ site, url }) => {
          });
       }
 
+      // IPO calendar/directory hub
+      urls.push(`  <url>
+    <loc>${escapeXml(siteUrl)}/jadwal-ipo</loc>
+    <lastmod>${currentDate}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>`);
+
       // Emiten hub page
       urls.push(`  <url>
     <loc>${escapeXml(siteUrl)}/emiten</loc>

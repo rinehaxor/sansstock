@@ -33,6 +33,9 @@ interface PriceData {
    weekLow52: number;
    marketState: string;
    name: string;
+   peRatio: number | null;
+   pbRatio: number | null;
+   epsTtm: number | null;
 }
 
 interface EmitenPriceClientProps {
@@ -89,6 +92,9 @@ function normalizePriceData(ticker: string, raw: any): PriceData | null {
          weekLow52: raw.weekLow52 ?? 0,
          marketState: raw.marketState ?? 'CLOSED',
          name: raw.name || ticker,
+         peRatio: raw.peRatio ?? null,
+         pbRatio: raw.pbRatio ?? null,
+         epsTtm: raw.epsTtm ?? null,
       };
    }
 
@@ -119,6 +125,9 @@ function normalizePriceData(ticker: string, raw: any): PriceData | null {
          weekHigh52: meta.fiftyTwoWeekHigh ?? 0,
          weekLow52: meta.fiftyTwoWeekLow ?? 0,
          marketState: meta.marketState ?? 'CLOSED',
+         peRatio: null,
+         pbRatio: null,
+         epsTtm: null,
       };
    }
 
@@ -318,6 +327,18 @@ export default function EmitenPriceClient({ ticker, companyName, sector, industr
             <div className="bg-gray-50/70 p-2.5 sm:p-3 rounded-lg">
                <p className="text-xs text-gray-500 font-medium mb-0.5">52W Low</p>
                <p className="text-sm sm:text-base font-semibold text-gray-900">{data.weekLow52 > 0 ? `Rp ${formatNum(data.weekLow52)}` : '-'}</p>
+            </div>
+            <div className="bg-gray-50/70 p-2.5 sm:p-3 rounded-lg">
+               <p className="text-xs text-gray-500 font-medium mb-0.5">PER (P/E)</p>
+               <p className="text-sm sm:text-base font-semibold text-gray-900">{data.peRatio !== null && data.peRatio > 0 ? `${data.peRatio.toFixed(2)}x` : '-'}</p>
+            </div>
+            <div className="bg-gray-50/70 p-2.5 sm:p-3 rounded-lg">
+               <p className="text-xs text-gray-500 font-medium mb-0.5">PBV (P/B)</p>
+               <p className="text-sm sm:text-base font-semibold text-gray-900">{data.pbRatio !== null && data.pbRatio > 0 ? `${data.pbRatio.toFixed(2)}x` : '-'}</p>
+            </div>
+            <div className="bg-gray-50/70 p-2.5 sm:p-3 rounded-lg">
+               <p className="text-xs text-gray-500 font-medium mb-0.5">EPS (TTM)</p>
+               <p className="text-sm sm:text-base font-semibold text-gray-900">{data.epsTtm !== null ? `Rp ${formatNum(data.epsTtm)}` : '-'}</p>
             </div>
          </div>
       </div>

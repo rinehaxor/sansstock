@@ -1,0 +1,271 @@
+---
+export const prerender = false;
+
+import Layout from '../layouts/Layout.astro';
+import sql from '../lib/db';
+
+const siteUrl = import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321');
+const normalizedSiteUrl = siteUrl.replace(/\/$/, '');
+
+const searchParams = Astro.url.searchParams;
+const page = Math.max(1, parseInt(searchParams.get('page') || '1'));
+const yearFilter = searchParams.get('year') || '';
+const search = (searchParams.get('q') || '').trim();
+const sortField = ['ipo_date', 'ticker_symbol', 'company_name', 'ipo_price'].includes(searchParams.get('sort') || '')
+  ? (searchParams.get('sort') as string)
+  : 'ipo_date';
+const sortDir = searchParams.get('dir') === 'asc' ? 'asc' : 'desc';
+const limit = 25;
+const offset = (page - 1) * limit;
+
+// Available years for the filter tabs (derived from actual data, so it never shows an empty year as if it had listings)
+const yearsResult = await sql<any[]>`
+  SELECT DISTINCT EXTRACT(YEAR FROM ipo_date)::int as year
+  FROM ipo_listings
+  ORDER BY year DESC
+`;
+const availableYears: number[] = yearsResult.map((r: any) => r.year);
+
+const whereParts: string[] = [];
+const whereParams: any[] = [];
+let paramIndex = 1;
+
+if (yearFilter && /^\d{4}$/.test(yearFilter)) {
+  whereParts.push(`EXTRACT(YEAR FROM ipo_date) = $${paramIndex++}`);
+  whereParams.push(parseInt(yearFilter));
+}
+
+if (search) {
+  whereParts.push(`(ticker_symbol ILIKE $${paramIndex} OR company_name ILIKE $${paramIndex})`);
+  whereParams.push(`%${search.replace(/[%_\\]/g, '')}%`);
+  paramIndex++;
+}
+
+const whereClause = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
+
+const listQuery = `
+  SELECT id, ticker_symbol, company_name, ipo_date, general_sector, specific_sector,
+         shares_offered, ipo_price, lead_underwriter
+  FROM ipo_listings
+  ${whereClause}
+  ORDER BY ${sortField} ${sortDir === 'asc' ? 'ASC' : 'DESC'} NULLS LAST
+  LIMIT $${paramIndex++} OFFSET $${paramIndex++}
+`;
+const ipoListings = await sql.unsafe(listQuery, [...whereParams, limit, offset]);
+
+const countQuery = `SELECT COUNT(*) as count FROM ipo_listings ${whereClause}`;
+const countResult = await sql.unsafe(countQuery, whereParams);
+const totalCount = parseInt(countResult[0]?.count || '0');
+const totalPages = Math.max(1, Math.ceil(totalCount / limit));
+
+const pageTitle = yearFilter ? `Jadwal & Riwayat IPO ${yearFilter} - EmitenHub` : 'Jadwal & Riwayat IPO BEI - EmitenHub';
+const pageDescription = `Direktori lengkap IPO (Initial Public Offering) di Bursa Efek Indonesia: tanggal listing, harga IPO, sektor, dan underwriter untuk ${totalCount}+ emiten.`;
+
+function formatDate(dateStr: string): string {
+  return new Date(dateStr).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function formatRupiah(n: number | null): string {
+  if (n === null || n === undefined) return '-';
+  return `Rp ${Number(n).toLocaleString('id-ID')}`;
+}
+
+function sortLink(field: string): string {
+  const params = new URLSearchParams(searchParams);
+  const nextDir = sortField === field && sortDir === 'desc' ? 'asc' : 'desc';
+  params.set('sort', field);
+  params.set('dir', nextDir);
+  params.delete('page');
+  return `/jadwal-ipo?${params.toString()}`;
+}
+
+function pageLink(targetPage: number): string {
+  const params = new URLSearchParams(searchParams);
+  params.set('page', String(targetPage));
+  return `/jadwal-ipo?${params.toString()}`;
+}
+
+function yearLink(year: string): string {
+  const params = new URLSearchParams();
+  if (year) params.set('year', year);
+  if (sortField !== 'ipo_date') params.set('sort', sortField);
+  if (sortDir !== 'desc') params.set('dir', sortDir);
+  return year ? `/jadwal-ipo?${params.toString()}` : '/jadwal-ipo';
+}
+---
+
+<Layout title={pageTitle} description={pageDescription} keywords="jadwal ipo, ipo bursa efek indonesia, ipo bei, daftar ipo, ipo saham baru">
+  <Fragment slot="head">
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <link rel="canonical" href={`${normalizedSiteUrl}/jadwal-ipo${yearFilter ? `?year=${yearFilter}` : ''}`} />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={pageDescription} />
+    <meta property="og:url" content={`${normalizedSiteUrl}/jadwal-ipo`} />
+    <meta property="og:site_name" content="EmitenHub" />
+    <meta property="og:locale" content="id_ID" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={pageTitle} />
+    <meta name="twitter:description" content={pageDescription} />
+
+    <script type="application/ld+json" set:html={JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "Beranda", "item": normalizedSiteUrl },
+        { "@type": "ListItem", "position": 2, "name": "Jadwal IPO", "item": `${normalizedSiteUrl}/jadwal-ipo` }
+      ]
+    })} />
+
+    <script type="application/ld+json" set:html={JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "CollectionPage",
+      "name": pageTitle,
+      "description": pageDescription,
+      "url": `${normalizedSiteUrl}/jadwal-ipo`,
+      "mainEntity": {
+        "@type": "ItemList",
+        "numberOfItems": totalCount,
+        "itemListElement": ipoListings.map((ipo: any, index: number) => ({
+          "@type": "ListItem",
+          "position": offset + index + 1,
+          "item": {
+            "@type": "Event",
+            "name": `IPO ${ipo.company_name} (${ipo.ticker_symbol})`,
+            "startDate": ipo.ipo_date,
+            "eventAttendanceMode": "https://schema.org/OnlineEventAttendanceMode",
+            "eventStatus": "https://schema.org/EventScheduled",
+            "location": {
+              "@type": "VirtualLocation",
+              "url": "https://www.idx.co.id"
+            },
+            "url": `${normalizedSiteUrl}/emiten/${ipo.ticker_symbol.toLowerCase()}`,
+            "organizer": ipo.lead_underwriter ? { "@type": "Organization", "name": ipo.lead_underwriter } : undefined
+          }
+        }))
+      }
+    })} />
+  </Fragment>
+
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <nav class="mb-6 text-sm text-gray-600" aria-label="Breadcrumb">
+      <a href="/" class="hover:text-gray-900">Beranda</a>
+      <span class="mx-2">/</span>
+      <span class="text-gray-900">Jadwal IPO</span>
+    </nav>
+
+    <div class="mb-6">
+      <h1 class="text-3xl sm:text-4xl font-bold text-gray-900 mb-3">Jadwal & Riwayat IPO Bursa Efek Indonesia</h1>
+      <p class="text-gray-600 max-w-3xl">
+        Direktori lengkap Initial Public Offering (IPO) di BEI — tanggal listing, harga IPO, sektor, dan underwriter.
+        Total {totalCount} emiten tercatat. Klik ticker untuk melihat profil, harga terkini, dan berita terkait.
+      </p>
+    </div>
+
+    <!-- Year filter tabs -->
+    <div class="flex flex-wrap gap-2 mb-6">
+      <a
+        href={yearLink('')}
+        class={`px-4 py-1.5 rounded-full text-sm font-medium border transition-colors ${!yearFilter ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300'}`}
+      >
+        Semua Tahun
+      </a>
+      {availableYears.map((year: number) => (
+        <a
+          href={yearLink(String(year))}
+          class={`px-4 py-1.5 rounded-full text-sm font-medium border transition-colors ${yearFilter === String(year) ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300'}`}
+        >
+          {year}
+        </a>
+      ))}
+    </div>
+
+    <!-- Search -->
+    <form action="/jadwal-ipo" method="get" class="mb-6 flex gap-2 max-w-md">
+      {yearFilter && <input type="hidden" name="year" value={yearFilter} />}
+      <input
+        type="text"
+        name="q"
+        value={search}
+        placeholder="Cari ticker atau nama perusahaan..."
+        class="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+      />
+      <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors">
+        Cari
+      </button>
+    </form>
+
+    {ipoListings.length > 0 ? (
+      <div class="bg-white rounded-xl border border-gray-200 overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b border-gray-200 bg-gray-50 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">
+              <th class="px-4 py-3">
+                <a href={sortLink('ticker_symbol')} class="hover:text-blue-600">Ticker {sortField === 'ticker_symbol' && (sortDir === 'asc' ? '↑' : '↓')}</a>
+              </th>
+              <th class="px-4 py-3">
+                <a href={sortLink('company_name')} class="hover:text-blue-600">Perusahaan {sortField === 'company_name' && (sortDir === 'asc' ? '↑' : '↓')}</a>
+              </th>
+              <th class="px-4 py-3">
+                <a href={sortLink('ipo_date')} class="hover:text-blue-600">Tanggal IPO {sortField === 'ipo_date' && (sortDir === 'asc' ? '↑' : '↓')}</a>
+              </th>
+              <th class="px-4 py-3">Sektor</th>
+              <th class="px-4 py-3 text-right">
+                <a href={sortLink('ipo_price')} class="hover:text-blue-600">Harga IPO {sortField === 'ipo_price' && (sortDir === 'asc' ? '↑' : '↓')}</a>
+              </th>
+              <th class="px-4 py-3 text-right">Saham Ditawarkan</th>
+              <th class="px-4 py-3">Underwriter</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            {ipoListings.map((ipo: any) => (
+              <tr class="hover:bg-gray-50 transition-colors">
+                <td class="px-4 py-3">
+                  <a href={`/emiten/${ipo.ticker_symbol.toLowerCase()}`} class="font-semibold text-blue-600 hover:underline">
+                    {ipo.ticker_symbol}
+                  </a>
+                </td>
+                <td class="px-4 py-3 text-gray-900">{ipo.company_name}</td>
+                <td class="px-4 py-3 text-gray-600 whitespace-nowrap">{formatDate(ipo.ipo_date)}</td>
+                <td class="px-4 py-3 text-gray-600">{ipo.general_sector || '-'}</td>
+                <td class="px-4 py-3 text-right text-gray-900 whitespace-nowrap">{formatRupiah(ipo.ipo_price)}</td>
+                <td class="px-4 py-3 text-right text-gray-600 whitespace-nowrap">{ipo.shares_offered ? Number(ipo.shares_offered).toLocaleString('id-ID') : '-'}</td>
+                <td class="px-4 py-3 text-gray-600">{ipo.lead_underwriter || '-'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    ) : (
+      <div class="bg-white rounded-xl border border-gray-200 p-12 text-center">
+        <p class="text-gray-500">Tidak ada IPO yang cocok dengan filter ini.</p>
+      </div>
+    )}
+
+    <!-- Pagination -->
+    {totalPages > 1 && (
+      <div class="flex items-center justify-center gap-2 mt-8">
+        {page > 1 && (
+          <a href={pageLink(page - 1)} class="px-3 py-1.5 rounded-lg border border-gray-200 text-sm text-gray-600 hover:border-blue-300">
+            ← Sebelumnya
+          </a>
+        )}
+        <span class="px-3 py-1.5 text-sm text-gray-500">Halaman {page} dari {totalPages}</span>
+        {page < totalPages && (
+          <a href={pageLink(page + 1)} class="px-3 py-1.5 rounded-lg border border-gray-200 text-sm text-gray-600 hover:border-blue-300">
+            Selanjutnya →
+          </a>
+        )}
+      </div>
+    )}
+
+    <div class="mt-8 bg-blue-50 border border-blue-100 rounded-xl px-5 py-4">
+      <p class="text-sm text-gray-700">
+        Cari analisis performa underwriter berdasarkan IPO yang pernah ditangani? Lihat
+        <a href="/underwriters" class="text-blue-600 hover:underline font-medium">History Underwriter IPO</a>.
+      </p>
+    </div>
+  </div>
+</Layout>
