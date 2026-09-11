@@ -47,6 +47,8 @@ export interface EmitenPrice {
    peRatio: number | null;
    pbRatio: number | null;
    epsTtm: number | null;
+   sector: string | null;
+   industry: string | null;
 }
 
 export interface EmitenHistoryPoint {
@@ -234,7 +236,7 @@ async function fetchPriceFromTradingView(ticker: string): Promise<EmitenPrice | 
          },
          body: JSON.stringify({
             symbols: { tickers: [`IDX:${cleanTicker}`] },
-            columns: ['name', 'close', 'change', 'change_abs', 'volume', 'high', 'low', 'open', 'market_cap_basic', 'price_52_week_high', 'price_52_week_low', 'price_earnings_ttm', 'price_book_ratio', 'earnings_per_share_basic_ttm'],
+            columns: ['name', 'close', 'change', 'change_abs', 'volume', 'high', 'low', 'open', 'market_cap_basic', 'price_52_week_high', 'price_52_week_low', 'price_earnings_ttm', 'price_book_ratio', 'earnings_per_share_basic_ttm', 'description', 'sector', 'industry'],
          }),
          signal: controller.signal,
       });
@@ -261,11 +263,16 @@ async function fetchPriceFromTradingView(ticker: string): Promise<EmitenPrice | 
       const peRatio = typeof d[11] === 'number' ? d[11] : null;
       const pbRatio = typeof d[12] === 'number' ? d[12] : null;
       const epsTtm = typeof d[13] === 'number' ? d[13] : null;
+      const companyName = typeof d[14] === 'string' && d[14] ? d[14] : cleanTicker;
+      const sector = typeof d[15] === 'string' ? d[15] : null;
+      const industry = typeof d[16] === 'string' ? d[16] : null;
       const prevClose = price - change;
 
       return {
          ticker: cleanTicker,
-         name: cleanTicker,
+         name: companyName,
+         sector,
+         industry,
          price,
          priceFormatted: `Rp ${price.toLocaleString('id-ID')}`,
          change,
@@ -361,7 +368,9 @@ export async function getEmitenPrice(ticker: string): Promise<EmitenPrice | null
 
          const result: EmitenPrice = {
             ticker: cleanTicker,
-            name: cleanTicker,
+            name: meta.longName || meta.shortName || cleanTicker,
+            sector: null,
+            industry: null,
             price,
             priceFormatted: `Rp ${price.toLocaleString('id-ID')}`,
             change,
@@ -489,7 +498,7 @@ export async function getMultipleEmitenPrices(tickers: string[]): Promise<Record
          },
          body: JSON.stringify({
             symbols: { tickers: formattedTickers },
-            columns: ['name', 'close', 'change', 'change_abs', 'volume', 'high', 'low', 'open', 'market_cap_basic', 'price_52_week_high', 'price_52_week_low', 'price_earnings_ttm', 'price_book_ratio', 'earnings_per_share_basic_ttm'],
+            columns: ['name', 'close', 'change', 'change_abs', 'volume', 'high', 'low', 'open', 'market_cap_basic', 'price_52_week_high', 'price_52_week_low', 'price_earnings_ttm', 'price_book_ratio', 'earnings_per_share_basic_ttm', 'description', 'sector', 'industry'],
          }),
       });
 
@@ -516,11 +525,16 @@ export async function getMultipleEmitenPrices(tickers: string[]): Promise<Record
             const peRatio = typeof d[11] === 'number' ? d[11] : null;
             const pbRatio = typeof d[12] === 'number' ? d[12] : null;
             const epsTtm = typeof d[13] === 'number' ? d[13] : null;
+            const companyName = typeof d[14] === 'string' && d[14] ? d[14] : ticker;
+            const sector = typeof d[15] === 'string' ? d[15] : null;
+            const industry = typeof d[16] === 'string' ? d[16] : null;
             const prevClose = price - change;
 
             const priceObj: EmitenPrice = {
                ticker,
-               name: ticker,
+               name: companyName,
+               sector,
+               industry,
                price,
                priceFormatted: `Rp ${price.toLocaleString('id-ID')}`,
                change,

@@ -108,6 +108,8 @@ if (underwriters && underwriters.length > 0) {
 // Sort by total IPOs descending by default
 underwritersWithStats.sort((a: any, b: any) => b.total_ipos - a.total_ipos);
 
+const siteUrl = (import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321')).replace(/\/$/, '');
+
 // Calculate totals for display
 const totalIPOs = underwritersWithStats.reduce((sum: number, uw: any) => sum + uw.total_ipos, 0);
 const avgIPOsPerUnderwriter = underwritersWithStats.length > 0 
@@ -123,11 +125,14 @@ console.log('Final underwritersWithStats:', {
 });
 ---
 
-<Layout 
+<Layout
 	title="History Underwriter IPO - Analisis Performa IPO BEI/IHSG"
 	description="Lihat history dan performa IPO yang ditangani oleh berbagai underwriter di Bursa Efek Indonesia (BEI/IHSG). Analisis performa IPO berdasarkan periode waktu."
 	keywords="underwriter IPO, history IPO, performa IPO, BEI, IHSG, Bursa Efek Indonesia, analisis IPO"
 >
+	<Fragment slot="head">
+		<link rel="canonical" href={`${siteUrl}/underwriters`} />
+	</Fragment>
 	<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
 		<!-- Header -->
 		<div class="mb-8">

@@ -226,7 +226,7 @@ export default function EmitenPriceClient({ ticker, companyName, sector, industr
                </div>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-5 border-t border-gray-100">
-               {[...Array(8)].map((_, i) => (
+               {[...Array(11)].map((_, i) => (
                   <div key={i}>
                      <div className="h-3 bg-gray-100 rounded w-16 mb-1" />
                      <div className="h-4 bg-gray-200 rounded w-24" />

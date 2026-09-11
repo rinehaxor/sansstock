@@ -16,9 +16,10 @@ export const GET: APIRoute = async () => {
          LIMIT 1000
       `,
       sql`
-         SELECT url, alt_text, description, created_at 
-         FROM media 
-         ORDER BY created_at DESC 
+         SELECT file_url as url, alt_text, description, created_at
+         FROM media_metadata
+         WHERE file_url IS NOT NULL
+         ORDER BY created_at DESC
          LIMIT 500
       `,
    ]);

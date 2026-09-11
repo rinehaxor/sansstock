@@ -44,7 +44,10 @@ const relatedArticles = await sql`
   LIMIT 10
 `;
 
-const companyName = profile?.name || price?.name || tickerUpper;
+// Prefer the real company name from the TradingView-sourced price object (e.g. "PT Bank
+// Central Asia Tbk") over `profile`, whose DB-backed lookup has no name/sector columns to
+// draw from and always falls back to the bare ticker.
+const companyName = (price?.name && price.name !== tickerUpper ? price.name : profile?.name) || tickerUpper;
 // Normalize to strip trailing slash (Astro.site.href always ends with "/") to avoid a double
 // slash before "/emiten/...", and always canonicalize to lowercase to match the linked URL.
 const siteUrl = (Astro.site?.href ?? Astro.url.origin).replace(/\/$/, '');
@@ -174,8 +177,8 @@ function formatNum(n: number): string {
             client:load
             ticker={tickerUpper}
             companyName={companyName}
-            sector={profile?.sector}
-            industry={profile?.industry}
+            sector={price?.sector || profile?.sector}
+            industry={price?.industry || profile?.industry}
             serverData={price ?? null}
           />
         </div>
@@ -330,16 +333,16 @@ function formatNum(n: number): string {
           <div class="bg-white rounded-xl border border-gray-200 p-5">
             <h3 class="text-sm font-bold text-gray-900 mb-4">Info Perusahaan</h3>
             <dl class="space-y-3 text-sm">
-              {profile.sector && profile.sector !== '-' && (
+              {(price?.sector || profile.sector) && (price?.sector || profile.sector) !== '-' && (
                 <div class="flex justify-between gap-2">
                   <dt class="text-gray-500 shrink-0">Sektor</dt>
-                  <dd class="text-gray-900 font-medium text-right">{profile.sector}</dd>
+                  <dd class="text-gray-900 font-medium text-right">{price?.sector || profile.sector}</dd>
                 </div>
               )}
-              {profile.industry && profile.industry !== '-' && (
+              {(price?.industry || profile.industry) && (price?.industry || profile.industry) !== '-' && (
                 <div class="flex justify-between gap-2">
                   <dt class="text-gray-500 shrink-0">Industri</dt>
-                  <dd class="text-gray-900 font-medium text-right">{profile.industry}</dd>
+                  <dd class="text-gray-900 font-medium text-right">{price?.industry || profile.industry}</dd>
                 </div>
               )}
               {profile.city && (

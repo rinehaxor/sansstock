@@ -127,23 +127,12 @@ function yearLink(year: string): string {
       "url": `${normalizedSiteUrl}/jadwal-ipo`,
       "mainEntity": {
         "@type": "ItemList",
-        "numberOfItems": totalCount,
+        "numberOfItems": ipoListings.length,
         "itemListElement": ipoListings.map((ipo: any, index: number) => ({
           "@type": "ListItem",
           "position": offset + index + 1,
-          "item": {
-            "@type": "Event",
-            "name": `IPO ${ipo.company_name} (${ipo.ticker_symbol})`,
-            "startDate": ipo.ipo_date,
-            "eventAttendanceMode": "https://schema.org/OnlineEventAttendanceMode",
-            "eventStatus": "https://schema.org/EventScheduled",
-            "location": {
-              "@type": "VirtualLocation",
-              "url": "https://www.idx.co.id"
-            },
-            "url": `${normalizedSiteUrl}/emiten/${ipo.ticker_symbol.toLowerCase()}`,
-            "organizer": ipo.lead_underwriter ? { "@type": "Organization", "name": ipo.lead_underwriter } : undefined
-          }
+          "name": `${ipo.company_name} (${ipo.ticker_symbol})`,
+          "url": `${normalizedSiteUrl}/emiten/${ipo.ticker_symbol.toLowerCase()}`
         }))
       }
     })} />

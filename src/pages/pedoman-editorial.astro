@@ -3,7 +3,7 @@ export const prerender = false;
 
 import Layout from '../layouts/Layout.astro';
 
-const siteUrl = import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321');
+const siteUrl = (import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321')).replace(/\/$/, '');
 const pageTitle = 'Pedoman Editorial & Kebijakan Koreksi - EmitenHub';
 const pageDescription = 'Proses editorial, standar peninjauan, dan kebijakan koreksi konten di EmitenHub.com.';
 

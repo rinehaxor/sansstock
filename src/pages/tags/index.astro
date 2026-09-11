@@ -31,6 +31,23 @@ const activeTags = tags.filter((t: any) => Number(t.article_count) > 0);
             { "@type": "ListItem", "position": 2, "name": "Tag", "item": `${normalizedSiteUrl}/tags` }
          ]
       })} />
+      <script type="application/ld+json" set:html={JSON.stringify({
+         "@context": "https://schema.org",
+         "@type": "CollectionPage",
+         "name": pageTitle,
+         "description": pageDescription,
+         "url": `${normalizedSiteUrl}/tags`,
+         "mainEntity": {
+            "@type": "ItemList",
+            "numberOfItems": activeTags.length,
+            "itemListElement": activeTags.map((tag: any, index: number) => ({
+               "@type": "ListItem",
+               "position": index + 1,
+               "name": tag.name,
+               "url": `${normalizedSiteUrl}/tags/${tag.slug}`
+            }))
+         }
+      })} />
    </Fragment>
 
    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">

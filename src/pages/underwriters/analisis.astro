@@ -8,7 +8,7 @@ import UnderwriterAIChat from '../../components/UnderwriterAIChat';
 import UnderwriterAnalysis from '../../components/UnderwriterAnalysis';
 
 // SEO metadata
-const siteUrl = import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321');
+const siteUrl = (import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321')).replace(/\/$/, '');
 const pageUrl = `${siteUrl}/underwriters/analisis`;
 const pageTitle = 'Analisis Performa Underwriter - EmitenHub';
 const pageDescription = 'Analisis performa gabungan dari multiple underwriter IPO. Bandingkan performa ketika 1-3 underwriter bekerja sama menangani IPO di Bursa Efek Indonesia (BEI/IHSG).';

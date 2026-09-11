@@ -158,7 +158,7 @@ const sortedIpoListings = [...ipoListings].sort((a: any, b: any) => {
 const availablePeriods = Object.keys(performanceByPeriod).map(p => parseInt(p)).sort((a, b) => a - b);
 
 // SEO metadata
-const siteUrl = import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321');
+const siteUrl = (import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321')).replace(/\/$/, '');
 const pageUrl = `${siteUrl}/underwriters/${slug}`;
 const pageTitle = `${underwriter.name} - History IPO Underwriter`;
 const pageDescription = `History lengkap IPO yang ditangani oleh ${underwriter.name}. Lihat daftar IPO, performa, dan statistik lengkap di Bursa Efek Indonesia (BEI/IHSG).`;
