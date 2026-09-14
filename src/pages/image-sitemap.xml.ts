@@ -2,10 +2,14 @@ import type { APIRoute } from 'astro';
 import sql from '../lib/db';
 
 export const GET: APIRoute = async () => {
-   // Fetch data in parallel using PostgreSQL
-   const [articles, mediaImages] = await Promise.all([
-      sql`
-         SELECT 
+   // Fetch data using PostgreSQL. NOTE: this used to also pull `media_metadata` directly and
+   // point every one of those entries at `${siteUrl}/media` as the parent <loc> -- but no
+   // `/media` page exists on this site (it 404s), so all ~500 of those rows both duplicated the
+   // same broken <loc> and violated the image-sitemap protocol (each <url> must be a real,
+   // indexable page). Article thumbnails already give every image sitemap entry a real,
+   // existing parent page, so that's the only source we emit here.
+   const articles = await sql`
+         SELECT
             a.id, a.slug, a.title, a.thumbnail_url, a.published_at, a.updated_at,
             json_build_object('slug', c.slug) as categories
          FROM articles a
@@ -14,15 +18,7 @@ export const GET: APIRoute = async () => {
            AND a.thumbnail_url IS NOT NULL
          ORDER BY a.published_at DESC
          LIMIT 1000
-      `,
-      sql`
-         SELECT file_url as url, alt_text, description, created_at
-         FROM media_metadata
-         WHERE file_url IS NOT NULL
-         ORDER BY created_at DESC
-         LIMIT 500
-      `,
-   ]);
+      `;
 
    // Helper function to normalize URL (remove trailing slash)
    const normalizeUrl = (urlStr: string): string => {
@@ -38,47 +34,33 @@ export const GET: APIRoute = async () => {
       return unsafe.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
    }
 
-   // Build image sitemap XML
+   // Build image sitemap XML. One <url> per distinct article page (deduped by id, since
+   // an article can only have one thumbnail_url today) with an ISO 8601 <lastmod> -- the prior
+   // version interpolated the raw Postgres Date object into the template literal, which calls
+   // its implicit .toString() and emits a non-standard "Mon Sep 14 2026 ... GMT+0800 (China
+   // Standard Time)" string instead of a proper timestamp.
    const imageEntries = [];
+   const seenArticleIds = new Set<number>();
 
-   // Add article thumbnails
    if (articles) {
       for (const article of articles) {
-         if (article.thumbnail_url) {
-            const articleUrl = `${siteUrl}/${article.categories?.slug || 'artikel'}/${article.id}/${article.slug}`;
-            const imageUrl = article.thumbnail_url.startsWith('http') ? article.thumbnail_url : `${siteUrl}${article.thumbnail_url}`;
+         if (!article.thumbnail_url || seenArticleIds.has(article.id)) continue;
+         seenArticleIds.add(article.id);
 
-            imageEntries.push(`
+         const articleUrl = `${siteUrl}/${article.categories?.slug || 'artikel'}/${article.id}/${article.slug}`;
+         const imageUrl = article.thumbnail_url.startsWith('http') ? article.thumbnail_url : `${siteUrl}${article.thumbnail_url}`;
+         const lastmod = new Date(article.updated_at || article.published_at).toISOString();
+
+         imageEntries.push(`
   <url>
     <loc>${articleUrl}</loc>
     <image:image>
-      <image:loc>${imageUrl}</image:loc>
+      <image:loc>${escapeXml(imageUrl)}</image:loc>
       <image:title>${escapeXml(article.title)}</image:title>
       <image:caption>${escapeXml(article.title)}</image:caption>
     </image:image>
-    <lastmod>${article.updated_at || article.published_at}</lastmod>
+    <lastmod>${lastmod}</lastmod>
   </url>`);
-         }
-      }
-   }
-
-   // Add media library images
-   if (mediaImages) {
-      for (const media of mediaImages) {
-         if (media.url) {
-            const imageUrl = media.url.startsWith('http') ? media.url : `${siteUrl}${media.url}`;
-
-            imageEntries.push(`
-  <url>
-    <loc>${siteUrl}/media</loc>
-    <image:image>
-      <image:loc>${imageUrl}</image:loc>
-      ${media.alt_text ? `<image:title>${escapeXml(media.alt_text)}</image:title>` : ''}
-      ${media.description ? `<image:caption>${escapeXml(media.description)}</image:caption>` : ''}
-    </image:image>
-    <lastmod>${media.created_at}</lastmod>
-  </url>`);
-         }
       }
    }
 

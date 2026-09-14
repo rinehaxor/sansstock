@@ -25,27 +25,11 @@ function nameToSlug(name: string): string {
     .replace(/^-|-$/g, '');
 }
 
-interface PerformanceMetric {
-   metric_name: string;
-   metric_value: number;
-   period_days: number;
-}
-
-interface IPOListing {
-   id: number;
-   ticker_symbol: string;
-   company_name: string;
-   ipo_date: string;
-   ipo_price?: number;
-   ipo_performance_metrics?: PerformanceMetric[];
-}
-
 interface Underwriter {
    id: number;
    name: string;
    total_ipos: number;
    performance_by_period: Record<number, { avg: number; min: number; max: number; count: number }>;
-   ipo_listings: IPOListing[];
 }
 
 interface UnderwriterPerformanceProps {

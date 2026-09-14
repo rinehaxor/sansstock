@@ -117,3 +117,26 @@ export function truncateText(text: string | null | undefined, maxLength: number 
    // Potong di karakter maxLength dan tambahkan ellipsis
    return text.substring(0, maxLength).trim() + '...';
 }
+
+/**
+ * Truncate text for a <meta name="description"> tag, cutting at a word boundary so
+ * Google's ~155-160 char SERP snippet display doesn't chop a word mid-way (Google truncates
+ * with its own "..." regardless, but a clean word boundary reads better in the few cases it
+ * doesn't rewrite the snippet itself).
+ * @param text - Source description text
+ * @param maxLength - Maximum character length (default: 155)
+ */
+export function truncateMetaDescription(text: string | null | undefined, maxLength: number = 155): string {
+   if (!text) return '';
+
+   const trimmed = text.trim();
+   if (trimmed.length <= maxLength) {
+      return trimmed;
+   }
+
+   const cut = trimmed.substring(0, maxLength);
+   const lastSpace = cut.lastIndexOf(' ');
+   const atWordBoundary = lastSpace > 0 ? cut.substring(0, lastSpace) : cut;
+
+   return atWordBoundary.trim() + '...';
+}

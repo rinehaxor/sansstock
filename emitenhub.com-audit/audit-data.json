@@ -1,0 +1,165 @@
+{
+  "summary": {
+    "health_score": 64,
+    "business_type": "Publisher (Indonesian stock/IPO/market news and data, YMYL financial content)",
+    "top_findings": [
+      "Leaked AI-generation meta-commentary published live in article bodies, including a self-contradictory statistic (804.7% vs 894.7%)",
+      "Duplicate, conflicting Organization/WebSite JSON-LD with contradictory SearchAction targets on every page",
+      "Sitemap leaks disallowed /dashboard and /portal admin URLs (found independently by two agents)",
+      "Duplicate/conflicting sitemap systems (sitemap-index.xml vs sitemap.xml, zero overlap)",
+      "No stock-quote/tool page type exists for the site's highest-volume query pattern (ticker price lookups)"
+    ],
+    "quick_wins": [
+      "Strip /dashboard/* and /portal/* URLs from the sitemap generator",
+      "Fix the broken /kategori/ sitemap entry (301 -> /categories -> 404)",
+      "Consolidate duplicate Organization/WebSite JSON-LD into one canonical block",
+      "Fix the /emiten/[ticker] canonical bug (double slash + wrong case)",
+      "Grep the CMS for leaked AI meta-commentary strings and add a pre-publish linter"
+    ]
+  },
+  "categories": [
+    {
+      "name": "Technical SEO",
+      "score": 78,
+      "what_works": [
+        "Valid, reachable sitemaps (sitemap-index.xml, sitemap.xml, news-sitemap.xml)",
+        "HTTPS enforced, strong CSP/HSTS baseline",
+        "Clean URL slugs, viewport meta present",
+        "Confirmed full SSR - is_spa:true tooling flag is a false positive, non-JS crawlers see complete content"
+      ],
+      "findings": [
+        {"title": "Sitemap includes /dashboard/* and /portal/access/ URLs blocked by robots.txt", "severity": "High", "description": "17 admin/CMS URLs listed in sitemap-0.xml are Disallow'd in robots.txt and 302-redirect to a login gate.", "recommendation": "Exclude all /dashboard/* and /portal/* paths from the sitemap generator."},
+        {"title": "/kategori/ sitemap URL is a broken redirect chain (301 -> 404)", "severity": "High", "description": "curl -I https://emitenhub.com/kategori/ redirects to /categories which returns 404.", "recommendation": "Fix the redirect target or remove /kategori/ from the sitemap."},
+        {"title": "/underwriters/ missing canonical tag", "severity": "Medium", "description": "No link rel=canonical found on the underwriters listing page; a related /underwriters/analisis/ variant exists.", "recommendation": "Add a self-referencing canonical tag."},
+        {"title": "IndexNow protocol not implemented", "severity": "Medium", "description": "No IndexNow key file or robots.txt reference found.", "recommendation": "Generate an IndexNow key and call the API on publish/update of each article."},
+        {"title": "Duplicate/conflicting security headers", "severity": "Low", "description": "Article pages serve each security header twice, with two different HSTS values (one with preload, one without).", "recommendation": "Set each security header in exactly one place (recommend Cloudflare edge)."},
+        {"title": "www subdomain serves 200 instead of redirecting to apex", "severity": "Low", "description": "www.emitenhub.com returns 200 with a self-canonical instead of a host-level 301.", "recommendation": "Add a Cloudflare-level 301 redirect from www to apex."}
+      ]
+    },
+    {
+      "name": "Content Quality",
+      "score": 55,
+      "what_works": [
+        "Prose quality scores 86-97/100 on automated filler/AI-pattern/density heuristics",
+        "Strong freshness signals - accurate published/modified timestamps",
+        "Disclaimer page reasonably covers investment-risk and conflict-of-interest language"
+      ],
+      "findings": [
+        {"title": "Leaked AI-generation meta-commentary published live in article bodies", "severity": "Critical", "description": "At least 2 sampled articles contain unedited LLM assistant notes in both visible text and NewsArticle.articleBody JSON-LD, including a self-contradictory statistic (804.7% vs 894.7% profit growth) never reconciled.", "recommendation": "Full-corpus grep for leaked patterns, fix the TINS stat, add a mandatory human-editor pre-publish gate and automated linter."},
+        {"title": "Author bio pages lack verifiable expertise/experience signals", "severity": "High", "description": "/author/rio-henanto has no photo, no sameAs links, and a generic boilerplate bio reused across unrelated beats (mining, EVs, earnings).", "recommendation": "Add real photos, genuine per-author bios with credentials, and sameAs links to professional profiles."},
+        {"title": "Missing dedicated editorial policy / corrections page", "severity": "Medium", "description": "No visible editorial-review or AI-use-disclosure process beyond the general disclaimer.", "recommendation": "Add an editorial policy page describing the review process, AI-tool disclosure, and corrections handling."}
+      ]
+    },
+    {
+      "name": "On-Page SEO",
+      "score": 65,
+      "what_works": [
+        "Clean, descriptive hyphenated URL slugs",
+        "Correct title/meta description/canonical on sampled indexable pages"
+      ],
+      "findings": [
+        {"title": "Broken/mismatched canonical on /emiten/[ticker] pages", "severity": "High", "description": "Canonical tag emits https://emitenhub.com//emiten/BBCA - double slash plus uppercase mismatch against the lowercase served URL.", "recommendation": "Fix canonical generation to emit a single slash and lowercase ticker matching the actual route."},
+        {"title": "2,260 /tags/* archive pages at doorway-content-risk scale", "severity": "Medium", "description": "71% of sitemap.xml is programmatic tag-archive pages, many likely with only 1-2 linked articles.", "recommendation": "Audit tag-page content depth; noindex or canonicalize sparse tags."},
+        {"title": "Trailing-slash and non-trailing-slash article URLs both return 200", "severity": "Low", "description": "Soft duplication risk, mitigated by a consistent canonical tag.", "recommendation": "Pick one canonical URL form and 301-redirect the other."}
+      ]
+    },
+    {
+      "name": "Schema / Structured Data",
+      "score": 50,
+      "what_works": [
+        "NewsArticle implementation is strong - all required/recommended properties present and correctly typed",
+        "BreadcrumbList well-formed on article and underwriter pages",
+        "FinancialService correctly used on underwriter (securities firm) pages"
+      ],
+      "findings": [
+        {"title": "Duplicate, conflicting Organization/WebSite blocks on every page", "severity": "Critical", "description": "Two WebSite blocks with contradictory SearchAction targets and up to three Organization blocks, one using the OG social image as the logo instead of the real logo file.", "recommendation": "Consolidate to one canonical Organization (stable @id) and one WebSite referencing it via @id."},
+        {"title": "JSON-LD is injected client-side only, not server-rendered", "severity": "High", "description": "Raw HTML has zero application/ld+json; schema only appears after Playwright rendering, invisible to non-JS crawlers and social scrapers.", "recommendation": "Server-render JSON-LD directly in Astro templates instead of a hydrated island."},
+        {"title": "Misleading FinancialService self-typing on homepage", "severity": "Medium", "description": "Homepage declares itself FinancialService with an OfferCatalog, misrepresenting a news/media publisher as a regulated financial services provider.", "recommendation": "Change homepage Organization @type to NewsMediaOrganization."}
+      ]
+    },
+    {
+      "name": "Performance",
+      "score": 55,
+      "what_works": [
+        "All sampled images have explicit width/height - CLS risk from images is low",
+        "Homepage/article hero images use WebP, correct srcset, and fetchpriority=high with matching preload hints",
+        "DOM size well within reasonable bounds on all sampled pages"
+      ],
+      "findings": [
+        {"title": "No certified CWV field/lab data available", "severity": "Info", "description": "No Google API key configured for PSI/CrUX; local Chromium/CDP setup issue prevented direct lab measurement. Findings below are structural proxies only.", "recommendation": "Configure a Google API key and re-run for certified 75th-percentile LCP/INP/CLS."},
+        {"title": "Heavy ad/iframe load on every page template", "severity": "High", "description": "12-20 iframes per page, dominated by googleads.g.doubleclick.net (5-12 per page) - a likely LCP/INP risk.", "recommendation": "Lazy-load below-the-fold ad slots; load ad/consent scripts async/defer."},
+        {"title": "Stock detail page lacks LCP prioritization", "severity": "Medium", "description": "/emiten/bbca scores 75/100 on preload_check.py with no fetchpriority=high element, vs 100/100 on homepage/article.", "recommendation": "Identify and prioritize the true LCP element on ticker templates, matching the proven homepage/article pattern."}
+      ]
+    },
+    {
+      "name": "AI Search Readiness (GEO)",
+      "score": 68,
+      "what_works": [
+        "robots.txt explicitly allows GPTBot, ClaudeBot, PerplexityBot, Google-Extended and other AI crawlers",
+        "llms.txt present and well-formed with attribution policy and data-freshness disclosure",
+        "Confirmed SSR - non-JS GPTBot-UA fetch returns ~95% of fully rendered content"
+      ],
+      "findings": [
+        {"title": "AI-generation meta-commentary leaking into published articles undermines AI citation trust", "severity": "Critical", "description": "Same defect as the Content Quality finding - directly suppresses AI Overviews/ChatGPT citation confidence on internally-inconsistent YMYL figures.", "recommendation": "Same remediation as Content Quality Finding 1."},
+        {"title": "Weak passage-level structure for direct AI citation", "severity": "Medium", "description": "Articles lack question-phrased headings and self-contained 134-167 word answer blocks; most H2/H3 tags are UI chrome, not content-organizing.", "recommendation": "Add a key-takeaways block near the top of each article and convert at least one subheading per article to a question format."},
+        {"title": "Sitemap inconsistency limits AI crawler discovery of evergreen content", "severity": "Medium", "description": "Static sitemap exposes disallowed admin URLs while omitting full article/emiten-profile coverage.", "recommendation": "Same remediation as the Sitemap category duplicate-system and admin-URL findings."},
+        {"title": "Absent highest-correlation brand signals: YouTube and Wikipedia", "severity": "Info", "description": "No YouTube channel or video embeds found; no verified Wikipedia entity for EmitenHub.", "recommendation": "Establish a YouTube presence and pursue Wikipedia notability over time."}
+      ]
+    }
+  ],
+  "action_plan": {
+    "phases": [
+      {
+        "name": "Phase 1: Critical Fixes",
+        "timeframe": "Week 1",
+        "items": [
+          "Audit and fix leaked AI-generation artifacts in published articles; fix the TINS profit-growth contradiction",
+          "Add a mandatory pre-publish human review gate + automated linter for AI meta-commentary",
+          "Consolidate duplicate Organization/WebSite JSON-LD into one canonical block",
+          "Strip /dashboard/* and /portal/* URLs from the sitemap generator",
+          "Resolve the duplicate sitemap systems (sitemap-index.xml vs sitemap.xml)"
+        ]
+      },
+      {
+        "name": "Phase 2: High-Impact Improvements",
+        "timeframe": "Weeks 2-3",
+        "items": [
+          "Add /emiten/[ticker] pages to the sitemap and fix their canonical bug",
+          "Fix the broken /kategori/ sitemap entry",
+          "Server-render JSON-LD instead of client-injecting it",
+          "Fix LCP prioritization on /emiten/[ticker] stock detail pages",
+          "Strengthen author verifiability with real photos, bios, and sameAs links"
+        ]
+      },
+      {
+        "name": "Phase 3: Content & Authority",
+        "timeframe": "Month 2",
+        "items": [
+          "Build a ticker/quote (Tool-type) page template with live price, chart, and financial schema",
+          "Build an evergreen 'Jadwal IPO 2026' calendar hub",
+          "Reduce/lazy-load below-the-fold ad iframes across all templates",
+          "Add key-takeaways/summary blocks and question-style sub-headings to articles",
+          "Audit the 2,260 /tags/* archive pages for thin/doorway content risk",
+          "Add an editorial policy / corrections page",
+          "Replace homepage FinancialService self-typing with NewsMediaOrganization"
+        ]
+      },
+      {
+        "name": "Phase 4: Monitoring & Iteration",
+        "timeframe": "Ongoing",
+        "items": [
+          "Configure a Google API key (PSI/CrUX/GSC/GA4) for certified field data",
+          "Implement IndexNow for faster Bing/Yandex/Naver discovery",
+          "Fix duplicate/conflicting security headers",
+          "Add a Cloudflare-level 301 from www to apex",
+          "Establish YouTube presence and pursue a verified Wikipedia entity",
+          "Run a dedicated /seo images pass for alt-text/file-size coverage"
+        ]
+      }
+    ]
+  },
+  "artifacts": {
+    "findings_dir": "findings/",
+    "screenshots_dir": "screenshots/"
+  }
+}

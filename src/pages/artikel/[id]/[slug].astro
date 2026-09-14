@@ -8,16 +8,19 @@ import sql from '../../../lib/db';
 
 const { id, slug } = Astro.params;
 
-// Validate ID parameter
+// Validate ID parameter -- a real 404, not a soft-redirect to the homepage. This route also
+// structurally matches non-article paths like /artikel/page/2 (id="page", slug="2"), which used
+// to 301 here to "/" -- a soft-404 pattern that wastes crawl budget and reads as spam-adjacent
+// to Google. Match the guard already used in [category]/[id]/[slug].astro.
 if (!id || isNaN(Number(id))) {
-  return Astro.redirect('/', 301);
+  return new Response('Article not found', { status: 404 });
 }
 
 const articleId = Number(id);
 
 // Fetch article to get category slug using PostgreSQL
 const articles = await sql`
-  SELECT 
+  SELECT
     a.id,
     a.slug,
     c.slug as category_slug
@@ -30,15 +33,15 @@ const articles = await sql`
 const article = articles[0];
 
 if (!article) {
-  return Astro.redirect('/', 301);
+  return new Response('Article not found', { status: 404 });
 }
 
 // Get category slug
 const categorySlug = article.category_slug;
 
 if (!categorySlug) {
-  // Fallback if article has no category
-  return Astro.redirect('/', 301);
+  // Article exists but has no category -- broken data, not a valid redirect target
+  return new Response('Article not found', { status: 404 });
 }
 
 // 301 Permanent Redirect to new category-based URL

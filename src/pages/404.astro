@@ -1,6 +1,11 @@
 ---
 import Layout from '../layouts/Layout.astro';
 const siteUrl = import.meta.env.SITE_URL || 'http://localhost:4321';
+
+// Explicit so this page always serves a true 404 status, including when reached via
+// Astro.rewrite('/404') from another route (e.g. /emiten/[ticker]) rather than Astro's
+// automatic not-found fallback -- a rewrite otherwise inherits a 200 by default.
+Astro.response.status = 404;
 ---
 
 <Layout 

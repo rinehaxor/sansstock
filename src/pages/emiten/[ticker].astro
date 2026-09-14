@@ -15,9 +15,11 @@ const emitenRow = await sql`
   SELECT ticker, tag_slug FROM emiten WHERE ticker = ${tickerUpper} AND is_active = true LIMIT 1
 `;
 
-// Jika tidak ada di DB, return 404
+// Jika tidak ada di DB, return 404 -- rewrite (not redirect) so this serves a direct 404
+// status on the requested URL itself, matching /saham/[id] and /artikel/[id] behavior instead
+// of a 302 to a /404 page that used to serve 200.
 if (!emitenRow || emitenRow.length === 0) {
-  return Astro.redirect('/404');
+  return Astro.rewrite('/404');
 }
 
 const tagSlug = emitenRow[0]?.tag_slug ?? tickerUpper.toLowerCase();
