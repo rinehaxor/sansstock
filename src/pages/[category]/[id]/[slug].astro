@@ -18,9 +18,11 @@ import AuthorByline from '../../../components/AuthorByline.astro';
 import AuthorCard from '../../../components/AuthorCard.astro';
 const { category, id, slug } = Astro.params;
 
-// Validate ID parameter
+// Validate ID parameter -- a real 404, not a soft-redirect to the homepage (that was
+// telling Google "this URL doesn't exist, go look at the homepage instead", which reads
+// as a spam-adjacent pattern and wastes crawl budget instead of just saying 404).
 if (!id || isNaN(Number(id))) {
-  return Astro.redirect('/', 301);
+  return new Response('Article not found', { status: 404 });
 }
 
 const articleId = Number(id);
@@ -47,7 +49,7 @@ const articles = await sql`
 const article = articles[0];
 
 if (!article) {
-  return Astro.redirect('/', 301);
+  return new Response('Article not found', { status: 404 });
 }
 
 // Get category slug from article

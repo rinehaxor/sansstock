@@ -9,6 +9,17 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
       return Response.redirect(context.url.toString().replace('http://', 'https://'), 301);
    }
 
+   // Canonicalize trailing slashes: astro.config.mjs has no trailingSlash setting, and in
+   // 'server' output mode that means both /foo and /foo/ serve 200 with no redirect between
+   // them -- two indexable URLs for the same content. Enforce no-trailing-slash except for
+   // the root path itself and API routes (some client code may fetch those with a slash).
+   const { pathname } = context.url;
+   if (pathname.length > 1 && pathname.endsWith('/') && !pathname.startsWith('/api/')) {
+      const target = new URL(context.url.toString());
+      target.pathname = pathname.slice(0, -1);
+      return Response.redirect(target.toString(), 301);
+   }
+
    const response = await next();
 
    // Set long cache headers untuk _image endpoint (Astro image optimization)

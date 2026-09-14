@@ -8,7 +8,7 @@ import { sanitizeSlug } from '../../lib/sanitize';
 
 const param = Astro.params.id;
 if (!param) {
-  return Astro.redirect('/underwriters');
+  return new Response('Underwriter not found', { status: 404 });
 }
 
 // Check if param is a number (old ID-based URL) - redirect to slug-based URL
@@ -24,7 +24,7 @@ if (!Number.isNaN(paramAsNumber)) {
     const slug = sanitizeSlug(oldUnderwriter.name);
     return Astro.redirect(`/underwriters/${slug}`, 301); // Permanent redirect
   } else {
-    return Astro.redirect('/underwriters');
+    return new Response('Underwriter not found', { status: 404 });
   }
 }
 
@@ -35,7 +35,7 @@ const slug = param;
 const allUnderwriters = await sql`SELECT id, name FROM underwriters`;
 
 if (!allUnderwriters || allUnderwriters.length === 0) {
-  return Astro.redirect('/underwriters');
+  return new Response('Underwriter not found', { status: 404 });
 }
 
 // Find underwriter by matching slug
@@ -45,7 +45,7 @@ const matchingUnderwriter = allUnderwriters.find((uw: any) => {
 });
 
 if (!matchingUnderwriter) {
-  return Astro.redirect('/underwriters');
+  return new Response('Underwriter not found', { status: 404 });
 }
 
 const underwriterId = matchingUnderwriter.id;
@@ -100,7 +100,7 @@ const underwriterRows = await sql<any[]>`
 const underwriter = underwriterRows[0];
 
 if (!underwriter) {
-  return Astro.redirect('/underwriters');
+  return new Response('Underwriter not found', { status: 404 });
 }
 
 const ipoUnderwriters = underwriter.ipo_underwriters || [];

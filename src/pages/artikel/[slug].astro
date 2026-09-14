@@ -8,7 +8,7 @@ import { parse } from 'node-html-parser';
 const { slug } = Astro.params;
 
 if (!slug) {
-  return Astro.redirect('/artikel');
+  return new Response('Article not found', { status: 404 });
 }
 
 // Fetch article with category for correct redirect URL
