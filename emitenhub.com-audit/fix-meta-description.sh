@@ -17,7 +17,7 @@ if [ ! -f "$ENV_FILE" ]; then
   exit 1
 fi
 
-DATABASE_URL=$(grep -E '^DATABASE_URL=' "$ENV_FILE" | head -1 | cut -d '=' -f2-)
+DATABASE_URL=$(grep -E '^DATABASE_URL=' "$ENV_FILE" | head -1 | cut -d '=' -f2- | tr -d '\r')
 if [ -z "$DATABASE_URL" ]; then
   echo "Error: DATABASE_URL not found in $ENV_FILE." >&2
   exit 1
