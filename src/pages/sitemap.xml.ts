@@ -32,13 +32,15 @@ export const GET: APIRoute = async ({ site, url }) => {
             ORDER BY a.published_at DESC
          `,
          sql`SELECT slug, updated_at FROM categories ORDER BY name`,
-         // Only tags with >=3 published articles: fewer than that reads as thin/near-duplicate
-         // archive content (matches the noindex threshold applied on the tag page itself).
+         // Only tags with >=3 published articles, and only when the slug doesn't collide
+         // with a category (that page already owns the topic) -- matches the noindex rules
+         // applied on the tag page itself.
          sql`
             SELECT t.slug, t.updated_at
             FROM tags t
             JOIN article_tags at2 ON at2.tag_id = t.id
             JOIN articles a ON a.id = at2.article_id AND a.status = 'published'
+            WHERE NOT EXISTS (SELECT 1 FROM categories c WHERE c.slug = t.slug)
             GROUP BY t.id, t.slug, t.updated_at
             HAVING COUNT(a.id) >= 3
             ORDER BY t.slug

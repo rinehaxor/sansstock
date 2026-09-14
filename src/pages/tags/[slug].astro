@@ -22,6 +22,13 @@ if (!tag) {
    return new Response('Tag not found', { status: 404 });
 }
 
+// If a category exists with the exact same slug, that category page already owns this
+// topic (it's the site's primary taxonomy, linked from nav/breadcrumbs) -- this tag page
+// would otherwise be a near-duplicate competing for the same query. Keep it crawlable but
+// out of the index rather than fighting the category page for the same search intent.
+const collidingCategory = await sql<any[]>`SELECT id FROM categories WHERE slug = ${slug as string} LIMIT 1`;
+const hasCategoryCollision = collidingCategory.length > 0;
+
 // Site URL akan otomatis detect dari environment variable atau request
 const siteUrl = (import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321')).replace(/\/$/, '');
 const tagUrl = `${siteUrl}/tags/${tag.slug}`;
@@ -116,8 +123,9 @@ function getCategoryColor(categoryName: string): string {
 >
    <Fragment slot="head">
       {/* Robots Meta - tags with fewer than 3 published articles are thin/near-duplicate
-          archive pages, so keep them crawlable (follow) but out of the index. */}
-      {totalArticles >= 3 ? (
+          archive pages, and tags whose slug collides with a category are near-duplicates
+          of that category page -- both cases stay crawlable (follow) but out of the index. */}
+      {totalArticles >= 3 && !hasCategoryCollision ? (
          <>
             <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
             <meta name="googlebot" content="index, follow" />
