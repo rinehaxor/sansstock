@@ -26,7 +26,7 @@ if (!category) {
 
 // Site URL akan otomatis detect dari environment variable atau request
 const siteUrl = (import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321')).replace(/\/$/, '');
-const categoryUrl = `${siteUrl}/${category.slug}`;
+const categoryUrl = `${siteUrl}/categories/${category.slug}`;
 const pageTitle = `${category.name} - EmitenHub`;
 const pageDescription = category.description || `Semua artikel tentang ${category.name} di EmitenHub. Dapatkan insight terbaru dan analisis mendalam tentang ${category.name}.`;
 const pageImage = `${siteUrl}/og-image.png`;
