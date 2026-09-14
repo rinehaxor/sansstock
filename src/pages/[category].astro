@@ -1,0 +1,21 @@
+---
+export const prerender = false;
+
+import sql from '../lib/db';
+
+// Article URLs are /{category-slug}/{id}/{slug}, so the bare category segment alone
+// (e.g. /market, /pasar) never had its own page and just 404'd -- even though /categories/{slug}
+// is the real, working hub for that same category. Redirect any request for a bare segment that
+// matches a real category slug to its hub instead of letting it dead-end.
+const { category } = Astro.params;
+
+const rows = category
+   ? await sql`SELECT slug FROM categories WHERE slug = ${category} LIMIT 1`
+   : [];
+
+if (rows.length > 0) {
+   return Astro.redirect(`/categories/${rows[0].slug}`, 301);
+}
+
+return new Response('Not found', { status: 404 });
+---

@@ -9,20 +9,47 @@ const normalizedSiteUrl = siteUrl.replace(/\/$/, '');
 const pageTitle = 'Tag Berita - EmitenHub';
 const pageDescription = 'Jelajahi semua tag berita ekonomi, saham, dan analisis pasar modal Indonesia di EmitenHub.';
 
-const tags = await sql<any[]>`
-   SELECT t.id, t.name, t.slug,
-      (SELECT COUNT(*) FROM article_tags at2 JOIN articles a ON a.id = at2.article_id
-       WHERE at2.tag_id = t.id AND a.status = 'published') as article_count
-   FROM tags t
-   ORDER BY article_count DESC, t.name ASC
-`;
+// Paginated: this page used to render every active tag (2,595 and counting) twice -- once as a
+// pill, once again in the JSON-LD ItemList -- unpaginated, which is how it grew from ~450 tags /
+// well under 1MB to 2,595 tags / 1.1MB. Same fix shape the article listing already uses.
+const limit = 100;
+const pageParam = parseInt(Astro.url.searchParams.get('page') || '1', 10);
+const page = isNaN(pageParam) || pageParam < 1 ? 1 : pageParam;
+const offset = (page - 1) * limit;
 
-const activeTags = tags.filter((t: any) => Number(t.article_count) > 0);
+const [tags, totalCountResult] = await Promise.all([
+   sql<any[]>`
+      SELECT t.id, t.name, t.slug, COUNT(a.id) as article_count
+      FROM tags t
+      JOIN article_tags at2 ON at2.tag_id = t.id
+      JOIN articles a ON a.id = at2.article_id AND a.status = 'published'
+      GROUP BY t.id, t.name, t.slug
+      ORDER BY article_count DESC, t.name ASC
+      LIMIT ${limit} OFFSET ${offset}
+   `,
+   sql`
+      SELECT COUNT(*) as count FROM (
+         SELECT t.id
+         FROM tags t
+         JOIN article_tags at2 ON at2.tag_id = t.id
+         JOIN articles a ON a.id = at2.article_id AND a.status = 'published'
+         GROUP BY t.id
+      ) active_tags
+   `,
+]);
+
+const activeTags = tags;
+const totalTags = parseInt(totalCountResult[0].count);
+const totalPages = Math.max(1, Math.ceil(totalTags / limit));
+const canonicalPath = page > 1 ? `${normalizedSiteUrl}/tags?page=${page}` : `${normalizedSiteUrl}/tags`;
 ---
 
 <Layout title={pageTitle} description={pageDescription} keywords="tag berita, tag saham, tag ekonomi, EmitenHub">
    <Fragment slot="head">
-      <link rel="canonical" href={`${normalizedSiteUrl}/tags`} />
+      <meta name="robots" content="index, follow" />
+      <link rel="canonical" href={canonicalPath} />
+      {page > 1 && <link rel="prev" href={page === 2 ? `${normalizedSiteUrl}/tags` : `${normalizedSiteUrl}/tags?page=${page - 1}`} />}
+      {page < totalPages && <link rel="next" href={`${normalizedSiteUrl}/tags?page=${page + 1}`} />}
       <script type="application/ld+json" set:html={JSON.stringify({
          "@context": "https://schema.org",
          "@type": "BreadcrumbList",
@@ -36,13 +63,13 @@ const activeTags = tags.filter((t: any) => Number(t.article_count) > 0);
          "@type": "CollectionPage",
          "name": pageTitle,
          "description": pageDescription,
-         "url": `${normalizedSiteUrl}/tags`,
+         "url": canonicalPath,
          "mainEntity": {
             "@type": "ItemList",
-            "numberOfItems": activeTags.length,
+            "numberOfItems": totalTags,
             "itemListElement": activeTags.map((tag: any, index: number) => ({
                "@type": "ListItem",
-               "position": index + 1,
+               "position": offset + index + 1,
                "name": tag.name,
                "url": `${normalizedSiteUrl}/tags/${tag.slug}`
             }))
@@ -78,6 +105,22 @@ const activeTags = tags.filter((t: any) => Number(t.article_count) > 0);
          </div>
       ) : (
          <p class="text-gray-500">Belum ada tag.</p>
+      )}
+
+      {totalPages > 1 && (
+         <nav class="mt-8 flex items-center justify-center gap-4 text-sm" aria-label="Pagination">
+            {page > 1 ? (
+               <a href={page === 2 ? '/tags' : `/tags?page=${page - 1}`} class="px-4 py-2 rounded-lg border border-gray-200 hover:border-blue-300 hover:text-blue-600 transition-colors">
+                  &larr; Sebelumnya
+               </a>
+            ) : <span />}
+            <span class="text-gray-500">Halaman {page} dari {totalPages}</span>
+            {page < totalPages ? (
+               <a href={`/tags?page=${page + 1}`} class="px-4 py-2 rounded-lg border border-gray-200 hover:border-blue-300 hover:text-blue-600 transition-colors">
+                  Selanjutnya &rarr;
+               </a>
+            ) : <span />}
+         </nav>
       )}
    </div>
 </Layout>
