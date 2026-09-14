@@ -23,8 +23,9 @@ interface Article {
 }
 
 interface NewsListProps {
-   articles: string; // JSON string from Astro
-   initialPage?: number;
+   articles: string; // JSON string from Astro -- already just this page's slice
+   currentPage: number;
+   totalPages: number;
 }
 
 function formatTimeAgo(dateString: string | null): string {
@@ -42,9 +43,13 @@ function formatTimeAgo(dateString: string | null): string {
    return `${Math.floor(diffInSeconds / 2592000)} bulan yang lalu`;
 }
 
-export default function NewsList({ articles: articlesJson, initialPage = 1 }: NewsListProps) {
-   // Parse articles - memoized
-   const allArticles: Article[] = useMemo(() => {
+function pageHref(page: number): string {
+   return page <= 1 ? '/' : `/?page=${page}`;
+}
+
+export default function NewsList({ articles: articlesJson, currentPage, totalPages }: NewsListProps) {
+   // Parse articles - memoized. This is already just the current page's slice (server-paginated).
+   const paginatedArticles: Article[] = useMemo(() => {
       try {
          if (typeof articlesJson === 'string') {
             return JSON.parse(articlesJson) || [];
@@ -57,7 +62,6 @@ export default function NewsList({ articles: articlesJson, initialPage = 1 }: Ne
       return [];
    }, [articlesJson]);
 
-   const [currentPage, setCurrentPage] = useState(initialPage);
    // Inisialisasi langsung dari window.innerWidth agar tidak ada "flip" saat hydration
    const [isMobile, setIsMobile] = useState<boolean>(() => {
       if (typeof window !== 'undefined') {
@@ -65,7 +69,6 @@ export default function NewsList({ articles: articlesJson, initialPage = 1 }: Ne
       }
       return false;
    });
-   const itemsPerPage = 10;
 
    // Update isMobile on resize
    useEffect(() => {
@@ -76,12 +79,6 @@ export default function NewsList({ articles: articlesJson, initialPage = 1 }: Ne
       window.addEventListener('resize', checkMobile);
       return () => window.removeEventListener('resize', checkMobile);
    }, []);
-
-   // Pagination logic
-   const totalPages = Math.ceil(allArticles.length / itemsPerPage);
-   const startIndex = (currentPage - 1) * itemsPerPage;
-   const endIndex = startIndex + itemsPerPage;
-   const paginatedArticles = allArticles.slice(startIndex, endIndex);
 
    // Generate page numbers for pagination
    // Responsive: show fewer pages on mobile
@@ -215,14 +212,8 @@ export default function NewsList({ articles: articlesJson, initialPage = 1 }: Ne
                   <PaginationContent className="w-full max-w-full justify-center flex-wrap">
                      <PaginationItem>
                         <PaginationPrevious
-                           href="#"
-                           onClick={(e) => {
-                              e.preventDefault();
-                              if (currentPage > 1) {
-                                 setCurrentPage(currentPage - 1);
-                                 window.scrollTo({ top: 0, behavior: 'smooth' });
-                              }
-                           }}
+                           href={currentPage > 1 ? pageHref(currentPage - 1) : undefined}
+                           data-astro-prefetch="hover"
                            className={currentPage === 1 ? 'pointer-events-none opacity-50' : ''}
                         />
                      </PaginationItem>
@@ -239,12 +230,8 @@ export default function NewsList({ articles: articlesJson, initialPage = 1 }: Ne
                         return (
                            <PaginationItem key={page}>
                               <PaginationLink
-                                 href="#"
-                                 onClick={(e) => {
-                                    e.preventDefault();
-                                    setCurrentPage(page);
-                                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                                 }}
+                                 href={pageHref(page)}
+                                 data-astro-prefetch="hover"
                                  isActive={currentPage === page}
                                  className="min-w-[2.25rem]"
                               >
@@ -256,14 +243,8 @@ export default function NewsList({ articles: articlesJson, initialPage = 1 }: Ne
 
                      <PaginationItem>
                         <PaginationNext
-                           href="#"
-                           onClick={(e) => {
-                              e.preventDefault();
-                              if (currentPage < totalPages) {
-                                 setCurrentPage(currentPage + 1);
-                                 window.scrollTo({ top: 0, behavior: 'smooth' });
-                              }
-                           }}
+                           href={currentPage < totalPages ? pageHref(currentPage + 1) : undefined}
+                           data-astro-prefetch="hover"
                            className={currentPage === totalPages ? 'pointer-events-none opacity-50' : ''}
                         />
                      </PaginationItem>

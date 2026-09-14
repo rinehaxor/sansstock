@@ -66,10 +66,14 @@ if (!slug || slug !== article.slug) {
 // Helper function to format date
 function formatDate(dateString: string): string {
   const date = new Date(dateString);
+  // Explicit Asia/Jakarta so the displayed date doesn't depend on the server's own OS
+  // timezone (it was previously drifting to whatever the host is set to, which can shift
+  // the displayed day for articles published close to midnight WIB).
   return date.toLocaleDateString('id-ID', {
     year: 'numeric',
     month: 'long',
-    day: 'numeric'
+    day: 'numeric',
+    timeZone: 'Asia/Jakarta'
   });
 }
 
@@ -643,7 +647,7 @@ const tags = allKeywords.join(', ') || '';
           "@type": "ListItem",
           "position": 3,
           "name": article.categories.name,
-          "item": `${siteUrl}/${article.categories.slug}`
+          "item": `${siteUrl}/categories/${article.categories.slug}`
         });
       }
       
@@ -746,7 +750,7 @@ const tags = allKeywords.join(', ') || '';
 
             {/* Article Meta */}
             <div class="flex flex-wrap items-center gap-4 text-sm text-gray-600 mb-6">
-              <time datetime={article.published_at || article.created_at}>
+              <time datetime={new Date(article.published_at || article.created_at).toISOString()}>
                 {formatDate(article.published_at || article.created_at)}
               </time>
               {readingTime > 0 && (

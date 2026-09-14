@@ -25,7 +25,7 @@ if (!category) {
 }
 
 // Site URL akan otomatis detect dari environment variable atau request
-const siteUrl = import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321');
+const siteUrl = (import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321')).replace(/\/$/, '');
 const categoryUrl = `${siteUrl}/${category.slug}`;
 const pageTitle = `${category.name} - EmitenHub`;
 const pageDescription = category.description || `Semua artikel tentang ${category.name} di EmitenHub. Dapatkan insight terbaru dan analisis mendalam tentang ${category.name}.`;
@@ -117,23 +117,6 @@ function getCategoryColor(categoryName: string): string {
       <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
       <meta name="googlebot" content="index, follow" />
       
-      {/* Open Graph */}
-      <meta property="og:type" content="website" />
-      <meta property="og:title" content={pageTitle} />
-      <meta property="og:description" content={pageDescription} />
-      <meta property="og:image" content={pageImage} />
-      <meta property="og:image:width" content="1200" />
-      <meta property="og:image:height" content="630" />
-      <meta property="og:url" content={categoryUrl} />
-      <meta property="og:site_name" content="EmitenHub" />
-      <meta property="og:locale" content="id_ID" />
-      
-      {/* Twitter Card */}
-      <meta name="twitter:card" content="summary_large_image" />
-      <meta name="twitter:site" content="@emitenhub" />
-      <meta name="twitter:title" content={pageTitle} />
-      <meta name="twitter:description" content={pageDescription} />
-      <meta name="twitter:image" content={pageImage} />
       
       {/* Canonical URL */}
       <link rel="canonical" href={categoryUrl} />

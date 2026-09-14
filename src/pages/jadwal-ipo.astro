@@ -99,16 +99,6 @@ function yearLink(year: string): string {
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <link rel="canonical" href={`${normalizedSiteUrl}/jadwal-ipo${yearFilter ? `?year=${yearFilter}` : ''}`} />
 
-    <meta property="og:type" content="website" />
-    <meta property="og:title" content={pageTitle} />
-    <meta property="og:description" content={pageDescription} />
-    <meta property="og:url" content={`${normalizedSiteUrl}/jadwal-ipo`} />
-    <meta property="og:site_name" content="EmitenHub" />
-    <meta property="og:locale" content="id_ID" />
-
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content={pageTitle} />
-    <meta name="twitter:description" content={pageDescription} />
 
     <script type="application/ld+json" set:html={JSON.stringify({
       "@context": "https://schema.org",

@@ -281,7 +281,7 @@ function getTimeAgo(dateString: string): string {
                         <span>•</span>
                       </>
                     )}
-                    <time datetime={article.published_at || article.created_at}>
+                    <time datetime={new Date(article.published_at || article.created_at).toISOString()}>
                       {getTimeAgo(article.published_at || article.created_at)}
                     </time>
                     {article.views_count && article.views_count > 0 && (

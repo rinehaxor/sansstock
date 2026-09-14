@@ -59,7 +59,7 @@ function calculateWordCount(content: string): number {
 const readingTime = calculateReadingTime(article.content || '');
 const wordCount = calculateWordCount(article.content || '');
 // Site URL akan otomatis detect dari environment variable atau request
-const siteUrl = import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321');
+const siteUrl = (import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321')).replace(/\/$/, '');
 const articleUrl = `${siteUrl}/artikel/${article.slug}`;
 const articleImage = article.thumbnail_url || `${siteUrl}/og-default.jpg`;
 const metaTitle = article.meta_title || article.title;
@@ -561,7 +561,7 @@ const tags = allKeywords.join(', ') || '';
 
             {/* Article Meta */}
             <div class="flex flex-wrap items-center gap-4 text-sm text-gray-600 mb-6">
-              <time datetime={article.published_at || article.created_at}>
+              <time datetime={new Date(article.published_at || article.created_at).toISOString()}>
                 {formatDate(article.published_at || article.created_at)}
               </time>
               {readingTime > 0 && (

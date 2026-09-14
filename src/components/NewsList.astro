@@ -7,20 +7,33 @@ import AdsWidget from './AdsWidget.astro';
 import TrendingTags from './TrendingTags.astro';
 import NewsListClient from './NewsList.tsx';
 
-// Fetch all published articles with categories and alt text using single SQL join
-const articles = await sql<any[]>`
-  SELECT 
-    a.id, a.title, a.slug, a.summary, a.thumbnail_url, a.published_at, a.created_at, a.views_count,
-    json_build_object('id', c.id, 'name', c.name, 'slug', c.slug) as categories,
-    m.alt_text as thumbnail_alt
-  FROM articles a
-  LEFT JOIN categories c ON c.id = a.category_id
-  LEFT JOIN media_metadata m ON m.file_url = a.thumbnail_url
-  WHERE a.status = 'published'
-  ORDER BY a.published_at DESC
-`;
+// Server-side pagination (was: fetching all ~200+ published articles into one JSON blob
+// embedded in the page and paginating client-side with href="#" links -- that bloated the
+// homepage payload past 1MB and made every page beyond the first invisible to crawlers,
+// since there was no real URL per page). Real ?page= links now, LIMIT/OFFSET in SQL.
+const itemsPerPage = 10;
+const currentPage = Math.max(1, parseInt(Astro.url.searchParams.get('page') || '1', 10) || 1);
+const offset = (currentPage - 1) * itemsPerPage;
+
+const [articles, totalCountResult] = await Promise.all([
+  sql<any[]>`
+    SELECT
+      a.id, a.title, a.slug, a.summary, a.thumbnail_url, a.published_at, a.created_at, a.views_count,
+      json_build_object('id', c.id, 'name', c.name, 'slug', c.slug) as categories,
+      m.alt_text as thumbnail_alt
+    FROM articles a
+    LEFT JOIN categories c ON c.id = a.category_id
+    LEFT JOIN media_metadata m ON m.file_url = a.thumbnail_url
+    WHERE a.status = 'published'
+    ORDER BY a.published_at DESC
+    LIMIT ${itemsPerPage} OFFSET ${offset}
+  `,
+  sql`SELECT COUNT(*) as count FROM articles WHERE status = 'published'`,
+]);
 
 const articlesWithAltText = articles;
+const totalCount = parseInt(totalCountResult[0]?.count || '0', 10);
+const totalPages = Math.max(1, Math.ceil(totalCount / itemsPerPage));
 ---
 
 <section class="mb-6 sm:mb-8 md:mb-12 lg:mb-16">
@@ -38,9 +51,11 @@ const articlesWithAltText = articles;
 	<div class="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 lg:gap-8">
 		<!-- Main News Content -->
 		<div class="lg:col-span-2 order-1">
-			<NewsListClient 
+			<NewsListClient
 				client:load
 				articles={JSON.stringify(articlesWithAltText || [])}
+				currentPage={currentPage}
+				totalPages={totalPages}
 			/>
 		</div>
 		

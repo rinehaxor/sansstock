@@ -217,19 +217,19 @@ export const GET: APIRoute = async ({ site, url }) => {
     <priority>0.7</priority>
   </url>`);
 
-      // Search page
-      urls.push(`  <url>
-    <loc>${escapeXml(siteUrl)}/search</loc>
-    <lastmod>${currentDate}</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.6</priority>
-  </url>`);
+      // NOTE: /search is intentionally omitted -- it's a query-driven results page
+      // marked noindex,follow on-page, so it has no business being in the sitemap.
 
-      // Underwriter detail pages
+      // Underwriter detail pages. Multiple DB rows can produce the same slug (e.g.
+      // duplicate underwriter entries with the same name) -- dedupe by slug so the
+      // sitemap never lists the same URL twice.
       if (underwriters && underwriters.length > 0) {
+         const seenSlugs = new Set<string>();
          underwriters.forEach((underwriter: any) => {
-            const lastmod = toISO(underwriter.updated_at || underwriter.created_at);
             const slug = sanitizeSlug(underwriter.name);
+            if (seenSlugs.has(slug)) return;
+            seenSlugs.add(slug);
+            const lastmod = toISO(underwriter.updated_at || underwriter.created_at);
             urls.push(`  <url>
     <loc>${escapeXml(siteUrl)}/underwriters/${escapeXml(slug)}</loc>
     <lastmod>${lastmod}</lastmod>

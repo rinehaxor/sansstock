@@ -22,17 +22,6 @@ const lastUpdatedDate = new Date().toLocaleDateString('id-ID', {
   <Fragment slot="head">
     <meta name="robots" content="index, follow" />
 
-    <meta property="og:type" content="website" />
-    <meta property="og:title" content={pageTitle} />
-    <meta property="og:description" content={pageDescription} />
-    <meta property="og:url" content={`${siteUrl}/pedoman-editorial`} />
-    <meta property="og:site_name" content="EmitenHub" />
-    <meta property="og:locale" content="id_ID" />
-
-    <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content={pageTitle} />
-    <meta property="twitter:description" content={pageDescription} />
-
     <link rel="canonical" href={`${siteUrl}/pedoman-editorial`} />
 
     <script type="application/ld+json" set:html={JSON.stringify({

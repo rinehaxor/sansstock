@@ -20,7 +20,8 @@ function formatDate(dateString: string): string {
   return date.toLocaleDateString('id-ID', {
     year: 'numeric',
     month: 'long',
-    day: 'numeric'
+    day: 'numeric',
+    timeZone: 'Asia/Jakarta'
   });
 }
 ---
@@ -62,7 +63,7 @@ function formatDate(dateString: string): string {
       )}
     </div>
     {publishedAt && (
-      <time datetime={publishedAt} class="text-gray-500 text-xs block ">
+      <time datetime={new Date(publishedAt).toISOString()} class="text-gray-500 text-xs block ">
         {formatDate(publishedAt)}
       </time>
     )}
