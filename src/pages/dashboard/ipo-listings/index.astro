@@ -17,7 +17,8 @@ if (!sessionResult.isValid) {
 const email = sessionResult.email;
 
 // Fetch IPO listings with pagination
-const page = parseInt(Astro.url.searchParams.get('page') || '1');
+const pageParam = parseInt(Astro.url.searchParams.get('page') || '1', 10);
+const page = isNaN(pageParam) || pageParam < 1 ? 1 : pageParam;
 const limit = 10;
 const search = Astro.url.searchParams.get('search') || '';
 

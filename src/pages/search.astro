@@ -7,7 +7,8 @@ import PopularNews from '../components/PopularNews.astro';
 import NewsPagination from '../components/NewsPagination.tsx';
 
 const searchQuery = Astro.url.searchParams.get('q') || '';
-const page = parseInt(Astro.url.searchParams.get('page') || '1');
+const pageParam = parseInt(Astro.url.searchParams.get('page') || '1', 10);
+const page = isNaN(pageParam) || pageParam < 1 ? 1 : pageParam;
 const limit = 10;
 const offset = (page - 1) * limit;
 

@@ -18,7 +18,8 @@ if (!sessionResult.isValid) {
 const email = sessionResult.email;
 
 // Server-side pagination (scalable for 10,000+ articles!)
-const page = parseInt(Astro.url.searchParams.get('page') || '1');
+const pageParam = parseInt(Astro.url.searchParams.get('page') || '1', 10);
+const page = isNaN(pageParam) || pageParam < 1 ? 1 : pageParam;
 const limit = 10;
 const statusFilter = Astro.url.searchParams.get('status') || 'all';
 const search = Astro.url.searchParams.get('search') || '';
