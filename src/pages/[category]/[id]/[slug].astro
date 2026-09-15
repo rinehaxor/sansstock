@@ -516,7 +516,12 @@ const tags = allKeywords.join(', ') || '';
           ...(article.authors.credentials ? { "hasCredential": { "@type": "EducationalOccupationalCredential", "name": article.authors.credentials } } : {}),
           ...(article.authors.photo_url ? { "image": { "@type": "ImageObject", "url": article.authors.photo_url } } : {}),
           "knowsAbout": ["Pasar Modal Indonesia", "Analisis Saham", "Ekonomi Indonesia"],
-          ...(article.authors.social_links ? { "sameAs": Object.values(article.authors.social_links).filter(Boolean) } : {}),
+          // Google News looks for sameAs on the author Person specifically (not the publisher
+          // Organization) to verify byline identity. Fall back to the author's own profile page
+          // when no personal social links are set yet, so this is never empty.
+          "sameAs": (article.authors.social_links ? Object.values(article.authors.social_links).filter(Boolean) : []).length > 0
+            ? Object.values(article.authors.social_links).filter(Boolean)
+            : [`${siteUrl}/author/${article.authors.slug}`],
           "worksFor": {
             "@type": "Organization",
             "@id": `${siteUrl}/#organization`,

@@ -84,7 +84,11 @@ function getTimeAgo(dateString: string): string {
       "jobTitle": author.job_title,
       "description": author.bio,
       "image": author.photo_url,
-      "sameAs": author.social_links ? Object.values(author.social_links).filter(Boolean) : [],
+      // Fall back to this same profile URL when no personal social links are set, so the
+      // author Person always resolves to some identity URL for Google News's byline check.
+      "sameAs": (author.social_links ? Object.values(author.social_links).filter(Boolean) : []).length > 0
+        ? Object.values(author.social_links).filter(Boolean)
+        : [authorUrl],
       "knowsAbout": author.expertise_areas || [],
       "worksFor": {
         "@type": "Organization",
@@ -92,7 +96,7 @@ function getTimeAgo(dateString: string): string {
         "url": siteUrl
       }
     })} />
-    
+
     <!-- ProfilePage Schema -->
     <script type="application/ld+json" set:html={JSON.stringify({
       "@context": "https://schema.org",
@@ -102,7 +106,10 @@ function getTimeAgo(dateString: string): string {
         "name": author.name,
         "url": authorUrl,
         "jobTitle": author.job_title,
-        "description": author.bio
+        "description": author.bio,
+        "sameAs": (author.social_links ? Object.values(author.social_links).filter(Boolean) : []).length > 0
+          ? Object.values(author.social_links).filter(Boolean)
+          : [authorUrl]
       }
     })} />
   </Fragment>
