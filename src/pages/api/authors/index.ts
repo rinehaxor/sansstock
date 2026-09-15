@@ -44,7 +44,9 @@ export const POST: APIRoute = async (context) => {
          bio: body.bio || null,
          job_title: body.job_title || null,
          photo_url: body.photo_url || null,
-         credentials: body.credentials ? JSON.stringify(body.credentials) : null,
+         // credentials is a native Postgres text[] column, not jsonb -- see the PUT handler in
+         // [id].ts for why this one must stay a raw array while the other two get stringified.
+         credentials: body.credentials || null,
          expertise_areas: body.expertise_areas ? JSON.stringify(body.expertise_areas) : null,
          social_links: body.social_links ? JSON.stringify(body.social_links) : null,
          is_active: body.is_active !== false,

@@ -91,7 +91,13 @@ export const PUT: APIRoute = async (context) => {
          bio: body.bio || null,
          job_title: body.job_title || null,
          photo_url: body.photo_url || null,
-         credentials: body.credentials ? JSON.stringify(body.credentials) : null,
+         // credentials is a native Postgres text[] column -- postgres.js encodes a plain JS
+         // array into the correct {"a","b"} array literal automatically. JSON.stringify()-ing it
+         // instead produces a "[...]" string, which Postgres's array_in() rejects (error 22P02,
+         // "must introduce explicitly-specified array dimensions") since that's JSON syntax, not
+         // Postgres array-literal syntax. expertise_areas/social_links ARE jsonb, so those still
+         // need the explicit stringify.
+         credentials: body.credentials || null,
          expertise_areas: body.expertise_areas ? JSON.stringify(body.expertise_areas) : null,
          social_links: body.social_links ? JSON.stringify(body.social_links) : null,
          is_active: body.is_active !== false,
