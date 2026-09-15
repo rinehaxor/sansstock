@@ -91,7 +91,7 @@ export const PUT: APIRoute = async (context) => {
          bio: body.bio || null,
          job_title: body.job_title || null,
          photo_url: body.photo_url || null,
-         credentials: body.credentials || null,
+         credentials: body.credentials ? JSON.stringify(body.credentials) : null,
          expertise_areas: body.expertise_areas ? JSON.stringify(body.expertise_areas) : null,
          social_links: body.social_links ? JSON.stringify(body.social_links) : null,
          is_active: body.is_active !== false,
