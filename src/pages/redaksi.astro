@@ -1,0 +1,6 @@
+---
+// /redaksi is the URL search engines and editorial-guideline checkers (e.g. Google News) expect
+// for this content, but the page was already built and indexed at /pedoman-editorial. Redirect
+// instead of duplicating the content at a second URL.
+return Astro.redirect('/pedoman-editorial', 301);
+---

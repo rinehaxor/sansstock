@@ -1,0 +1,113 @@
+---
+export const prerender = false;
+
+import Layout from '../layouts/Layout.astro';
+
+const siteUrl = (import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321')).replace(/\/$/, '');
+const pageUrl = `${siteUrl}/kontak`;
+const pageTitle = 'Kontak Kami - EmitenHub';
+const pageDescription = 'Hubungi redaksi EmitenHub untuk pertanyaan, koreksi, kerja sama, atau laporan terkait konten di EmitenHub.com.';
+---
+
+<Layout
+  title={pageTitle}
+  description={pageDescription}
+  keywords="kontak EmitenHub, hubungi kami, email redaksi, kerja sama media"
+>
+  <Fragment slot="head">
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href={pageUrl} />
+
+    <script type="application/ld+json" set:html={JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "ContactPage",
+      "name": pageTitle,
+      "description": pageDescription,
+      "url": pageUrl,
+      "mainEntity": {
+        "@type": "Organization",
+        "name": "EmitenHub",
+        "url": siteUrl,
+        "contactPoint": {
+          "@type": "ContactPoint",
+          "contactType": "customer support",
+          "email": "redaksi@emitenhub.com",
+          "availableLanguage": "Indonesian"
+        },
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "Jl. Sudirman Kav. 52-53",
+          "addressLocality": "Jakarta",
+          "addressRegion": "DKI Jakarta",
+          "postalCode": "12190",
+          "addressCountry": "ID"
+        }
+      },
+      "breadcrumb": {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Beranda", "item": siteUrl },
+          { "@type": "ListItem", "position": 2, "name": "Kontak", "item": pageUrl }
+        ]
+      }
+    })} />
+  </Fragment>
+
+  <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+    <nav class="mb-8 text-sm text-gray-600">
+      <a href="/" class="hover:text-gray-900">Beranda</a>
+      <span class="mx-2">/</span>
+      <span class="text-gray-900">Kontak</span>
+    </nav>
+
+    <div class="mb-10">
+      <h1 class="text-4xl font-bold text-gray-900 mb-4">Kontak Kami</h1>
+      <p class="text-lg text-gray-600 max-w-2xl">
+        Ada pertanyaan, koreksi, laporan kesalahan, atau tawaran kerja sama? Hubungi kami lewat kanal di bawah.
+      </p>
+    </div>
+
+    <div class="grid sm:grid-cols-2 gap-6 mb-12">
+      <div class="bg-blue-50 rounded-xl p-6 border border-blue-100">
+        <h2 class="text-lg font-bold text-gray-900 mb-2">Redaksi &amp; Koreksi</h2>
+        <p class="text-gray-700 mb-3">
+          Untuk laporan kesalahan data, kutipan, atau konten artikel — lihat juga
+          <a href="/pedoman-editorial" class="text-blue-600 hover:underline">Pedoman Editorial</a> kami.
+        </p>
+        <a href="mailto:redaksi@emitenhub.com" class="text-blue-600 font-medium hover:underline">
+          redaksi@emitenhub.com
+        </a>
+      </div>
+
+      <div class="bg-blue-50 rounded-xl p-6 border border-blue-100">
+        <h2 class="text-lg font-bold text-gray-900 mb-2">Kerja Sama &amp; Media</h2>
+        <p class="text-gray-700 mb-3">
+          Untuk kerja sama media, sponsorship, atau permintaan wawancara, kirim email dengan detail
+          proposal Anda.
+        </p>
+        <a href="mailto:redaksi@emitenhub.com" class="text-blue-600 font-medium hover:underline">
+          redaksi@emitenhub.com
+        </a>
+      </div>
+    </div>
+
+    <div class="bg-gray-50 rounded-xl p-6 border border-gray-200 mb-8">
+      <h2 class="text-lg font-bold text-gray-900 mb-2">Alamat</h2>
+      <p class="text-gray-700">
+        Jl. Sudirman Kav. 52-53<br />
+        Jakarta, DKI Jakarta 12190<br />
+        Indonesia
+      </p>
+    </div>
+
+    <div class="bg-gray-50 rounded-xl p-6 border border-gray-200">
+      <h2 class="text-lg font-bold text-gray-900 mb-2">Ikuti Kami</h2>
+      <div class="flex flex-wrap gap-4 text-gray-700">
+        <a href="https://www.instagram.com/emitenhub" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline">Instagram</a>
+        <a href="https://twitter.com/emitenhub" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline">Twitter/X</a>
+        <a href="https://t.me/emitenhub" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline">Telegram</a>
+        <a href="https://whatsapp.com/channel/0029Vb7Izf8I7BeIPa1o3T2F" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline">WhatsApp Channel</a>
+      </div>
+    </div>
+  </div>
+</Layout>

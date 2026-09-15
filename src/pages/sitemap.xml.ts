@@ -108,6 +108,14 @@ export const GET: APIRoute = async ({ site, url }) => {
     <priority>0.5</priority>
   </url>`);
 
+      // Contact page
+      urls.push(`  <url>
+    <loc>${escapeXml(siteUrl)}/kontak</loc>
+    <lastmod>${currentDate}</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>`);
+
       // Helper: normalize any date value to ISO 8601 string
       const toISO = (val: any): string => {
          if (!val) return currentDate;
