@@ -1,0 +1,32 @@
+---
+export const prerender = false;
+
+import sql from '../../lib/db';
+
+// Someone linking/bookmarking just /{category}/{id} (no slug) -- an old share, a backlink built
+// from an API response, whatever -- used to hit nothing (routes are strictly 3-segment
+// /{category}/{id}/{slug}) and 404, silently breaking that inbound link every time. Look the
+// article up by id and 301 to its real canonical URL instead, same as the slug-mismatch redirect
+// [category]/[id]/[slug].astro already does for a stale slug.
+const { category, id } = Astro.params;
+
+if (!id || isNaN(Number(id))) {
+   return new Response('Article not found', { status: 404 });
+}
+
+const articles = await sql`
+   SELECT a.id, a.slug, c.slug as category_slug
+   FROM articles a
+   LEFT JOIN categories c ON c.id = a.category_id
+   WHERE a.id = ${Number(id)} AND a.status = 'published'
+   LIMIT 1
+`;
+
+const article = articles[0];
+
+if (!article || !article.category_slug) {
+   return new Response('Article not found', { status: 404 });
+}
+
+return Astro.redirect(`/${article.category_slug}/${article.id}/${article.slug}`, 301);
+---
