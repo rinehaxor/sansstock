@@ -4,7 +4,7 @@ export const prerender = false;
 import Layout from '../../../layouts/Layout.astro';
 import sql from '../../../lib/db';
 import { parse } from 'node-html-parser';
-import { getOptimizedImageUrl } from '../../../lib/utils';
+import { getOptimizedImageUrl, parseSocialLinks } from '../../../lib/utils';
 import PopularNews from '../../../components/PopularNews.astro';
 import FeaturedArticles from '../../../components/FeaturedArticles.astro';
 import RelatedArticles from '../../../components/RelatedArticles.astro';
@@ -50,6 +50,13 @@ const article = articles[0];
 
 if (!article) {
   return new Response('Article not found', { status: 404 });
+}
+
+// authors.social_links is a `text` column holding a JSON-encoded string, not `jsonb` -- the
+// json_build_object() call above embeds it as a raw string, so it needs an explicit parse or
+// Object.values()/Object.keys() on it later decomposes the string character-by-character.
+if (article.authors) {
+  article.authors.social_links = parseSocialLinks(article.authors.social_links);
 }
 
 // Get category slug from article

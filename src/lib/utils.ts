@@ -10,6 +10,25 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 /**
+ * `authors.social_links` is a `text` column holding a JSON-encoded string, not `jsonb` -- so
+ * postgres.js never auto-parses it the way it does for genuine jsonb columns. Every call site
+ * that reads it needs this, or `.linkedin`/`.twitter` access silently returns undefined and
+ * Object.values()/Object.keys() on the raw string decomposes it character-by-character.
+ */
+export function parseSocialLinks(raw: unknown): Record<string, string> | null {
+   if (!raw) return null;
+   if (typeof raw === 'object') return raw as Record<string, string>;
+   if (typeof raw === 'string') {
+      try {
+         return JSON.parse(raw);
+      } catch {
+         return null;
+      }
+   }
+   return null;
+}
+
+/**
  * Helper function untuk mendapatkan site URL
  * Prioritas:
  * 1. Environment variable SITE_URL (jika ada)

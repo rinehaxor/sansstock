@@ -2,6 +2,7 @@
 import { type ClassValue, clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import sql from '../lib/db'; // Changed from supabase
+import { parseSocialLinks } from './utils';
 
 export function cn(...inputs: ClassValue[]) {
    return twMerge(clsx(inputs));
@@ -37,11 +38,13 @@ export interface AuthorWithStats extends Author {
  */
 export async function getAuthorBySlug(slug: string): Promise<Author | null> {
    const authors = await sql<Author[]>`
-      SELECT * FROM authors 
-      WHERE slug = ${slug} AND is_active = true 
+      SELECT * FROM authors
+      WHERE slug = ${slug} AND is_active = true
       LIMIT 1
    `;
-   return authors[0] || null;
+   const author = authors[0];
+   if (!author) return null;
+   return { ...author, social_links: parseSocialLinks(author.social_links) || undefined };
 }
 
 /**
@@ -49,11 +52,13 @@ export async function getAuthorBySlug(slug: string): Promise<Author | null> {
  */
 export async function getAuthorById(id: number): Promise<Author | null> {
    const authors = await sql<Author[]>`
-      SELECT * FROM authors 
-      WHERE id = ${id} 
+      SELECT * FROM authors
+      WHERE id = ${id}
       LIMIT 1
    `;
-   return authors[0] || null;
+   const author = authors[0];
+   if (!author) return null;
+   return { ...author, social_links: parseSocialLinks(author.social_links) || undefined };
 }
 
 /**
@@ -76,6 +81,7 @@ export async function getAllAuthors(): Promise<AuthorWithStats[]> {
    return authors.map((author) => ({
       ...author,
       article_count: Number(author.article_count || 0),
+      social_links: parseSocialLinks(author.social_links) || undefined,
    }));
 }
 

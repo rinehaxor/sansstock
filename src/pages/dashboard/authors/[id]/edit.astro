@@ -4,6 +4,7 @@ export const prerender = false;
 import AdminLayout from '../../../../layouts/AdminLayout.astro';
 import sql from '../../../../lib/db';
 import { validateAndRefreshSession } from '../../../../lib/auth-session';
+import { parseSocialLinks } from '../../../../lib/utils';
 
 // Validate session
 const sessionResult = await validateAndRefreshSession(Astro);
@@ -29,9 +30,10 @@ if (!author) {
 // Parse arrays and JSON for form display
 const credentialsStr = author.credentials ? author.credentials.join(', ') : '';
 const expertiseStr = author.expertise_areas ? author.expertise_areas.join(', ') : '';
-const linkedin = author.social_links?.linkedin || '';
-const twitter = author.social_links?.twitter || '';
-const facebook = author.social_links?.facebook || '';
+const authorSocialLinks = parseSocialLinks(author.social_links);
+const linkedin = authorSocialLinks?.linkedin || '';
+const twitter = authorSocialLinks?.twitter || '';
+const facebook = authorSocialLinks?.facebook || '';
 ---
 
 <AdminLayout title={`Edit ${author.name}`} email={email}>
