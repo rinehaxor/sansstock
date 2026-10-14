@@ -33,8 +33,9 @@ export const GET: APIRoute = async (context) => {
    try {
       const searchParams = context.url.searchParams;
       const search = searchParams.get('search') || '';
-      const limit = parseInt(searchParams.get('limit') || '50');
-      const offset = parseInt(searchParams.get('offset') || '0');
+      // Clamped: a negative offset would make Array.slice() count from the end
+      const limit = Math.min(Math.max(parseInt(searchParams.get('limit') || '50') || 50, 1), 100);
+      const offset = Math.max(parseInt(searchParams.get('offset') || '0') || 0, 0);
 
       // 1. List files from R2
       const listCommand = new ListObjectsV2Command({

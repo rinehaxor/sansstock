@@ -5,18 +5,30 @@ import sql from '../../../lib/db';
 import { isAdmin, getAuthenticatedUser } from '../../../lib/auth';
 import { csrfProtection } from '../../../lib/csrf';
 import { articleSchema, safeValidateAndSanitize } from '../../../lib/validation';
-import { apiRateLimit } from '../../../lib/ratelimit';
+import { apiRateLimit, publicRateLimit } from '../../../lib/ratelimit';
 import { createErrorResponse, createSuccessResponse, createValidationErrorResponse, ErrorMessages, handleRouteError } from '../../../lib/error-handler';
 import { sanitizeArticleContent } from '../../../lib/sanitize';
 import { generateUniqueSlug } from '../../../lib/slug-utils';
 import { submitArticleToIndexNow } from '../../../lib/indexnow';
 
+// Upper bound on rows a single GET can return, so one request can't pull the
+// whole table into memory (PM2 runs a single fork with max_memory_restart 1G).
+const MAX_PAGE_SIZE = 50;
+
 // GET /api/articles - Public (semua bisa akses)
-export const GET: APIRoute = async ({ request, url }) => {
+export const GET: APIRoute = async (context) => {
+   // Lenient threshold (200/min) so shared and CGNAT IPs are not affected
+   const rateLimitError = publicRateLimit(context);
+   if (rateLimitError) {
+      return rateLimitError;
+   }
+
+   const { url } = context;
+
    try {
       const searchParams = url.searchParams;
-      const page = parseInt(searchParams.get('page') || '1');
-      const limit = parseInt(searchParams.get('limit') || '10');
+      const page = Math.max(parseInt(searchParams.get('page') || '1') || 1, 1);
+      const limit = Math.min(Math.max(parseInt(searchParams.get('limit') || '10') || 10, 1), MAX_PAGE_SIZE);
       const categoryId = searchParams.get('category_id');
       const tagId = searchParams.get('tag_id');
       const status = searchParams.get('status') || 'published'; // Default hanya published untuk public

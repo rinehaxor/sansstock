@@ -4,7 +4,7 @@ import type { APIRoute } from 'astro';
 import sql from '../../../lib/db';
 import { isAdmin } from '../../../lib/auth';
 import { csrfProtection } from '../../../lib/csrf';
-import { apiRateLimit } from '../../../lib/ratelimit';
+import { apiRateLimit, publicRateLimit } from '../../../lib/ratelimit';
 
 const normalizeIpoListing = (record: any) => {
    if (!record) {
@@ -61,11 +61,21 @@ const normalizeIpoListing = (record: any) => {
 };
 
 // GET /api/ipo-listings - Public
-export const GET: APIRoute = async ({ url }) => {
+// Upper bound on rows a single GET can return (see articles endpoint)
+const MAX_PAGE_SIZE = 50;
+
+export const GET: APIRoute = async (context) => {
+   const rateLimitError = publicRateLimit(context);
+   if (rateLimitError) {
+      return rateLimitError;
+   }
+
+   const { url } = context;
+
    try {
       const searchParams = url.searchParams;
-      const page = parseInt(searchParams.get('page') || '1');
-      const limit = parseInt(searchParams.get('limit') || '10');
+      const page = Math.max(parseInt(searchParams.get('page') || '1') || 1, 1);
+      const limit = Math.min(Math.max(parseInt(searchParams.get('limit') || '10') || 10, 1), MAX_PAGE_SIZE);
       const tickerSymbol = searchParams.get('ticker_symbol');
       const search = searchParams.get('search');
       const ids = searchParams.get('ids');
