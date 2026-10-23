@@ -1,4 +1,5 @@
 import { cache } from './cache';
+import { toIdxSector } from './idx-sector';
 import sql from './db';
 
 const PRICE_CACHE_TTL = 15 * 60 * 1000; // 15 menit
@@ -44,6 +45,8 @@ export interface EmitenPrice {
    currency: string;
    marketState: string;
    lastUpdated: string;
+   /** Upstream the quote came from; lastUpdated is when it was fetched from there. */
+   source?: 'TradingView' | 'Yahoo Finance';
    peRatio: number | null;
    pbRatio: number | null;
    epsTtm: number | null;
@@ -264,8 +267,8 @@ async function fetchPriceFromTradingView(ticker: string): Promise<EmitenPrice | 
       const pbRatio = typeof d[12] === 'number' ? d[12] : null;
       const epsTtm = typeof d[13] === 'number' ? d[13] : null;
       const companyName = typeof d[14] === 'string' && d[14] ? d[14] : cleanTicker;
-      const sector = typeof d[15] === 'string' ? d[15] : null;
       const industry = typeof d[16] === 'string' ? d[16] : null;
+      const sector = toIdxSector(typeof d[15] === 'string' ? d[15] : null, industry);
       const prevClose = price - change;
 
       return {
@@ -292,6 +295,7 @@ async function fetchPriceFromTradingView(ticker: string): Promise<EmitenPrice | 
          currency: 'IDR',
          marketState: 'CLOSED',
          lastUpdated: new Date().toISOString(),
+         source: 'TradingView',
          peRatio,
          pbRatio,
          epsTtm,
@@ -390,6 +394,7 @@ export async function getEmitenPrice(ticker: string): Promise<EmitenPrice | null
             currency: 'IDR',
             marketState: 'CLOSED',
             lastUpdated: new Date().toISOString(),
+            source: 'Yahoo Finance',
             // Yahoo's chart v8 endpoint doesn't expose fundamentals -- only the TradingView
             // scanner path above does. Left null rather than guessed.
             peRatio: null,
@@ -526,8 +531,8 @@ export async function getMultipleEmitenPrices(tickers: string[]): Promise<Record
             const pbRatio = typeof d[12] === 'number' ? d[12] : null;
             const epsTtm = typeof d[13] === 'number' ? d[13] : null;
             const companyName = typeof d[14] === 'string' && d[14] ? d[14] : ticker;
-            const sector = typeof d[15] === 'string' ? d[15] : null;
             const industry = typeof d[16] === 'string' ? d[16] : null;
+            const sector = toIdxSector(typeof d[15] === 'string' ? d[15] : null, industry);
             const prevClose = price - change;
 
             const priceObj: EmitenPrice = {

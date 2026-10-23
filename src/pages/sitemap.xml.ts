@@ -31,7 +31,12 @@ export const GET: APIRoute = async ({ site, url }) => {
             WHERE a.status = 'published'
             ORDER BY a.published_at DESC
          `,
-         sql`SELECT slug, updated_at FROM categories ORDER BY name`,
+         // Only categories with published articles -- empty category pages are noindex
+         sql`
+            SELECT c.slug, c.updated_at FROM categories c
+            WHERE EXISTS (SELECT 1 FROM articles a WHERE a.category_id = c.id AND a.status = 'published')
+            ORDER BY c.name
+         `,
          // Only tags with >=3 published articles, and only when the slug doesn't collide
          // with a category (that page already owns the topic) -- matches the noindex rules
          // applied on the tag page itself.

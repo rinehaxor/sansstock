@@ -36,6 +36,9 @@ interface PriceData {
    peRatio: number | null;
    pbRatio: number | null;
    epsTtm: number | null;
+   /** ISO time the quote was actually fetched from the upstream source (not page render time). */
+   lastUpdated: string | null;
+   dataSource: string | null;
 }
 
 interface EmitenPriceClientProps {
@@ -68,6 +71,20 @@ function formatNum(n: number | null | undefined): string {
    return n.toLocaleString('id-ID');
 }
 
+function formatUpdatedAt(iso: string | null): string | null {
+   if (!iso) return null;
+   const d = new Date(iso);
+   if (isNaN(d.getTime())) return null;
+   return `${d.toLocaleString('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+   })} WIB`;
+}
+
 function normalizePriceData(ticker: string, raw: any): PriceData | null {
    if (!raw) return null;
 
@@ -95,6 +112,8 @@ function normalizePriceData(ticker: string, raw: any): PriceData | null {
          peRatio: raw.peRatio ?? null,
          pbRatio: raw.pbRatio ?? null,
          epsTtm: raw.epsTtm ?? null,
+         lastUpdated: raw.lastUpdated ?? null,
+         dataSource: raw.source ?? null,
       };
    }
 
@@ -128,6 +147,8 @@ function normalizePriceData(ticker: string, raw: any): PriceData | null {
          peRatio: null,
          pbRatio: null,
          epsTtm: null,
+         lastUpdated: typeof meta.regularMarketTime === 'number' ? new Date(meta.regularMarketTime * 1000).toISOString() : null,
+         dataSource: 'Yahoo Finance',
       };
    }
 
@@ -341,6 +362,13 @@ export default function EmitenPriceClient({ ticker, companyName, sector, industr
                <p className="text-sm sm:text-base font-semibold text-gray-900">{data.epsTtm !== null ? `Rp ${formatNum(data.epsTtm)}` : '-'}</p>
             </div>
          </div>
+
+         {(data.lastUpdated || data.dataSource) && (
+            <p className="text-xs text-gray-400 mt-4">
+               {formatUpdatedAt(data.lastUpdated) && <>Data harga terakhir berhasil diambil: {formatUpdatedAt(data.lastUpdated)}</>}
+               {data.dataSource && <> · Sumber: {data.dataSource}</>}
+            </p>
+         )}
       </div>
    );
 }

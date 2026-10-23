@@ -5,6 +5,7 @@ import Layout from '../layouts/Layout.astro';
 import sql from '../lib/db';
 import PopularNews from '../components/PopularNews.astro';
 import NewsPagination from '../components/NewsPagination.tsx';
+import { sanitizeSlug } from '../lib/sanitize';
 
 const searchQuery = Astro.url.searchParams.get('q') || '';
 const pageParam = parseInt(Astro.url.searchParams.get('page') || '1', 10);
@@ -14,16 +15,20 @@ const offset = (page - 1) * limit;
 
 // Site URL
 const siteUrl = (import.meta.env.SITE_URL || Astro.site?.href || (Astro.url ? `${Astro.url.protocol}//${Astro.url.host}` : 'http://localhost:4321')).replace(/\/$/, '');
-const pageTitle = searchQuery ? `Hasil Pencarian: ${searchQuery} - EmitenHub` : 'Pencarian Artikel - EmitenHub';
+const pageTitle = searchQuery ? `Hasil Pencarian: ${searchQuery} - EmitenHub` : 'Pencarian - EmitenHub';
 const pageDescription = searchQuery 
    ? `Hasil pencarian untuk "${searchQuery}" di EmitenHub. Temukan artikel terbaru tentang ${searchQuery}.`
-   : 'Cari artikel berita ekonomi, saham, dan analisis pasar di EmitenHub.';
+   : 'Cari kode saham, nama emiten, underwriter IPO, dan artikel berita ekonomi di EmitenHub.';
 const pageImage = `${siteUrl}/og-image.png`;
 
 // Fetch articles based on search query
 let articlesWithAltText: any[] = [];
 let totalArticles = 0;
 let totalPages = 1;
+// Non-article matches (unified search): emiten, IPO listings, underwriters. Only shown on page 1.
+let emitenMatches: any[] = [];
+let ipoMatches: any[] = [];
+let underwriterMatches: any[] = [];
 
 if (searchQuery.trim()) {
    // Sanitize search string
@@ -54,6 +59,34 @@ if (searchQuery.trim()) {
          `
       ]);
 
+      if (page === 1) {
+         const tickerQuery = sanitizedSearch.toUpperCase();
+         [emitenMatches, ipoMatches, underwriterMatches] = await Promise.all([
+            sql<any[]>`
+               SELECT e.ticker, (epc.data->>'name') AS name
+               FROM emiten e
+               LEFT JOIN emiten_price_cache epc ON epc.ticker = e.ticker
+               WHERE e.is_active = true
+                 AND (e.ticker ILIKE ${pattern} OR (epc.data->>'name') ILIKE ${pattern})
+               ORDER BY (e.ticker = ${tickerQuery}) DESC, (e.ticker ILIKE ${tickerQuery + '%'}) DESC, e.ticker ASC
+               LIMIT 8
+            `.catch(() => []),
+            sql<any[]>`
+               SELECT ticker_symbol, company_name, ipo_date, lead_underwriter
+               FROM ipo_listings
+               WHERE ticker_symbol ILIKE ${pattern} OR company_name ILIKE ${pattern}
+               ORDER BY (ticker_symbol = ${tickerQuery}) DESC, ipo_date DESC NULLS LAST
+               LIMIT 5
+            `.catch(() => []),
+            sql<any[]>`
+               SELECT id, name FROM underwriters
+               WHERE name ILIKE ${pattern}
+               ORDER BY name ASC
+               LIMIT 5
+            `.catch(() => []),
+         ]);
+      }
+
       articlesWithAltText = articlesResult;
       totalArticles = parseInt(totalCountResult[0].count);
       totalPages = Math.ceil(totalArticles / limit);
@@ -81,7 +114,7 @@ if (searchQuery.trim()) {
          <section class="mb-12">
             <div class="bg-white rounded-xl border border-gray-200 p-6 md:p-8">
                <h1 class="text-3xl md:text-4xl font-bold text-gray-900 mb-4">
-                  {searchQuery ? `Hasil Pencarian: "${searchQuery}"` : 'Pencarian Artikel'}
+                  {searchQuery ? `Hasil Pencarian: "${searchQuery}"` : 'Pencarian'}
                </h1>
                
                {searchQuery && (
@@ -101,7 +134,7 @@ if (searchQuery.trim()) {
                         type="text" 
                         name="q"
                         value={searchQuery}
-                        placeholder="Cari artikel..." 
+                        placeholder="Cari kode saham, emiten, underwriter, atau artikel..." 
                         class="w-full pl-12 pr-4 py-3 border border-gray-300 rounded-lg bg-gray-50 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 focus:bg-white transition-all duration-200"
                         autofocus
                      />
@@ -109,6 +142,58 @@ if (searchQuery.trim()) {
                </form>
             </div>
          </section>
+
+         {(emitenMatches.length > 0 || ipoMatches.length > 0 || underwriterMatches.length > 0) && (
+            <section class="mb-8 grid gap-4 md:grid-cols-3">
+               {emitenMatches.length > 0 && (
+                  <div class="bg-white rounded-xl border border-gray-200 p-5">
+                     <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3">Emiten</h2>
+                     <ul class="space-y-2">
+                        {emitenMatches.map((e: any) => (
+                           <li>
+                              <a href={`/emiten/${e.ticker.toLowerCase()}`} class="flex items-baseline gap-2 hover:text-blue-600">
+                                 <span class="font-bold text-gray-900">{e.ticker}</span>
+                                 {e.name && e.name !== e.ticker && <span class="text-sm text-gray-500 truncate">{e.name}</span>}
+                              </a>
+                           </li>
+                        ))}
+                     </ul>
+                  </div>
+               )}
+               {ipoMatches.length > 0 && (
+                  <div class="bg-white rounded-xl border border-gray-200 p-5">
+                     <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3">IPO</h2>
+                     <ul class="space-y-2">
+                        {ipoMatches.map((ipo: any) => (
+                           <li>
+                              <a href={`/jadwal-ipo?q=${encodeURIComponent(ipo.ticker_symbol)}`} class="block hover:text-blue-600">
+                                 <span class="font-bold text-gray-900">{ipo.ticker_symbol}</span>
+                                 <span class="text-sm text-gray-500"> · {ipo.company_name}</span>
+                                 {ipo.ipo_date && (
+                                    <span class="block text-xs text-gray-400">
+                                       Listing {new Date(ipo.ipo_date).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                    </span>
+                                 )}
+                              </a>
+                           </li>
+                        ))}
+                     </ul>
+                  </div>
+               )}
+               {underwriterMatches.length > 0 && (
+                  <div class="bg-white rounded-xl border border-gray-200 p-5">
+                     <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3">Underwriter</h2>
+                     <ul class="space-y-2">
+                        {underwriterMatches.map((uw: any) => (
+                           <li>
+                              <a href={`/underwriters/${sanitizeSlug(uw.name)}`} class="text-gray-900 hover:text-blue-600">{uw.name}</a>
+                           </li>
+                        ))}
+                     </ul>
+                  </div>
+               )}
+            </section>
+         )}
 
          {!searchQuery ? (
             <!-- Empty State - No Search Query -->
@@ -118,8 +203,8 @@ if (searchQuery.trim()) {
                      <circle cx="11" cy="11" r="8"></circle>
                      <path d="m21 21-4.35-4.35"></path>
                   </svg>
-                  <h2 class="text-2xl font-bold text-gray-900 mb-2">Cari Artikel</h2>
-                  <p class="text-gray-600 mb-6">Masukkan kata kunci untuk mencari artikel</p>
+                  <h2 class="text-2xl font-bold text-gray-900 mb-2">Cari di EmitenHub</h2>
+                  <p class="text-gray-600 mb-6">Masukkan kode saham (mis. BBCA), nama perusahaan, nama underwriter, atau kata kunci artikel</p>
                </div>
             </section>
          ) : totalArticles === 0 ? (

@@ -3,6 +3,7 @@ export const prerender = false;
 
 import Layout from '../../layouts/Layout.astro';
 import sql from '../../lib/db';
+import { computeStatsByPeriod } from '../../lib/perf-stats';
 import IPOTableWithModal from '../../components/IPOTableWithModal.tsx';
 import { sanitizeSlug } from '../../lib/sanitize';
 
@@ -123,18 +124,8 @@ allMetrics.forEach((metric: any) => {
   }
 });
 
-// Calculate averages, min, max for each period
-const performanceByPeriod: Record<number, { avg: number; min: number; max: number; count: number }> = {};
-Object.keys(metricsByPeriod).forEach((period) => {
-  const values = metricsByPeriod[parseInt(period)];
-  const avg = values.reduce((a, b) => a + b, 0) / values.length;
-  performanceByPeriod[parseInt(period)] = {
-    avg: parseFloat(avg.toFixed(2)),
-    min: Math.min(...values),
-    max: Math.max(...values),
-    count: values.length,
-  };
-});
+// avg/median/min/max/count/% positive per period
+const performanceByPeriod = computeStatsByPeriod(metricsByPeriod);
 
 // Calculate global best performance (maximum value across ALL periods and ALL IPOs)
 const allPerformanceValues = allMetrics
@@ -290,6 +281,9 @@ const pageImage = `${siteUrl}/og-image.png`;
 						<div class={`text-3xl font-bold ${firstPerf.avg >= 0 ? 'text-green-600' : 'text-red-600'}`}>
 							{firstPerf.avg >= 0 ? '+' : ''}{firstPerf.avg.toFixed(2)}%
 						</div>
+						<div class="text-xs text-gray-600 mt-1">
+							Median {firstPerf.median >= 0 ? '+' : ''}{firstPerf.median.toFixed(2)}% · {firstPerf.positivePct.toFixed(0)}% IPO positif · n={firstPerf.count}
+						</div>
 						<div class="text-xs text-gray-500 mt-1">
 							{firstPeriod === 1 ? 'Periode Hari 1' :
 							 firstPeriod === 7 ? 'Periode Minggu 1' :
@@ -335,16 +329,22 @@ const pageImage = `${siteUrl}/og-image.png`;
 		<!-- Performance Table -->
 		{availablePeriods.length > 0 && (
 			<div class="bg-white rounded-xl border border-gray-200 shadow-sm p-6 mb-8">
-				<h2 class="text-xl font-bold text-gray-900 mb-4">Rata-rata Performa IPO per Periode</h2>
+				<h2 class="text-xl font-bold text-gray-900 mb-2">Performa IPO per Periode</h2>
+				<p class="text-sm text-gray-500 mb-4">
+					Rata-rata mudah terdongkrak oleh beberapa saham dengan kenaikan ekstrem. Median dan persentase IPO positif
+					menunjukkan hasil yang lebih tipikal; perhatikan juga jumlah sampel tiap periode.
+				</p>
 				<div class="overflow-x-auto">
 					<table class="min-w-full divide-y divide-gray-200">
 						<thead class="bg-gray-50">
 							<tr>
 								<th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Periode</th>
 								<th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Rata-rata</th>
+								<th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Median</th>
+								<th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">IPO Positif</th>
 								<th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Minimum</th>
 								<th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Maksimum</th>
-								<th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Jumlah Data</th>
+								<th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sampel (n)</th>
 							</tr>
 						</thead>
 						<tbody class="bg-white divide-y divide-gray-200">
@@ -369,6 +369,12 @@ const pageImage = `${siteUrl}/og-image.png`;
 										</td>
 										<td class={`px-4 py-3 whitespace-nowrap text-sm font-semibold ${perf.avg >= 0 ? 'text-green-600' : 'text-red-600'}`}>
 											{perf.avg >= 0 ? '+' : ''}{perf.avg.toFixed(2)}%
+										</td>
+										<td class={`px-4 py-3 whitespace-nowrap text-sm font-semibold ${perf.median >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+											{perf.median >= 0 ? '+' : ''}{perf.median.toFixed(2)}%
+										</td>
+										<td class="px-4 py-3 whitespace-nowrap text-sm text-gray-700">
+											{perf.positivePct.toFixed(0)}%
 										</td>
 										<td class={`px-4 py-3 whitespace-nowrap text-sm ${perf.min >= 0 ? 'text-green-600' : 'text-red-600'}`}>
 											{perf.min >= 0 ? '+' : ''}{perf.min.toFixed(2)}%

@@ -1,0 +1,69 @@
+---
+// Homepage shortcut block for the data tools, which otherwise only appear in the header nav.
+const tools = [
+  {
+    href: '/jadwal-ipo',
+    title: 'Jadwal IPO',
+    desc: 'Tanggal listing, harga IPO, sektor, dan underwriter emiten baru di BEI.',
+    icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z',
+  },
+  {
+    href: '/underwriters',
+    title: 'History Underwriter IPO',
+    desc: 'Rekam jejak penjamin emisi: jumlah IPO dan kinerja saham setelah listing.',
+    icon: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z',
+  },
+  {
+    href: '/underwriters/analisis',
+    title: 'Analisis Underwriter',
+    desc: 'Bandingkan performa beberapa underwriter secara berdampingan.',
+    icon: 'M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z',
+  },
+  {
+    href: '/emiten',
+    title: 'Daftar Emiten',
+    desc: 'Profil saham, harga terkini, grafik historis, dan berita per emiten.',
+    icon: 'M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4',
+  },
+];
+---
+
+<section class="mb-12 sm:mb-16" aria-labelledby="home-tools-heading">
+  <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-4 sm:mb-6">
+    <div>
+      <h2 id="home-tools-heading" class="text-xl sm:text-2xl font-bold text-gray-900">Tools Data Pasar</h2>
+      <p class="text-sm text-gray-500 mt-1">Data IPO, underwriter, dan emiten Bursa Efek Indonesia.</p>
+    </div>
+    <form action="/search" method="get" role="search" class="flex w-full sm:w-80">
+      <label for="home-tools-search" class="sr-only">Cari kode saham, emiten, underwriter, atau artikel</label>
+      <input
+        id="home-tools-search"
+        type="search"
+        name="q"
+        placeholder="Cari kode saham, emiten, underwriter…"
+        class="flex-1 min-w-0 px-3 py-2 text-sm border border-gray-300 rounded-l-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+      />
+      <button type="submit" class="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-r-lg hover:bg-blue-700">Cari</button>
+    </form>
+  </div>
+
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+    {tools.map((tool) => (
+      <a
+        href={tool.href}
+        data-astro-prefetch="hover"
+        class="group flex gap-3 bg-white rounded-xl border border-gray-200 p-4 hover:border-blue-300 hover:shadow-md transition-all"
+      >
+        <span class="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d={tool.icon}></path>
+          </svg>
+        </span>
+        <span class="min-w-0">
+          <span class="block text-sm font-semibold text-gray-900 group-hover:text-blue-600">{tool.title}</span>
+          <span class="block text-xs text-gray-500 mt-1 leading-snug">{tool.desc}</span>
+        </span>
+      </a>
+    ))}
+  </div>
+</section>

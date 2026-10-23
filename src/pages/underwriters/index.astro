@@ -3,6 +3,7 @@ export const prerender = false;
 
 import Layout from '../../layouts/Layout.astro';
 import sql from '../../lib/db';
+import { computeStatsByPeriod } from '../../lib/perf-stats';
 import UnderwriterPerformance from '../../components/UnderwriterPerformance';
 
 // Fetch all underwriters with their performance stats and IPO listings
@@ -74,18 +75,8 @@ if (underwriters && underwriters.length > 0) {
       }
     });
 
-    // Calculate averages, min, max for each period
-    const performanceByPeriod: Record<number, { avg: number; min: number; max: number; count: number }> = {};
-    Object.keys(metricsByPeriod).forEach((period) => {
-      const values = metricsByPeriod[parseInt(period)];
-      const avg = values.reduce((a, b) => a + b, 0) / values.length;
-      performanceByPeriod[parseInt(period)] = {
-        avg: parseFloat(avg.toFixed(2)),
-        min: Math.min(...values),
-        max: Math.max(...values),
-        count: values.length,
-      };
-    });
+    // avg/median/min/max/count/% positive per period
+    const performanceByPeriod = computeStatsByPeriod(metricsByPeriod);
 
     // Sort IPO listings by date (newest first)
     const sortedIpoListings = [...ipoListings].sort((a: any, b: any) => {

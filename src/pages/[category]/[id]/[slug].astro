@@ -8,6 +8,8 @@ import { getOptimizedImageUrl, parseSocialLinks } from '../../../lib/utils';
 import PopularNews from '../../../components/PopularNews.astro';
 import FeaturedArticles from '../../../components/FeaturedArticles.astro';
 import RelatedArticles from '../../../components/RelatedArticles.astro';
+import { getRelatedArticles } from '../../../lib/related';
+import { linkTickersInContent } from '../../../lib/ticker-links';
 import AdDisplay from '../../../components/AdDisplay.astro';
 import AdsWidget from '../../../components/AdsWidget.astro';
 import InArticleAd from '../../../components/InArticleAd.astro';
@@ -116,41 +118,6 @@ const articleImage = article.thumbnail_url || `${siteUrl}/og-default.jpg`;
 const metaTitle = article.meta_title || article.title;
 const metaDescription = article.meta_description || article.summary || '';
 
-// Function to fetch related articles for BacaJuga widget
-// Strategy: Tag-priority (weight 10 per tag) + same category (weight 2)
-async function getRelatedArticlesForBacaJuga(currentArticleId: number, categoryId: number | null, tagIds: number[]) {
-  const validTagIds = tagIds.filter(id => typeof id === 'number' && !isNaN(id));
-  const tagIdsParam = validTagIds.length > 0 ? validTagIds : [-1];
-  const catIdParam = categoryId ?? -1;
-
-  const articles = await sql`
-    WITH tag_matches AS (
-      SELECT at.article_id, COUNT(*) as match_count
-      FROM article_tags at
-      WHERE at.tag_id = ANY(${tagIdsParam})
-        AND at.article_id != ${currentArticleId}
-      GROUP BY at.article_id
-    ),
-    combined_scores AS (
-      SELECT
-        a.id, a.title, a.slug,
-        json_build_object('slug', c.slug) as categories,
-        (COALESCE(tm.match_count, 0) * 10) +
-        (CASE WHEN a.category_id = ${catIdParam} THEN 2 ELSE 0 END) as score
-      FROM articles a
-      JOIN categories c ON c.id = a.category_id
-      LEFT JOIN tag_matches tm ON tm.article_id = a.id
-      WHERE a.status = 'published'
-        AND a.id != ${currentArticleId}
-    )
-    SELECT * FROM combined_scores
-    ORDER BY score DESC, id DESC
-    LIMIT 3
-  `;
-
-  return articles;
-}
-
 // Function to escape HTML
 function escapeHtml(text: string): string {
   const map: Record<string, string> = {
@@ -248,7 +215,7 @@ if (Array.isArray(article.article_tags)) {
     }
   }
 }
-const relatedArticles = await getRelatedArticlesForBacaJuga(article.id, article.category_id, tagIds);
+const relatedArticles = await getRelatedArticles(article.id, article.category_id, tagIds, { limit: 3 });
 const bacaJugaHTML = generateBacaJugaHTML(relatedArticles);
 
 // Utility to optimize inline article images while preserving iframes
@@ -397,8 +364,10 @@ async function injectInArticleAd(content: string, afterParagraph: number = 5): P
   return content;
 }
 
+// Link each mentioned emiten ticker to its /emiten profile (first mention only)
+const { html: contentWithTickerLinks, tickers: mentionedTickers } = await linkTickersInContent(article.content || '');
 // Inject widget into content (only once, after 3rd paragraph)
-const contentWithWidget = injectBacaJugaWidget(article.content || '', bacaJugaHTML, 3);
+const contentWithWidget = injectBacaJugaWidget(contentWithTickerLinks, bacaJugaHTML, 3);
 // Inject in-article ad (after 5th paragraph)
 const contentWithAd = await injectInArticleAd(contentWithWidget, 5);
 // Always optimize images (both dev and prod) untuk konsistensi
@@ -825,6 +794,23 @@ const tags = allKeywords.join(', ') || '';
           {/* Article Footer */}
           <footer class="pt-8 border-t border-gray-200">
 
+            {/* Saham yang dibahas -> profil emiten */}
+            {mentionedTickers.length > 0 && (
+              <div class="mb-6">
+                <p class="text-sm font-medium text-gray-700 mb-2">Saham dalam artikel ini:</p>
+                <div class="flex flex-wrap gap-2">
+                  {mentionedTickers.map((ticker: string) => (
+                    <a
+                      href={`/emiten/${ticker.toLowerCase()}`}
+                      class="inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors"
+                    >
+                      {ticker}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Tags */}
             {article.article_tags && article.article_tags.length > 0 && (
               <div class="mb-6">
@@ -961,11 +947,8 @@ const tags = allKeywords.join(', ') || '';
           <RelatedArticles 
             currentArticleId={article.id}
             currentCategoryId={article.category_id}
-            currentTagIds={
-              article.article_tags
-                ?.map((at: any) => at.tags?.id)
-                .filter((id: number | undefined): id is number => typeof id === 'number') || []
-            }
+            currentTagIds={tagIds}
+            excludeIds={relatedArticles.map((a: any) => a.id)}
           />
 
             </div><!-- Close strict width wrapper -->

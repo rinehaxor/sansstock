@@ -4,6 +4,7 @@ export const prerender = false;
 import { Fragment } from 'astro/jsx-runtime';
 import Layout from '../../layouts/Layout.astro';
 import sql from '../../lib/db';
+import { computeStatsByPeriod } from '../../lib/perf-stats';
 import UnderwriterAIChat from '../../components/UnderwriterAIChat';
 import UnderwriterAnalysis from '../../components/UnderwriterAnalysis';
 
@@ -98,20 +99,8 @@ const underwritersWithStats =
       }
     });
 
-    const performanceByPeriod: Record<
-      number,
-      { avg: number; min: number; max: number; count: number }
-    > = {};
-    Object.keys(metricsByPeriod).forEach((period) => {
-      const values = metricsByPeriod[parseInt(period)];
-      const avg = values.reduce((a, b) => a + b, 0) / values.length;
-      performanceByPeriod[parseInt(period)] = {
-        avg: parseFloat(avg.toFixed(2)),
-        min: Math.min(...values),
-        max: Math.max(...values),
-        count: values.length,
-      };
-    });
+    // avg/median/min/max/count/% positive per period
+    const performanceByPeriod = computeStatsByPeriod(metricsByPeriod);
 
     return {
       id: underwriter.id,

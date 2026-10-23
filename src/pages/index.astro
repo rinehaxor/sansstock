@@ -14,6 +14,8 @@ import { cache, CACHE_KEYS } from '../lib/cache';
 import { getMarketData } from '../lib/market';
 import { getOptimizedImageUrl } from '../lib/utils';
 import { batchGetAltText } from '../lib/server-utils';
+import { getHomepageHeadlines } from '../lib/headlines';
+import HomeTools from '../components/HomeTools.astro';
 
 // OPTIMASI: Parallel fetch untuk semua independent data
 // Ini mengurangi total waktu dari sequential ke parallel execution
@@ -64,26 +66,8 @@ const marketDataPromise = Promise.race([
   return [];
 });
 
-// 3. Featured articles (parallel dengan categories)
-const featuredArticlesPromise = sql`
-    SELECT 
-      a.id,
-      a.title,
-      a.slug,
-      a.summary,
-      a.thumbnail_url,
-      a.published_at,
-      json_build_object(
-        'id', c.id,
-        'name', c.name,
-        'slug', c.slug
-      ) as categories
-    FROM articles a
-    LEFT JOIN categories c ON a.category_id = c.id
-    WHERE a.status = 'published' AND a.featured = true
-    ORDER BY a.published_at DESC
-    LIMIT 3
-`;
+// 3. Headline articles (same selection as FeaturedNews, used for the LCP preload)
+const featuredArticlesPromise = getHomepageHeadlines(3);
 
 // 4. News list (parallel)
 const pageParam = parseInt(Astro.url.searchParams.get('page') || '1', 10);
@@ -120,6 +104,23 @@ const [availableCategories, marketData, featuredArticles, newsListResult] = awai
   featuredArticlesPromise,
   newsListPromise,
 ]);
+
+// Server-render the first category tab so its HTML never shows the empty-state message
+const initialCategoryId = availableCategories && availableCategories.length > 0 ? availableCategories[0].id : undefined;
+const initialCategoryArticles = initialCategoryId
+  ? await sql`
+      SELECT
+        a.id, a.title, a.slug, a.summary, a.thumbnail_url, a.published_at, a.created_at,
+        json_build_object('id', c.id, 'name', c.name, 'slug', c.slug) as categories,
+        m.alt_text as thumbnail_alt
+      FROM articles a
+      LEFT JOIN categories c ON c.id = a.category_id
+      LEFT JOIN media_metadata m ON m.file_url = a.thumbnail_url
+      WHERE a.status = 'published' AND a.category_id = ${initialCategoryId}
+      ORDER BY a.published_at DESC
+      LIMIT 2
+    `.catch(() => [])
+  : [];
 
 // Extract data dari results
 const newsArticles = newsListResult || [];
@@ -248,6 +249,9 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 	<!-- <MarketTicker /> -->
 	<!-- FeaturedNews is LCP element - load first -->
 	<FeaturedNews />
+
+	<!-- Shortcut ke tools data pasar (IPO, underwriter, daftar emiten) -->
+	<HomeTools />
 	<!-- MarketOverview - defer untuk improve LCP -->
 	<!-- DISABLED: Data harga sering tidak akurat karena caching/Yahoo Finance API issues -->
 	<!-- <MarketOverview /> -->
@@ -257,7 +261,8 @@ const lcpImageUrl = featuredArticlesWithAlt && featuredArticlesWithAlt.length > 
 	<CategoryTabs 
 	client:visible
 	categories={JSON.stringify(availableCategories || [])}
-	initialCategoryId={availableCategories && availableCategories.length > 0 ? availableCategories[0].id : undefined}
+	initialCategoryId={initialCategoryId}
+	initialArticles={JSON.parse(JSON.stringify(initialCategoryArticles))}
 />
 
 	<!-- NewsList - defer untuk improve LCP -->

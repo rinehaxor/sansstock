@@ -3,6 +3,7 @@ export const prerender = false;
 
 import Layout from '../../layouts/Layout.astro';
 import sql from '../../lib/db';
+import { toIdxSector } from '../../lib/idx-sector';
 
 // Parse query parameters
 const search = (Astro.url.searchParams.get('q') || '').trim();
@@ -37,7 +38,8 @@ if (search) {
   emitenList = await sql`
     SELECT e.ticker, e.tag_slug, e.sort_order,
            (epc.data->>'name') AS name,
-           (epc.data->>'sector') AS sector
+           (epc.data->>'sector') AS sector,
+           (epc.data->>'industry') AS industry
     FROM emiten e
     LEFT JOIN emiten_price_cache epc ON epc.ticker = e.ticker
     WHERE e.is_active = true AND e.ticker ILIKE ${searchPattern}
@@ -56,7 +58,8 @@ if (search) {
   emitenList = await sql`
     SELECT e.ticker, e.tag_slug, e.sort_order,
            (epc.data->>'name') AS name,
-           (epc.data->>'sector') AS sector
+           (epc.data->>'sector') AS sector,
+           (epc.data->>'industry') AS industry
     FROM emiten e
     LEFT JOIN emiten_price_cache epc ON epc.ticker = e.ticker
     WHERE e.is_active = true
@@ -183,7 +186,8 @@ if (totalPages > 1) {
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
       {emitenList.map((emiten: any) => {
         const name = emiten.name || emiten.ticker;
-        const sector = emiten.sector || null;
+        // Cached rows may still hold TradingView's FactSet sector (e.g. "Finance" for BSDE/PWON)
+        const sector = toIdxSector(emiten.sector, emiten.industry);
         return (
           <a
             href={`/emiten/${emiten.ticker.toLowerCase()}`}

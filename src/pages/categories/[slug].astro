@@ -115,8 +115,9 @@ function getCategoryColor(categoryName: string): string {
 >
    <Fragment slot="head">
       {/* Robots Meta */}
-      <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
-      <meta name="googlebot" content="index, follow" />
+      {/* Empty category = thin page: keep it out of the index until it has articles */}
+      <meta name="robots" content={totalArticles > 0 ? 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1' : 'noindex, follow'} />
+      <meta name="googlebot" content={totalArticles > 0 ? 'index, follow' : 'noindex, follow'} />
       
       
       {/* Canonical URL */}

@@ -29,7 +29,7 @@ interface Underwriter {
    id: number;
    name: string;
    total_ipos: number;
-   performance_by_period: Record<number, { avg: number; min: number; max: number; count: number }>;
+   performance_by_period: Record<number, { avg: number; median: number; min: number; max: number; count: number; positivePct: number }>;
 }
 
 interface UnderwriterPerformanceProps {
@@ -289,8 +289,8 @@ export default function UnderwriterPerformance({ underwriters: underwritersJson 
                                              <div className={`text-sm font-semibold ${avgColor}`}>
                                                 {formatPercentage(perf.avg)}
                                              </div>
-                                             <div className="text-[10px] text-gray-500">
-                                                {formatPercentage(perf.min)} / {formatPercentage(perf.max)}
+                                             <div className="text-[10px] text-gray-500" title="Median · persentase IPO positif · jumlah sampel">
+                                                Med {formatPercentage(perf.median)} · {perf.positivePct.toFixed(0)}% positif · n={perf.count}
                                              </div>
                                           </div>
                                        </td>

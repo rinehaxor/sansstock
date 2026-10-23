@@ -1,6 +1,6 @@
 ---
 import { Image } from 'astro:assets';
-import sql from '../lib/db';
+import { getRelatedArticles } from '../lib/related';
 import { getOptimizedImageUrl } from '../lib/utils';
 
 
@@ -12,30 +12,14 @@ if (!currentArticleId) {
   return null;
 }
 
-// Fetch related articles: category-based only, exclude articles that share tags
-// (tag-matching articles are already shown in BacaJuga)
-const articlesWithAltText = await sql<any[]>`
-  WITH tag_matches AS (
-    SELECT DISTINCT at.article_id
-    FROM article_tags at
-    WHERE at.tag_id = ANY(${currentTagIds.length > 0 ? currentTagIds : [-1]})
-      AND at.article_id != ${currentArticleId}
-  )
-  SELECT 
-    a.id, a.title, a.slug, a.summary, a.thumbnail_url, a.published_at,
-    json_build_object('id', c.id, 'name', c.name, 'slug', c.slug) as categories,
-    m.alt_text as thumbnail_alt
-  FROM articles a
-  LEFT JOIN categories c ON c.id = a.category_id
-  LEFT JOIN media_metadata m ON m.file_url = a.thumbnail_url
-  LEFT JOIN tag_matches tm ON tm.article_id = a.id
-  WHERE a.status = 'published'
-    AND a.id != ${currentArticleId}
-    AND a.category_id = ${currentCategoryId}
-    AND tm.article_id IS NULL
-  ORDER BY a.published_at DESC
-  LIMIT 3
-`;
+const excludeIds: number[] = Astro.props.excludeIds || [];
+
+// Same relevance ranking as BacaJuga (ticker tag > other tag > category, then recency),
+// skipping the articles BacaJuga already shows inside the body.
+const articlesWithAltText = await getRelatedArticles(currentArticleId, currentCategoryId, currentTagIds, {
+  limit: 3,
+  excludeIds,
+});
 
 // Helper function to format time ago
 function getTimeAgo(dateString: string): string {

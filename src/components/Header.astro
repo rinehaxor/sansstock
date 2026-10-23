@@ -2,6 +2,35 @@
 // Header component untuk blog berita ekonomi dan saham
 import { Image } from 'astro:assets';
 import logo from '../assets/logo.png';
+import sql from '../lib/db';
+import { cache } from '../lib/cache';
+
+// Category links in the nav are only shown when the category has published articles, so the
+// menu never leads to an empty category page. On a DB error every link is kept.
+const NAV_CATEGORIES = [
+  { slug: 'ekonomi', name: 'Ekonomi' },
+  { slug: 'saham', name: 'Saham' },
+  { slug: 'pasar', name: 'Pasar' },
+  { slug: 'analisis', name: 'Analisis' },
+  { slug: 'teknologi', name: 'Teknologi' },
+];
+const nonEmptySlugs = await cache.getOrSet<string[] | null>(
+  'nav:non-empty-category-slugs',
+  async () => {
+    try {
+      const rows = await sql<{ slug: string }[]>`
+        SELECT DISTINCT c.slug
+        FROM categories c
+        JOIN articles a ON a.category_id = c.id AND a.status = 'published'
+      `;
+      return rows.map((r) => r.slug);
+    } catch {
+      return null;
+    }
+  },
+  5 * 60 * 1000,
+);
+const navCategories = nonEmptySlugs ? NAV_CATEGORIES.filter((c) => nonEmptySlugs.includes(c.slug)) : NAV_CATEGORIES;
 ---
 
 <header class="header-main bg-white/95 backdrop-blur-md border-b border-gray-200/80 sticky top-0 z-50 transition-all duration-300">
@@ -31,29 +60,16 @@ import logo from '../assets/logo.png';
               Beranda
             </a>
           </li>
+          {navCategories.map((category) => (
+            <li class="header-nav-item">
+              <a href={`/categories/${category.slug}`} data-astro-prefetch="hover" class="header-nav-link text-gray-700 hover:text-blue-600 font-medium text-sm py-2 px-1 transition-colors duration-200">
+                {category.name}
+              </a>
+            </li>
+          ))}
           <li class="header-nav-item">
-            <a href="/categories/ekonomi" data-astro-prefetch="hover" class="header-nav-link text-gray-700 hover:text-blue-600 font-medium text-sm py-2 px-1 transition-colors duration-200">
-              Ekonomi
-            </a>
-          </li>
-          <li class="header-nav-item">
-            <a href="/categories/saham" data-astro-prefetch="hover" class="header-nav-link text-gray-700 hover:text-blue-600 font-medium text-sm py-2 px-1 transition-colors duration-200">
-              Saham
-            </a>
-          </li>
-          <li class="header-nav-item">
-            <a href="/categories/pasar" data-astro-prefetch="hover" class="header-nav-link text-gray-700 hover:text-blue-600 font-medium text-sm py-2 px-1 transition-colors duration-200">
-              Pasar
-            </a>
-          </li>
-          <li class="header-nav-item">
-            <a href="/categories/analisis" data-astro-prefetch="hover" class="header-nav-link text-gray-700 hover:text-blue-600 font-medium text-sm py-2 px-1 transition-colors duration-200">
-              Analisis
-            </a>
-          </li>
-          <li class="header-nav-item">
-            <a href="/categories/teknologi" data-astro-prefetch="hover" class="header-nav-link text-gray-700 hover:text-blue-600 font-medium text-sm py-2 px-1 transition-colors duration-200">
-              Teknologi
+            <a href="/emiten" data-astro-prefetch="hover" class="header-nav-link text-gray-700 hover:text-blue-600 font-medium text-sm py-2 px-1 transition-colors duration-200">
+              Daftar Saham
             </a>
           </li>
           <li class="header-nav-item">
@@ -116,10 +132,9 @@ import logo from '../assets/logo.png';
 <div class="lg:hidden fixed top-16 sm:top-24 md:top-32 left-0 right-0 bg-white border-b border-gray-200 hidden max-h-[calc(100vh-4rem)] overflow-y-auto z-[55] shadow-lg" id="mobile-menu">
   <div class="px-3 sm:px-4 py-3 space-y-0.5">
     <a href="/" data-astro-prefetch="tap" class="block px-3 py-2.5 text-gray-700 hover:text-blue-600 hover:bg-gray-50 rounded-md text-sm font-medium transition-colors">Beranda</a>
-    <a href="/categories/ekonomi" data-astro-prefetch="tap" class="block px-3 py-2.5 text-gray-700 hover:text-blue-600 hover:bg-gray-50 rounded-md text-sm transition-colors">Ekonomi</a>
-    <a href="/categories/saham" data-astro-prefetch="tap" class="block px-3 py-2.5 text-gray-700 hover:text-blue-600 hover:bg-gray-50 rounded-md text-sm transition-colors">Saham</a>
-    <a href="/categories/pasar" data-astro-prefetch="tap" class="block px-3 py-2.5 text-gray-700 hover:text-blue-600 hover:bg-gray-50 rounded-md text-sm transition-colors">Pasar</a>
-    <a href="/categories/analisis" data-astro-prefetch="tap" class="block px-3 py-2.5 text-gray-700 hover:text-blue-600 hover:bg-gray-50 rounded-md text-sm transition-colors">Analisis</a>    <a href="/categories/teknologi" data-astro-prefetch="tap" class="block px-3 py-2.5 text-gray-700 hover:text-blue-600 hover:bg-gray-50 rounded-md text-sm transition-colors">Teknologi</a>
+    {navCategories.map((category) => (
+      <a href={`/categories/${category.slug}`} data-astro-prefetch="tap" class="block px-3 py-2.5 text-gray-700 hover:text-blue-600 hover:bg-gray-50 rounded-md text-sm transition-colors">{category.name}</a>
+    ))}
     <a href="/emiten" data-astro-prefetch="tap" class="block px-3 py-2.5 text-gray-700 hover:text-blue-600 hover:bg-gray-50 rounded-md text-sm transition-colors">Daftar Saham</a>
     <a href="/jadwal-ipo" data-astro-prefetch="tap" class="block px-3 py-2.5 text-gray-700 hover:text-blue-600 hover:bg-gray-50 rounded-md text-sm transition-colors">Jadwal IPO</a>
     <a href="/underwriters" data-astro-prefetch="tap" class="block px-3 py-2.5 text-gray-700 hover:text-blue-600 hover:bg-gray-50 rounded-md text-sm transition-colors">History Underwriter IPO</a>

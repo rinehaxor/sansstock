@@ -31,9 +31,12 @@ interface Article {
 interface CategoryTabsProps {
    categories: string | Category[];
    initialCategoryId?: number;
+   // Server-rendered articles for the initial tab, so the SSR HTML (what crawlers and
+   // first paint see) shows real articles instead of the empty-state message.
+   initialArticles?: Article[];
 }
 
-export default function CategoryTabs({ categories: categoriesProp, initialCategoryId }: CategoryTabsProps) {
+export default function CategoryTabs({ categories: categoriesProp, initialCategoryId, initialArticles = [] }: CategoryTabsProps) {
    // Parse categories - memoized untuk avoid re-parsing
    const categories: Category[] = useMemo(() => {
       try {
@@ -61,8 +64,11 @@ export default function CategoryTabs({ categories: categoriesProp, initialCatego
    }, [categories, initialCategoryId]);
 
    const [activeTab, setActiveTab] = useState<string>(initialValue);
-   const [articles, setArticles] = useState<Article[]>([]);
+   const [articles, setArticles] = useState<Article[]>(initialArticles);
    const [loading, setLoading] = useState(false);
+   // Tab whose articles are currently in `articles`; the empty state is only shown once the
+   // active tab has actually been loaded and came back empty.
+   const [loadedTab, setLoadedTab] = useState<string | null>(initialArticles.length > 0 ? initialValue : null);
    const [error, setError] = useState<string | null>(null);
 
    // Get current category ID from active tab
@@ -74,6 +80,7 @@ export default function CategoryTabs({ categories: categoriesProp, initialCatego
    // Fetch articles when category changes
    useEffect(() => {
       if (!activeCategoryId || !activeTab) return;
+      if (loadedTab === activeTab) return;
 
       setLoading(true);
       setError(null);
@@ -100,11 +107,13 @@ export default function CategoryTabs({ categories: categoriesProp, initialCatego
          )
          .then((articlesData) => {
             setArticles(articlesData);
+            setLoadedTab(activeTab);
          })
          .catch((err) => {
             console.error('Error fetching articles:', err);
             setError(err.message || 'Gagal memuat artikel');
             setArticles([]);
+            setLoadedTab(activeTab);
          })
          .finally(() => {
             setLoading(false);
@@ -146,7 +155,7 @@ export default function CategoryTabs({ categories: categoriesProp, initialCatego
             {/* Articles Grid - One TabsContent per category */}
             {categories.map((category) => (
                <TabsContent key={category.id} value={category.slug} className="mt-0">
-                  {loading && activeTab === category.slug ? (
+                  {(loading || loadedTab !== category.slug) && activeTab === category.slug ? (
                      <div className="flex items-center justify-center py-12">
                         <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-blue-600 border-t-transparent"></div>
                         <p className="ml-3 text-gray-600 text-sm sm:text-base">Memuat artikel...</p>

@@ -6,6 +6,7 @@ import EmitenChart from '../../components/EmitenChart.tsx';
 import EmitenPriceClient from '../../components/EmitenPriceClient.tsx';
 import sql from '../../lib/db';
 import { getEmitenProfile, getEmitenPrice, getEmitenHistory } from '../../lib/emiten';
+import { toIdxSector } from '../../lib/idx-sector';
 
 const { ticker } = Astro.params;
 const tickerUpper = ticker?.toUpperCase() ?? '';
@@ -31,17 +32,26 @@ const [profile, price, history] = await Promise.all([
   getEmitenHistory(tickerUpper, '1y'),
 ]);
 
-// Ambil artikel terkait emiten via tag
+// Ambil artikel terkait emiten: lewat tag emiten, ATAU ticker disebut sebagai kata utuh di
+// judul/ringkasan. Yang kedua menangkap emiten sekunder dalam berita (mis. INET di artikel
+// akuisisi DOOH) yang tidak diberi tag sendiri.
+const tickerWordPattern = String.raw`\m${tickerUpper}\M`;
 const relatedArticles = await sql`
   SELECT
     a.id, a.title, a.slug, a.summary, a.thumbnail_url, a.published_at,
     json_build_object('id', c.id, 'name', c.name, 'slug', c.slug) as category
   FROM articles a
   LEFT JOIN categories c ON a.category_id = c.id
-  INNER JOIN article_tags at2 ON at2.article_id = a.id
-  INNER JOIN tags t ON t.id = at2.tag_id
   WHERE a.status = 'published'
-    AND t.slug = ${tagSlug}
+    AND (
+      EXISTS (
+        SELECT 1 FROM article_tags at2
+        INNER JOIN tags t ON t.id = at2.tag_id
+        WHERE at2.article_id = a.id AND t.slug = ${tagSlug}
+      )
+      OR a.title ~ ${tickerWordPattern}
+      OR a.summary ~ ${tickerWordPattern}
+    )
   ORDER BY a.published_at DESC
   LIMIT 10
 `;
@@ -49,6 +59,17 @@ const relatedArticles = await sql`
 // Prefer the real company name from the TradingView-sourced price object (e.g. "PT Bank
 // Central Asia Tbk") over `profile`, whose DB-backed lookup has no name/sector columns to
 // draw from and always falls back to the bare ticker.
+// IDX-IC sector (cached price rows may still hold TradingView's raw FactSet sector)
+const idxSector = toIdxSector(price?.sector, price?.industry) ?? toIdxSector(profile?.sector, null);
+const industryLabel = price?.industry || profile?.industry;
+
+// Date of the newest candle actually present in the chart data (not the render time)
+const lastHistoryPoint = history?.data?.[history.data.length - 1];
+const lastHistoryDate = lastHistoryPoint
+  ? new Date(lastHistoryPoint.timestamp > 1e12 ? lastHistoryPoint.timestamp : lastHistoryPoint.timestamp * 1000)
+      .toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' })
+  : null;
+
 const companyName = (price?.name && price.name !== tickerUpper ? price.name : profile?.name) || tickerUpper;
 // Normalize to strip trailing slash (Astro.site.href always ends with "/") to avoid a double
 // slash before "/emiten/...", and always canonicalize to lowercase to match the linked URL.
@@ -163,8 +184,8 @@ function formatNum(n: number): string {
             client:load
             ticker={tickerUpper}
             companyName={companyName}
-            sector={price?.sector || profile?.sector}
-            industry={price?.industry || profile?.industry}
+            sector={idxSector ?? undefined}
+            industry={industryLabel}
             serverData={price ?? null}
           />
         </div>
@@ -179,7 +200,7 @@ function formatNum(n: number): string {
             height={360}
           />
           <p class="text-xs text-gray-400 mt-3">
-            Sumber: Yahoo Finance · Diperbarui setiap 30 menit
+            Sumber grafik: Yahoo Finance{lastHistoryDate && <> · Data harian hingga {lastHistoryDate}</>}
           </p>
         </div>
 
@@ -319,10 +340,10 @@ function formatNum(n: number): string {
           <div class="bg-white rounded-xl border border-gray-200 p-5">
             <h3 class="text-sm font-bold text-gray-900 mb-4">Info Perusahaan</h3>
             <dl class="space-y-3 text-sm">
-              {(price?.sector || profile.sector) && (price?.sector || profile.sector) !== '-' && (
+              {idxSector && (
                 <div class="flex justify-between gap-2">
-                  <dt class="text-gray-500 shrink-0">Sektor</dt>
-                  <dd class="text-gray-900 font-medium text-right">{price?.sector || profile.sector}</dd>
+                  <dt class="text-gray-500 shrink-0">Sektor (IDX-IC)</dt>
+                  <dd class="text-gray-900 font-medium text-right">{idxSector}</dd>
                 </div>
               )}
               {(price?.industry || profile.industry) && (price?.industry || profile.industry) !== '-' && (
@@ -438,7 +459,7 @@ function formatNum(n: number): string {
         <!-- ── Disclaimer ── -->
         <div class="bg-yellow-50 rounded-xl border border-yellow-200 p-4">
           <p class="text-xs text-yellow-800 leading-relaxed">
-            Data harga bersumber dari Yahoo Finance dan dapat tertunda. Informasi ini bukan merupakan rekomendasi investasi. Selalu lakukan riset mandiri sebelum berinvestasi.
+            Data harga bersumber dari {price?.source ?? 'penyedia data pihak ketiga'} dan dapat tertunda. Informasi ini bukan merupakan rekomendasi investasi. Selalu lakukan riset mandiri sebelum berinvestasi.
           </p>
         </div>
 
