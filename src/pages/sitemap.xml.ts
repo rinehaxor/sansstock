@@ -187,6 +187,16 @@ export const GET: APIRoute = async ({ site, url }) => {
          });
       }
 
+      // Calculator hub + calculators
+      for (const [path, priority] of [['/kalkulator', '0.7'], ['/kalkulator/rights-issue', '0.7'], ['/kalkulator/average-price', '0.7']]) {
+         urls.push(`  <url>
+    <loc>${escapeXml(siteUrl)}${path}</loc>
+    <lastmod>${currentDate}</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>${priority}</priority>
+  </url>`);
+      }
+
       // IPO calendar/directory hub
       urls.push(`  <url>
     <loc>${escapeXml(siteUrl)}/jadwal-ipo</loc>

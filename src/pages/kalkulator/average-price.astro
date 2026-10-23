@@ -1,0 +1,265 @@
+---
+export const prerender = false;
+
+import Layout from '../../layouts/Layout.astro';
+
+const siteUrl = (import.meta.env.SITE_URL || Astro.site?.href || `${Astro.url.protocol}//${Astro.url.host}`).replace(/\/$/, '');
+const pageUrl = `${siteUrl}/kalkulator/average-price`;
+const pageTitle = 'Kalkulator Average Saham (Harga Rata-rata) | EmitenHub';
+const pageDescription =
+  'Hitung harga rata-rata saham dari beberapa pembelian plus fee broker, simulasi untung/rugi, dan berapa lot yang perlu dibeli untuk average down.';
+---
+
+<Layout title={pageTitle} description={pageDescription} keywords="kalkulator average saham, hitung harga rata-rata saham, average down, average up, kalkulator saham, rumus average saham">
+  <Fragment slot="head">
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <link rel="canonical" href={pageUrl} />
+    <script type="application/ld+json" set:html={JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "Beranda", "item": siteUrl },
+        { "@type": "ListItem", "position": 2, "name": "Kalkulator", "item": `${siteUrl}/kalkulator` },
+        { "@type": "ListItem", "position": 3, "name": "Kalkulator Harga Rata-rata Saham", "item": pageUrl }
+      ]
+    })} />
+    <script type="application/ld+json" set:html={JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "Kalkulator Harga Rata-rata Saham",
+      "url": pageUrl,
+      "description": pageDescription,
+      "applicationCategory": "FinanceApplication",
+      "operatingSystem": "Any",
+      "inLanguage": "id-ID",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "IDR" }
+    })} />
+  </Fragment>
+
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <nav class="mb-6 text-sm text-gray-600" aria-label="Breadcrumb">
+      <a href="/" class="hover:text-gray-900">Beranda</a>
+      <span class="mx-2">/</span>
+      <a href="/kalkulator" class="hover:text-gray-900">Kalkulator</a>
+      <span class="mx-2">/</span>
+      <span class="text-gray-900">Harga Rata-rata</span>
+    </nav>
+
+    <div class="mb-6">
+      <h1 class="text-3xl sm:text-4xl font-bold text-gray-900 mb-3">Kalkulator Harga Rata-rata Saham</h1>
+      <p class="text-gray-600 max-w-3xl">
+        Catat setiap pembelian (harga dan jumlah lot), dan kalkulator menghitung harga rata-rata, total modal, serta
+        untung/rugi di harga jual tertentu. Cocok untuk merencanakan average down maupun average up.
+      </p>
+    </div>
+
+    <div class="grid lg:grid-cols-5 gap-6">
+      <form id="ap-form" class="lg:col-span-3 bg-white rounded-xl border border-gray-200 p-5 space-y-4" autocomplete="off" onsubmit="return false">
+        <h2 class="text-base font-semibold text-gray-900">Transaksi pembelian</h2>
+
+        <div class="grid grid-cols-[1fr_1fr_auto] gap-2 text-xs font-medium text-gray-500 px-1">
+          <span>Harga beli (Rp)</span>
+          <span>Jumlah (lot)</span>
+          <span class="w-9"></span>
+        </div>
+        <div id="ap-rows" class="space-y-2"></div>
+        <button type="button" id="ap-add" class="inline-flex items-center gap-1 text-sm font-medium text-blue-600 hover:text-blue-800">
+          <span aria-hidden="true">+</span> Tambah transaksi
+        </button>
+
+        <div class="grid sm:grid-cols-2 gap-4 pt-4 border-t border-gray-100">
+          <div>
+            <label for="ap-fee-buy" class="block text-sm font-medium text-gray-700 mb-1">Fee beli (%)</label>
+            <input id="ap-fee-buy" type="number" inputmode="decimal" min="0" step="any" value="0.15" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label for="ap-fee-sell" class="block text-sm font-medium text-gray-700 mb-1">Fee jual (%)</label>
+            <input id="ap-fee-sell" type="number" inputmode="decimal" min="0" step="any" value="0.25" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div class="sm:col-span-2">
+            <label for="ap-sell" class="block text-sm font-medium text-gray-700 mb-1">Simulasi harga jual (Rp, opsional)</label>
+            <input id="ap-sell" type="number" inputmode="decimal" min="0" step="any" placeholder="mis. 1200" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+        </div>
+        <p class="text-xs text-gray-500">Fee mengikuti broker masing-masing; isi 0 untuk mengabaikan fee. 1 lot = 100 lembar.</p>
+      </form>
+
+      <section class="lg:col-span-2 space-y-4" aria-live="polite">
+        <div class="bg-blue-600 text-white rounded-xl p-5">
+          <p class="text-sm text-blue-100">Harga rata-rata</p>
+          <p id="ap-avg" class="text-3xl font-bold mt-1">-</p>
+          <p id="ap-avg-sub" class="text-sm text-blue-100 mt-1"></p>
+        </div>
+        <dl class="grid grid-cols-2 gap-3">
+          <div class="bg-white rounded-xl border border-gray-200 p-4">
+            <dt class="text-xs text-gray-500">Total lot</dt>
+            <dd id="ap-lots" class="text-lg font-semibold text-gray-900 mt-1">-</dd>
+          </div>
+          <div class="bg-white rounded-xl border border-gray-200 p-4">
+            <dt class="text-xs text-gray-500">Total modal</dt>
+            <dd id="ap-cost" class="text-lg font-semibold text-gray-900 mt-1">-</dd>
+          </div>
+          <div class="bg-white rounded-xl border border-gray-200 p-4 col-span-2">
+            <dt class="text-xs text-gray-500">Untung/rugi di harga jual</dt>
+            <dd id="ap-pl" class="text-lg font-semibold text-gray-900 mt-1">Isi simulasi harga jual</dd>
+          </div>
+          <div class="bg-white rounded-xl border border-gray-200 p-4 col-span-2">
+            <dt class="text-xs text-gray-500">Harga impas (setelah fee jual)</dt>
+            <dd id="ap-bep" class="text-lg font-semibold text-gray-900 mt-1">-</dd>
+          </div>
+        </dl>
+      </section>
+    </div>
+
+    <!-- Perencana average -->
+    <section class="mt-6 bg-white rounded-xl border border-gray-200 p-5">
+      <h2 class="text-base font-semibold text-gray-900 mb-1">Perencana average down / up</h2>
+      <p class="text-sm text-gray-600 mb-4">Berapa lot yang perlu dibeli di harga sekarang agar harga rata-rata menjadi target?</p>
+      <div class="grid sm:grid-cols-3 gap-4 items-end">
+        <div>
+          <label for="ap-plan-price" class="block text-sm font-medium text-gray-700 mb-1">Harga beli berikutnya (Rp)</label>
+          <input id="ap-plan-price" type="number" inputmode="decimal" min="0" step="any" placeholder="mis. 800" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+        <div>
+          <label for="ap-plan-target" class="block text-sm font-medium text-gray-700 mb-1">Target harga rata-rata (Rp)</label>
+          <input id="ap-plan-target" type="number" inputmode="decimal" min="0" step="any" placeholder="mis. 900" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+        <p id="ap-plan-result" class="text-sm text-gray-700 sm:pb-2">-</p>
+      </div>
+    </section>
+
+    <section class="mt-10 bg-white rounded-xl border border-gray-200 p-6 prose prose-sm max-w-none">
+      <h2>Rumus harga rata-rata saham</h2>
+      <p>
+        <strong>Harga rata-rata</strong> = total modal ÷ total lembar saham. Total modal = Σ (harga beli × lot × 100) ditambah fee beli.
+        Contoh: beli 10 lot di Rp1.000 lalu 10 lot di Rp800 → (Rp1.000.000 + Rp800.000) ÷ 2.000 lembar = Rp900 (sebelum fee).
+      </p>
+      <p>
+        <strong>Lot untuk mencapai target</strong> = lembar saat ini × (rata-rata sekarang − target) ÷ (target − harga beli berikutnya) ÷ 100.
+        Target hanya bisa dicapai jika berada di antara rata-rata sekarang dan harga beli berikutnya.
+      </p>
+      <p>
+        Average down menurunkan harga rata-rata tetapi juga menambah eksposur ke saham yang sedang turun; pastikan alasan
+        fundamentalnya masih berlaku. Perhitungan ini bukan rekomendasi investasi.
+      </p>
+      <p>Lihat juga <a href="/kalkulator/rights-issue">Kalkulator Rights Issue</a> dan <a href="/emiten">profil emiten</a>.</p>
+    </section>
+  </div>
+</Layout>
+
+<template id="ap-row-template">
+  <div class="ap-row grid grid-cols-[1fr_1fr_auto] gap-2">
+    <input type="number" inputmode="decimal" min="0" step="any" aria-label="Harga beli" class="ap-price w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+    <input type="number" inputmode="decimal" min="0" step="1" aria-label="Jumlah lot" class="ap-qty w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+    <button type="button" class="ap-remove w-9 h-9 flex items-center justify-center rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50" aria-label="Hapus transaksi">✕</button>
+  </div>
+</template>
+
+<script>
+  const SHARES_PER_LOT = 100;
+  const $ = (id: string) => document.getElementById(id) as HTMLElement;
+  const val = (el: Element | null) => {
+    const v = parseFloat((el as HTMLInputElement | null)?.value ?? '');
+    return Number.isFinite(v) ? v : NaN;
+  };
+  const rp = (n: number, digits = 0) =>
+    `Rp ${n.toLocaleString('id-ID', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+  const int = (n: number) => n.toLocaleString('id-ID');
+
+  const rowsEl = $('ap-rows');
+  const template = document.getElementById('ap-row-template') as HTMLTemplateElement;
+
+  function addRow(price = '', lots = '') {
+    const row = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+    (row.querySelector('.ap-price') as HTMLInputElement).value = price;
+    (row.querySelector('.ap-qty') as HTMLInputElement).value = lots;
+    row.querySelector('.ap-remove')!.addEventListener('click', () => {
+      if (rowsEl.children.length > 1) row.remove();
+      else row.querySelectorAll('input').forEach((i) => ((i as HTMLInputElement).value = ''));
+      calculate();
+    });
+    rowsEl.appendChild(row);
+  }
+
+  function calculate() {
+    const feeBuy = (val($('ap-fee-buy')) || 0) / 100;
+    const feeSell = (val($('ap-fee-sell')) || 0) / 100;
+
+    let shares = 0;
+    let gross = 0;
+    rowsEl.querySelectorAll('.ap-row').forEach((row) => {
+      const price = val(row.querySelector('.ap-price'));
+      const lots = val(row.querySelector('.ap-qty'));
+      if (price > 0 && lots > 0) {
+        const s = Math.round(lots * SHARES_PER_LOT);
+        shares += s;
+        gross += price * s;
+      }
+    });
+
+    const planEl = $('ap-plan-result');
+    if (shares === 0) {
+      ['ap-avg', 'ap-lots', 'ap-cost', 'ap-bep'].forEach((id) => ($(id).textContent = '-'));
+      $('ap-avg-sub').textContent = 'Isi minimal satu transaksi';
+      $('ap-pl').textContent = 'Isi simulasi harga jual';
+      $('ap-pl').className = 'text-lg font-semibold text-gray-900 mt-1';
+      planEl.textContent = '-';
+      return;
+    }
+
+    const cost = gross * (1 + feeBuy);
+    const avg = cost / shares;
+    const avgNoFee = gross / shares;
+
+    $('ap-avg').textContent = rp(avg, 2);
+    $('ap-avg-sub').textContent = feeBuy > 0 ? `${rp(avgNoFee, 2)} sebelum fee beli` : `${int(shares)} lembar`;
+    $('ap-lots').textContent = `${int(shares / SHARES_PER_LOT)} lot`;
+    $('ap-cost').textContent = rp(cost);
+    $('ap-bep').textContent = rp(cost / (shares * (1 - feeSell)), 2);
+
+    const sell = val($('ap-sell'));
+    const plEl = $('ap-pl');
+    if (sell > 0) {
+      const proceeds = sell * shares * (1 - feeSell);
+      const pl = proceeds - cost;
+      const plPct = (pl / cost) * 100;
+      plEl.textContent = `${pl >= 0 ? '+' : '−'}${rp(Math.abs(pl))} (${pl >= 0 ? '+' : '−'}${Math.abs(plPct).toLocaleString('id-ID', { maximumFractionDigits: 2 })}%)`;
+      plEl.className = `text-lg font-semibold mt-1 ${pl >= 0 ? 'text-green-600' : 'text-red-600'}`;
+    } else {
+      plEl.textContent = 'Isi simulasi harga jual';
+      plEl.className = 'text-lg font-semibold text-gray-900 mt-1';
+    }
+
+    // Lots to buy at `price` so the (fee-inclusive) average becomes `target`:
+    // (cost + n*price*(1+feeBuy)) / (shares + n) = target
+    const price = val($('ap-plan-price'));
+    const target = val($('ap-plan-target'));
+    if (price > 0 && target > 0) {
+      const effPrice = price * (1 + feeBuy);
+      const between = (target < avg && target > effPrice) || (target > avg && target < effPrice);
+      if (!between) {
+        planEl.textContent = `Target harus di antara rata-rata sekarang (${rp(avg, 2)}) dan harga beli setelah fee (${rp(effPrice, 2)}).`;
+      } else {
+        const n = (cost - target * shares) / (target - effPrice);
+        const lotsNeeded = Math.ceil(n / SHARES_PER_LOT);
+        const newShares = shares + lotsNeeded * SHARES_PER_LOT;
+        const newAvg = (cost + lotsNeeded * SHARES_PER_LOT * effPrice) / newShares;
+        planEl.innerHTML = `Beli <strong>${int(lotsNeeded)} lot</strong> (${rp(lotsNeeded * SHARES_PER_LOT * effPrice)}) → rata-rata menjadi ${rp(newAvg, 2)}.`;
+      }
+    } else {
+      planEl.textContent = 'Isi harga beli berikutnya dan target.';
+    }
+  }
+
+  addRow('1000', '10');
+  addRow('800', '10');
+  $('ap-add').addEventListener('click', () => {
+    addRow();
+    calculate();
+    (rowsEl.lastElementChild?.querySelector('.ap-price') as HTMLInputElement | null)?.focus();
+  });
+  document.getElementById('ap-form')?.addEventListener('input', calculate);
+  ['ap-plan-price', 'ap-plan-target'].forEach((id) => $(id).addEventListener('input', calculate));
+  calculate();
+</script>

@@ -1,0 +1,247 @@
+---
+export const prerender = false;
+
+import Layout from '../../layouts/Layout.astro';
+
+const siteUrl = (import.meta.env.SITE_URL || Astro.site?.href || `${Astro.url.protocol}//${Astro.url.host}`).replace(/\/$/, '');
+const pageUrl = `${siteUrl}/kalkulator/rights-issue`;
+const pageTitle = 'Kalkulator Rights Issue (HMETD) Saham | EmitenHub';
+const pageDescription =
+  'Hitung HMETD, dana tebus rights issue, harga teoretis (TERP), nilai HMETD, harga rata-rata baru, dan dilusi jika tidak menebus. Gratis dan langsung.';
+---
+
+<Layout title={pageTitle} description={pageDescription} keywords="kalkulator rights issue, hitung HMETD, rumus rights issue, harga teoretis rights issue, TERP, dilusi saham, tebus rights issue">
+  <Fragment slot="head">
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <link rel="canonical" href={pageUrl} />
+    <script type="application/ld+json" set:html={JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "Beranda", "item": siteUrl },
+        { "@type": "ListItem", "position": 2, "name": "Kalkulator", "item": `${siteUrl}/kalkulator` },
+        { "@type": "ListItem", "position": 3, "name": "Kalkulator Rights Issue", "item": pageUrl }
+      ]
+    })} />
+    <script type="application/ld+json" set:html={JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "Kalkulator Rights Issue (HMETD)",
+      "url": pageUrl,
+      "description": pageDescription,
+      "applicationCategory": "FinanceApplication",
+      "operatingSystem": "Any",
+      "inLanguage": "id-ID",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "IDR" }
+    })} />
+  </Fragment>
+
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <nav class="mb-6 text-sm text-gray-600" aria-label="Breadcrumb">
+      <a href="/" class="hover:text-gray-900">Beranda</a>
+      <span class="mx-2">/</span>
+      <a href="/kalkulator" class="hover:text-gray-900">Kalkulator</a>
+      <span class="mx-2">/</span>
+      <span class="text-gray-900">Rights Issue</span>
+    </nav>
+
+    <div class="mb-6">
+      <h1 class="text-3xl sm:text-4xl font-bold text-gray-900 mb-3">Kalkulator Rights Issue (HMETD)</h1>
+      <p class="text-gray-600 max-w-3xl">
+        Masukkan jumlah saham yang kamu pegang, rasio HMETD, dan harga pelaksanaan dari prospektus. Kalkulator menghitung
+        dana untuk menebus, harga teoretis setelah rights issue, nilai HMETD, dan seberapa besar dilusi jika kamu tidak menebus.
+      </p>
+    </div>
+
+    <div class="grid lg:grid-cols-5 gap-6">
+      <!-- Input -->
+      <form id="ri-form" class="lg:col-span-2 bg-white rounded-xl border border-gray-200 p-5 space-y-4" autocomplete="off" onsubmit="return false">
+        <h2 class="text-base font-semibold text-gray-900">Data rights issue</h2>
+
+        <div>
+          <label for="ri-lots" class="block text-sm font-medium text-gray-700 mb-1">Saham yang dimiliki (lot)</label>
+          <input id="ri-lots" type="number" inputmode="decimal" min="0" step="1" value="100" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <p class="text-xs text-gray-500 mt-1">1 lot = 100 lembar · <span id="ri-shares-hint"></span></p>
+        </div>
+
+        <div>
+          <span class="block text-sm font-medium text-gray-700 mb-1">Rasio HMETD (saham lama : HMETD)</span>
+          <div class="flex items-center gap-2">
+            <label for="ri-ratio-old" class="sr-only">Saham lama</label>
+            <input id="ri-ratio-old" type="number" inputmode="decimal" min="0" step="any" value="5" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <span class="text-gray-500 font-semibold">:</span>
+            <label for="ri-ratio-new" class="sr-only">HMETD</label>
+            <input id="ri-ratio-new" type="number" inputmode="decimal" min="0" step="any" value="2" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <p class="text-xs text-gray-500 mt-1">Contoh 5 : 2 = setiap 5 saham lama mendapat 2 HMETD. 1 HMETD = hak membeli 1 saham baru.</p>
+        </div>
+
+        <div>
+          <label for="ri-exercise" class="block text-sm font-medium text-gray-700 mb-1">Harga pelaksanaan (Rp/saham)</label>
+          <input id="ri-exercise" type="number" inputmode="decimal" min="0" step="any" value="500" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+
+        <div>
+          <label for="ri-cum" class="block text-sm font-medium text-gray-700 mb-1">Harga saham cum-rights (Rp)</label>
+          <input id="ri-cum" type="number" inputmode="decimal" min="0" step="any" value="800" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <p class="text-xs text-gray-500 mt-1">Harga penutupan terakhir sebelum tanggal ex-HMETD.</p>
+        </div>
+
+        <div>
+          <label for="ri-avg" class="block text-sm font-medium text-gray-700 mb-1">Harga rata-rata beli kamu (opsional)</label>
+          <input id="ri-avg" type="number" inputmode="decimal" min="0" step="any" placeholder="mis. 750" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+
+        <div>
+          <label for="ri-fee" class="block text-sm font-medium text-gray-700 mb-1">Biaya tebus (% , opsional)</label>
+          <input id="ri-fee" type="number" inputmode="decimal" min="0" step="any" value="0" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <p class="text-xs text-gray-500 mt-1">Isi jika broker mengenakan biaya penebusan.</p>
+        </div>
+      </form>
+
+      <!-- Hasil -->
+      <section class="lg:col-span-3 space-y-4" aria-live="polite">
+        <p id="ri-error" class="hidden bg-yellow-50 border border-yellow-200 text-yellow-800 text-sm rounded-lg p-3"></p>
+
+        <div class="bg-blue-600 text-white rounded-xl p-5">
+          <p class="text-sm text-blue-100">Dana untuk menebus semua HMETD</p>
+          <p id="ri-fund" class="text-3xl font-bold mt-1">-</p>
+          <p id="ri-fund-sub" class="text-sm text-blue-100 mt-1"></p>
+        </div>
+
+        <dl class="grid grid-cols-2 gap-3">
+          <div class="bg-white rounded-xl border border-gray-200 p-4">
+            <dt class="text-xs text-gray-500">HMETD diperoleh</dt>
+            <dd id="ri-rights" class="text-lg font-semibold text-gray-900 mt-1">-</dd>
+          </div>
+          <div class="bg-white rounded-xl border border-gray-200 p-4">
+            <dt class="text-xs text-gray-500">Saham setelah menebus</dt>
+            <dd id="ri-total" class="text-lg font-semibold text-gray-900 mt-1">-</dd>
+          </div>
+          <div class="bg-white rounded-xl border border-gray-200 p-4">
+            <dt class="text-xs text-gray-500">Harga teoretis ex-rights (TERP)</dt>
+            <dd id="ri-terp" class="text-lg font-semibold text-gray-900 mt-1">-</dd>
+          </div>
+          <div class="bg-white rounded-xl border border-gray-200 p-4">
+            <dt class="text-xs text-gray-500">Nilai teoretis 1 HMETD</dt>
+            <dd id="ri-right-value" class="text-lg font-semibold text-gray-900 mt-1">-</dd>
+          </div>
+          <div class="bg-white rounded-xl border border-gray-200 p-4">
+            <dt class="text-xs text-gray-500">Dilusi jika tidak menebus</dt>
+            <dd id="ri-dilution" class="text-lg font-semibold text-red-600 mt-1">-</dd>
+          </div>
+          <div class="bg-white rounded-xl border border-gray-200 p-4">
+            <dt class="text-xs text-gray-500">Harga rata-rata baru</dt>
+            <dd id="ri-new-avg" class="text-lg font-semibold text-gray-900 mt-1">-</dd>
+          </div>
+        </dl>
+
+        <div class="bg-white rounded-xl border border-gray-200 p-5">
+          <h2 class="text-base font-semibold text-gray-900 mb-2">Tebus atau tidak?</h2>
+          <ul id="ri-scenarios" class="text-sm text-gray-700 space-y-2"></ul>
+        </div>
+      </section>
+    </div>
+
+    <!-- Penjelasan rumus -->
+    <section class="mt-10 bg-white rounded-xl border border-gray-200 p-6 prose prose-sm max-w-none">
+      <h2>Cara menghitung rights issue</h2>
+      <ul>
+        <li><strong>HMETD diperoleh</strong> = jumlah saham × (HMETD ÷ saham lama), dibulatkan ke bawah. Pecahan HMETD tidak diberikan.</li>
+        <li><strong>Dana tebus</strong> = HMETD × harga pelaksanaan (+ biaya, jika ada).</li>
+        <li><strong>Harga teoretis ex-rights (TERP)</strong> = (saham lama × harga cum + HMETD × harga pelaksanaan) ÷ (saham lama + HMETD), memakai angka rasio.</li>
+        <li><strong>Nilai teoretis HMETD</strong> = TERP − harga pelaksanaan. Jika negatif, harga pelaksanaan di atas harga pasar dan HMETD secara teori tidak bernilai.</li>
+        <li><strong>Dilusi</strong> = HMETD ÷ (saham lama + HMETD), memakai angka rasio. Ini penurunan persentase kepemilikanmu jika seluruh HMETD lain ditebus dan kamu tidak menebus.</li>
+      </ul>
+      <p>
+        Harga teoretis hanyalah titik awal: harga pasar setelah ex-date bisa berbeda tergantung sentimen dan tujuan penggunaan dana.
+        Selalu cek rasio, harga pelaksanaan, dan jadwal di prospektus resmi emiten. Perhitungan ini bukan rekomendasi investasi.
+      </p>
+      <p>Lihat juga <a href="/kalkulator/average-price">Kalkulator Harga Rata-rata Saham</a> dan <a href="/emiten">profil emiten</a>.</p>
+    </section>
+  </div>
+</Layout>
+
+<script>
+  const SHARES_PER_LOT = 100;
+  const $ = (id: string) => document.getElementById(id) as HTMLElement;
+  const num = (id: string) => {
+    const v = parseFloat(($(id) as HTMLInputElement).value);
+    return Number.isFinite(v) ? v : NaN;
+  };
+  const rp = (n: number, digits = 0) =>
+    `Rp ${n.toLocaleString('id-ID', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+  const int = (n: number) => n.toLocaleString('id-ID');
+  const pct = (n: number) => `${n.toLocaleString('id-ID', { maximumFractionDigits: 2 })}%`;
+  const lotText = (shares: number) =>
+    `${int(Math.floor(shares / SHARES_PER_LOT))} lot${shares % SHARES_PER_LOT ? ` + ${int(shares % SHARES_PER_LOT)} lembar` : ''}`;
+
+  const resultIds = ['ri-fund', 'ri-rights', 'ri-total', 'ri-terp', 'ri-right-value', 'ri-dilution', 'ri-new-avg'];
+
+  function showError(message: string) {
+    const el = $('ri-error');
+    el.textContent = message;
+    el.classList.remove('hidden');
+    resultIds.forEach((id) => ($(id).textContent = '-'));
+    $('ri-fund-sub').textContent = '';
+    $('ri-scenarios').innerHTML = '';
+  }
+
+  function calculate() {
+    const lots = num('ri-lots');
+    const ratioOld = num('ri-ratio-old');
+    const ratioNew = num('ri-ratio-new');
+    const exercise = num('ri-exercise');
+    const cum = num('ri-cum');
+    const avg = num('ri-avg');
+    const feePct = num('ri-fee') || 0;
+
+    const shares = Math.round(lots * SHARES_PER_LOT);
+    $('ri-shares-hint').textContent = Number.isFinite(shares) && shares > 0 ? `${int(shares)} lembar` : '';
+
+    if (!(lots > 0) || !(ratioOld > 0) || !(ratioNew > 0) || !(exercise > 0) || !(cum > 0)) {
+      showError('Isi jumlah lot, rasio, harga pelaksanaan, dan harga cum dengan angka lebih dari 0.');
+      return;
+    }
+    $('ri-error').classList.add('hidden');
+
+    const rights = Math.floor((shares * ratioNew) / ratioOld);
+    const baseFund = rights * exercise;
+    const fee = baseFund * (feePct / 100);
+    const fund = baseFund + fee;
+    const totalShares = shares + rights;
+    const terp = (ratioOld * cum + ratioNew * exercise) / (ratioOld + ratioNew);
+    const rightValue = terp - exercise;
+    const dilution = (ratioNew / (ratioOld + ratioNew)) * 100;
+
+    $('ri-fund').textContent = rp(fund);
+    $('ri-fund-sub').textContent = `${int(rights)} HMETD × ${rp(exercise)}${fee > 0 ? ` + biaya ${rp(fee)}` : ''}`;
+    $('ri-rights').textContent = `${int(rights)} lembar`;
+    $('ri-total').textContent = `${int(totalShares)} lembar (${lotText(totalShares)})`;
+    $('ri-terp').textContent = rp(terp, 2);
+    $('ri-right-value').textContent = rightValue > 0 ? rp(rightValue, 2) : 'Rp 0 (tidak bernilai)';
+    $('ri-dilution').textContent = pct(dilution);
+
+    if (avg > 0) {
+      const newAvg = (shares * avg + baseFund + fee) / totalShares;
+      $('ri-new-avg').textContent = rp(newAvg, 2);
+    } else {
+      $('ri-new-avg').textContent = 'Isi harga rata-rata';
+    }
+
+    const before = shares * cum;
+    const afterIfExercise = totalShares * terp - fund;
+    const afterIfSell = shares * terp + rights * Math.max(rightValue, 0);
+    const afterIfIgnore = shares * terp;
+    const items = [
+      `<li><strong>Tebus semua:</strong> nilai saham teoretis ${rp(totalShares * terp)} setelah setor ${rp(fund)} → bersih ${rp(afterIfExercise)}.</li>`,
+      `<li><strong>Jual HMETD:</strong> saham ${rp(shares * terp)} + hasil jual HMETD ±${rp(rights * Math.max(rightValue, 0))} → ${rp(afterIfSell)}, tanpa setor dana, tetapi kepemilikan terdilusi ${pct(dilution)}.</li>`,
+      `<li><strong>Dibiarkan:</strong> HMETD hangus, nilai saham turun ke ${rp(afterIfIgnore)} (rugi teoretis ${rp(before - afterIfIgnore)} dibanding sebelum ex-date).</li>`,
+    ];
+    $('ri-scenarios').innerHTML = items.join('');
+  }
+
+  document.getElementById('ri-form')?.addEventListener('input', calculate);
+  calculate();
+</script>

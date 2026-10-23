@@ -1,0 +1,75 @@
+---
+export const prerender = false;
+
+import Layout from '../../layouts/Layout.astro';
+
+const siteUrl = (import.meta.env.SITE_URL || Astro.site?.href || `${Astro.url.protocol}//${Astro.url.host}`).replace(/\/$/, '');
+const pageUrl = `${siteUrl}/kalkulator`;
+const pageTitle = 'Kalkulator Saham Gratis | EmitenHub';
+const pageDescription = 'Kumpulan kalkulator saham gratis: hitung dana tebus dan dilusi rights issue (HMETD), serta harga rata-rata saham untuk average down/up.';
+
+const calculators = [
+  {
+    href: '/kalkulator/rights-issue',
+    title: 'Kalkulator Rights Issue (HMETD)',
+    desc: 'Dana untuk menebus, harga teoretis setelah rights issue, nilai HMETD, dan dilusi jika tidak menebus.',
+  },
+  {
+    href: '/kalkulator/average-price',
+    title: 'Kalkulator Harga Rata-rata Saham',
+    desc: 'Harga rata-rata dari beberapa pembelian, untung/rugi di harga jual, dan lot yang dibutuhkan untuk average down.',
+  },
+];
+---
+
+<Layout title={pageTitle} description={pageDescription} keywords="kalkulator saham, kalkulator rights issue, kalkulator average saham, kalkulator HMETD">
+  <Fragment slot="head">
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <link rel="canonical" href={pageUrl} />
+    <script type="application/ld+json" set:html={JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "Beranda", "item": siteUrl },
+        { "@type": "ListItem", "position": 2, "name": "Kalkulator", "item": pageUrl }
+      ]
+    })} />
+    <script type="application/ld+json" set:html={JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "CollectionPage",
+      "name": pageTitle,
+      "description": pageDescription,
+      "url": pageUrl,
+      "mainEntity": {
+        "@type": "ItemList",
+        "itemListElement": calculators.map((c, i) => ({
+          "@type": "ListItem",
+          "position": i + 1,
+          "name": c.title,
+          "url": `${siteUrl}${c.href}`
+        }))
+      }
+    })} />
+  </Fragment>
+
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <nav class="mb-6 text-sm text-gray-600" aria-label="Breadcrumb">
+      <a href="/" class="hover:text-gray-900">Beranda</a>
+      <span class="mx-2">/</span>
+      <span class="text-gray-900">Kalkulator</span>
+    </nav>
+
+    <h1 class="text-3xl sm:text-4xl font-bold text-gray-900 mb-3">Kalkulator Saham</h1>
+    <p class="text-gray-600 max-w-3xl mb-8">Alat hitung gratis untuk keputusan investasi sehari-hari. Semua perhitungan berjalan di browser-mu.</p>
+
+    <div class="grid sm:grid-cols-2 gap-4">
+      {calculators.map((c) => (
+        <a href={c.href} class="group block bg-white rounded-xl border border-gray-200 p-5 hover:border-blue-300 hover:shadow-md transition-all">
+          <h2 class="text-lg font-semibold text-gray-900 group-hover:text-blue-600">{c.title}</h2>
+          <p class="text-sm text-gray-600 mt-2">{c.desc}</p>
+          <span class="inline-block text-sm font-medium text-blue-600 mt-4">Buka kalkulator →</span>
+        </a>
+      ))}
+    </div>
+  </div>
+</Layout>

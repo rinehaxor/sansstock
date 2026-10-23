@@ -2,15 +2,59 @@
 // Footer component - Simple and clean design matching website color scheme
 import { Image } from 'astro:assets';
 import logo from '../assets/logo.png';
+
+// Link groups shown as columns; tools first so the data pages are reachable from every page.
+const linkGroups = [
+	{
+		title: 'Tools Data',
+		links: [
+			{ href: '/emiten', label: 'Daftar Saham' },
+			{ href: '/jadwal-ipo', label: 'Jadwal IPO' },
+			{ href: '/underwriters', label: 'History Underwriter IPO' },
+			{ href: '/underwriters/analisis', label: 'Analisis Underwriter' },
+			{ href: '/kalkulator/rights-issue', label: 'Kalkulator Rights Issue' },
+			{ href: '/kalkulator/average-price', label: 'Kalkulator Harga Rata-rata' },
+			{ href: '/search', label: 'Pencarian' },
+		],
+	},
+	{
+		title: 'Berita',
+		links: [
+			{ href: '/artikel', label: 'Berita Terkini' },
+			{ href: '/categories', label: 'Kategori' },
+			{ href: '/tags', label: 'Topik' },
+			
+		],
+	},
+	{
+		title: 'Perusahaan',
+		links: [
+			{ href: '/tentang-kami', label: 'Tentang Kami' },
+			{ href: '/authors', label: 'Penulis' },
+			{ href: '/kontak', label: 'Kontak' },
+			{ href: '/faq', label: 'FAQ' },
+		],
+	},
+	{
+		title: 'Legal',
+		links: [
+			{ href: '/syarat-ketentuan', label: 'Syarat & Ketentuan' },
+			{ href: '/kebijakan-privasi', label: 'Kebijakan Privasi' },
+			{ href: '/disclaimer', label: 'Disclaimer' },
+			{ href: '/pedoman-editorial', label: 'Pedoman Editorial' },
+			{ href: '/pedoman-siber', label: 'Pedoman Media Siber' },
+		],
+	},
+];
 ---
 
 <footer class="bg-white border-t border-gray-200">
 	<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-		<!-- Grid Layout: Logo kiri (2 col), Navigasi kanan (1 col) -->
-		<div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+		<!-- Grid: brand (2 col di desktop) + 4 kolom link; 2 kolom link di mobile -->
+		<div class="grid grid-cols-2 lg:grid-cols-6 gap-x-6 gap-y-8">
 			
-			<!-- Column 1-2: Logo & Info (span 2 columns) -->
-			<div class="md:col-span-2 flex flex-col space-y-4">
+			<!-- Brand & Info -->
+			<div class="col-span-2 flex flex-col space-y-4 lg:pr-8">
 				<div>
 					<a href="/" class="inline-block">
 						<Image src={logo} alt="EmitenHub Logo" width={200} height={48} format="webp" class="object-contain h-9 sm:h-10 w-auto" />
@@ -49,22 +93,18 @@ import logo from '../assets/logo.png';
 				</div>
 			</div>
 
-			<!-- Column 3: Navigation Links (di kanan) -->
-			<div class="flex flex-col space-y-3 md:items-end">
-				<h3 class="text-sm font-bold text-gray-900 uppercase tracking-wider">Navigasi</h3>
-				<nav class="flex flex-col space-y-2 text-xs sm:text-sm text-gray-600 md:text-right">
-					<a href="/emiten" class="hover:text-blue-600 transition-colors">Daftar Saham / Emiten</a>
-					<a href="/jadwal-ipo" class="hover:text-blue-600 transition-colors">Jadwal IPO</a>
-					<a href="/tentang-kami" class="hover:text-blue-600 transition-colors">Tentang Kami</a>
-					<a href="/syarat-ketentuan" class="hover:text-blue-600 transition-colors">Syarat & Ketentuan</a>
-					<a href="/disclaimer" class="hover:text-blue-600 transition-colors">Disclaimer</a>
-					<a href="/pedoman-editorial" class="hover:text-blue-600 transition-colors">Pedoman Editorial</a>
-					<a href="/kontak" class="hover:text-blue-600 transition-colors">Kontak</a>
-					<a href="/kebijakan-privasi" class="hover:text-blue-600 transition-colors">Kebijakan Privasi</a>
-					<a href="/faq" class="hover:text-blue-600 transition-colors">FAQ</a>
-					<a href="/pedoman-siber" class="hover:text-blue-600 transition-colors">Pedoman Siber</a>
+			{linkGroups.map((group) => (
+				<nav aria-label={group.title}>
+					<h3 class="text-xs font-semibold text-gray-900 uppercase tracking-wider mb-3">{group.title}</h3>
+					<ul class="space-y-2">
+						{group.links.map((link) => (
+							<li>
+								<a href={link.href} class="text-sm text-gray-600 hover:text-blue-600 transition-colors">{link.label}</a>
+							</li>
+						))}
+					</ul>
 				</nav>
-			</div>
+			))}
 
 		</div>
 
