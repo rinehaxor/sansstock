@@ -10,6 +10,7 @@ import FeaturedArticles from '../../../components/FeaturedArticles.astro';
 import RelatedArticles from '../../../components/RelatedArticles.astro';
 import { getRelatedArticles } from '../../../lib/related';
 import { linkTickersInContent } from '../../../lib/ticker-links';
+import { renderStockCharts } from '../../../lib/stock-chart-render';
 import AdDisplay from '../../../components/AdDisplay.astro';
 import AdsWidget from '../../../components/AdsWidget.astro';
 import InArticleAd from '../../../components/InArticleAd.astro';
@@ -365,7 +366,9 @@ async function injectInArticleAd(content: string, afterParagraph: number = 5): P
 }
 
 // Link each mentioned emiten ticker to its /emiten profile (first mention only)
-const { html: contentWithTickerLinks, tickers: mentionedTickers } = await linkTickersInContent(article.content || '');
+// Turn editor "Chart Saham" markers into TradingView iframes, then link mentioned tickers
+const contentWithCharts = renderStockCharts(article.content || '');
+const { html: contentWithTickerLinks, tickers: mentionedTickers } = await linkTickersInContent(contentWithCharts);
 // Inject widget into content (only once, after 3rd paragraph)
 const contentWithWidget = injectBacaJugaWidget(contentWithTickerLinks, bacaJugaHTML, 3);
 // Inject in-article ad (after 5th paragraph)
@@ -972,6 +975,36 @@ const tags = allKeywords.join(', ') || '';
 </Layout>
 
 <style>
+  /* "Chart Saham" blocks (rendered from the editor marker, so selectors must be global) */
+  :global(.article-content .stock-chart) {
+    margin: 1.75rem 0;
+  }
+  :global(.article-content .stock-chart iframe) {
+    display: block;
+    width: 100%;
+    border: 1px solid #e5e7eb;
+    border-radius: 0.5rem;
+    background: #f9fafb;
+  }
+  :global(.article-content .stock-chart figcaption) {
+    margin-top: 0.5rem;
+    font-size: 0.875rem;
+    color: #6b7280;
+  }
+  :global(.article-content .stock-chart figcaption a) {
+    color: #2563eb;
+    font-weight: 500;
+    text-decoration: none;
+  }
+  :global(.article-content .stock-chart figcaption a:hover) {
+    text-decoration: underline;
+  }
+  @media (max-width: 640px) {
+    :global(.article-content .stock-chart iframe[height="500"]) {
+      height: 420px;
+    }
+  }
+
   /* Prose styling for article content */
   .prose {
     color: #374151;

@@ -23,6 +23,17 @@ async function getDOMPurify() {
          DOMPurifyPromise = import('isomorphic-dompurify')
             .then((mod) => {
                DOMPurify = mod.default || mod;
+               // `style` is allowed only so the editor's text alignment survives; every other
+               // CSS declaration is dropped, and the attribute is removed if nothing is left.
+               DOMPurify.addHook('uponSanitizeAttribute', (_node: any, data: any) => {
+                  if (data.attrName !== 'style') return;
+                  const align = /(?:^|;)\s*text-align\s*:\s*(left|center|right|justify)\s*(?:;|$)/i.exec(data.attrValue || '');
+                  if (align) {
+                     data.attrValue = `text-align: ${align[1].toLowerCase()}`;
+                  } else {
+                     data.keepAttr = false;
+                  }
+               });
                return DOMPurify;
             })
             .catch((error) => {
@@ -131,6 +142,8 @@ const ALLOWED_ATTR = [
    'frameborder',
    'allowfullscreen',
    'allow',
+   // Text alignment from the editor; reduced to `text-align` only by the uponSanitizeAttribute hook
+   'style',
 ];
 
 /**

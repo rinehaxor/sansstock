@@ -7,6 +7,7 @@ interface MenuBarProps {
    onImageClick: () => void;
    onLinkClick: () => void;
    onEmbedClick: () => void;
+   onStockChartClick: () => void;
 }
 
 // Helper function to update wrapper alignment
@@ -41,7 +42,7 @@ function updateWrapperAlignment(editor: Editor, align: string | null) {
    }
 }
 
-export default function MenuBar({ editor, onImageClick, onLinkClick, onEmbedClick }: MenuBarProps) {
+export default function MenuBar({ editor, onImageClick, onLinkClick, onEmbedClick, onStockChartClick }: MenuBarProps) {
    // Read the current editor's state, and re-render the component when it changes
    const editorState = useEditorState({
       editor,
@@ -75,6 +76,8 @@ export default function MenuBar({ editor, onImageClick, onLinkClick, onEmbedClic
             canUndo: ctx.editor.can().chain().undo().run() ?? false,
             canRedo: ctx.editor.can().chain().redo().run() ?? false,
             isLink: ctx.editor.isActive('link') ?? false,
+            // Text alignment of the current paragraph/heading ('left' when none is set)
+            textAlign: (['center', 'right', 'justify'] as const).find((a) => ctx.editor.isActive({ textAlign: a })) ?? 'left',
             wordCount: words,
             characterCount: characters,
             characterCountWithoutSpaces: charactersWithoutSpaces,
@@ -322,6 +325,35 @@ export default function MenuBar({ editor, onImageClick, onLinkClick, onEmbedClic
             </button>
          </div>
 
+         {/* Text Alignment */}
+         <div className="flex items-center gap-1 border-r border-gray-300 pr-2">
+            {(
+               [
+                  ['left', 'Rata kiri (Ctrl+Shift+L)', 'M4 6h16M4 10h10M4 14h16M4 18h10'],
+                  ['center', 'Rata tengah (Ctrl+Shift+E)', 'M4 6h16M7 10h10M4 14h16M7 18h10'],
+                  ['right', 'Rata kanan (Ctrl+Shift+R)', 'M4 6h16M10 10h10M4 14h16M10 18h10'],
+                  ['justify', 'Rata kanan-kiri (Ctrl+Shift+J)', 'M4 6h16M4 10h16M4 14h16M4 18h16'],
+               ] as const
+            ).map(([align, label, path]) => (
+               <button
+                  key={align}
+                  type="button"
+                  onClick={(e) => {
+                     e.preventDefault();
+                     editor.chain().focus().setTextAlign(align).run();
+                  }}
+                  className={`p-2 rounded hover:bg-gray-200 transition-colors ${editorState.textAlign === align ? 'bg-gray-200' : ''}`}
+                  title={label}
+                  aria-label={label}
+                  aria-pressed={editorState.textAlign === align}
+               >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={path} />
+                  </svg>
+               </button>
+            ))}
+         </div>
+
          {/* Image & Link */}
          <div className="flex items-center gap-1 border-r border-gray-300 pr-2">
             <button
@@ -410,6 +442,20 @@ export default function MenuBar({ editor, onImageClick, onLinkClick, onEmbedClic
             >
                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+               </svg>
+            </button>
+            <button
+               type="button"
+               onClick={(e) => {
+                  e.preventDefault();
+                  onStockChartClick();
+               }}
+               className="p-2 rounded hover:bg-gray-200 transition-colors"
+               title="Sisipkan Chart Saham (cukup kode saham)"
+               aria-label="Sisipkan Chart Saham"
+            >
+               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" />
                </svg>
             </button>
          </div>

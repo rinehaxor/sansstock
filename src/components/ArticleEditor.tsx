@@ -17,6 +17,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from './ui/Input';
 import { Button } from './ui/Button';
 import { Textarea } from './ui/textarea';
+import { parseTradingViewEmbed, normalizeIdxTicker, type StockChartType } from '../lib/tradingview-embed';
+import { StockChart } from '../lib/tiptap-stock-chart';
+import TextAlign from '@tiptap/extension-text-align';
 
 interface ArticleEditorProps {
    content: string;
@@ -101,6 +104,46 @@ export default function ArticleEditor({ content = '', onChange, placeholder = 'M
    const [iframeWidth, setIframeWidth] = useState('100%');
    const [iframeHeight, setIframeHeight] = useState('500');
    const [iframeTitle, setIframeTitle] = useState('Embedded content');
+   const [showStockChartDialog, setShowStockChartDialog] = useState(false);
+   const [stockQuery, setStockQuery] = useState('');
+   const [stockChartType, setStockChartType] = useState<StockChartType>('advanced');
+   const [stockSuggestions, setStockSuggestions] = useState<{ ticker: string; name: string | null }[]>([]);
+   const [stockSearching, setStockSearching] = useState(false);
+   const [stockError, setStockError] = useState('');
+
+   // Ticker autocomplete for the "Chart Saham" dialog (debounced)
+   useEffect(() => {
+      if (!showStockChartDialog) return;
+      const q = stockQuery.trim();
+      if (!q) {
+         setStockSuggestions([]);
+         return;
+      }
+      const controller = new AbortController();
+      const timer = setTimeout(() => {
+         setStockSearching(true);
+         fetch(`/api/emiten/search?q=${encodeURIComponent(q)}`, { signal: controller.signal })
+            .then((res) => (res.ok ? res.json() : { data: [] }))
+            .then((json) => setStockSuggestions(Array.isArray(json.data) ? json.data : []))
+            .catch(() => {})
+            .finally(() => setStockSearching(false));
+      }, 200);
+      return () => {
+         clearTimeout(timer);
+         controller.abort();
+      };
+   }, [stockQuery, showStockChartDialog]);
+
+   const insertStockChart = () => {
+      const ticker = normalizeIdxTicker(stockQuery);
+      // Only tickers present in the emiten directory can be inserted (catches typos like HEL)
+      if (!ticker || !stockSuggestions.some((s) => s.ticker === ticker)) {
+         setStockError('Kode saham tidak ditemukan di daftar emiten. Pilih dari saran di bawah.');
+         return;
+      }
+      editor?.chain().focus().setStockChart({ ticker, type: stockChartType }).run();
+      setShowStockChartDialog(false);
+   };
 
    const editor = useEditor({
       immediatelyRender: false, // Required for SSR compatibility (Astro)
@@ -197,6 +240,11 @@ export default function ArticleEditor({ content = '', onChange, placeholder = 'M
                class: 'text-blue-600 underline hover:text-blue-800',
             },
          }),
+         TextAlign.configure({
+            types: ['heading', 'paragraph'],
+            alignments: ['left', 'center', 'right', 'justify'],
+         }),
+         StockChart,
       ],
       // Don't set content here - set it in onCreate to ensure editor is ready
       content: '',
@@ -452,6 +500,13 @@ export default function ArticleEditor({ content = '', onChange, placeholder = 'M
                      setIframeHeight('500');
                      setIframeTitle('Embedded content');
                      setShowIframeDialog(true);
+                  }}
+                  onStockChartClick={() => {
+                     setStockQuery('');
+                     setStockChartType('advanced');
+                     setStockSuggestions([]);
+                     setStockError('');
+                     setShowStockChartDialog(true);
                   }}
                />
             )}
@@ -834,6 +889,30 @@ export default function ArticleEditor({ content = '', onChange, placeholder = 'M
          }
          
          .tiptap-editor .ProseMirror iframe:focus {
+            outline: 2px solid #3b82f6;
+            outline-offset: 2px;
+         }
+
+         /* Chart Saham block preview */
+         .tiptap-editor .ProseMirror .stock-chart-editor-preview {
+            margin: 1rem 0;
+            border: 1px solid #e5e7eb;
+            border-radius: 0.5rem;
+            overflow: hidden;
+            background: #f9fafb;
+         }
+         .tiptap-editor .ProseMirror .stock-chart-editor-preview iframe {
+            margin: 0;
+            border-radius: 0;
+         }
+         .tiptap-editor .ProseMirror .stock-chart-editor-label {
+            padding: 0.5rem 0.75rem;
+            font-size: 0.8125rem;
+            font-weight: 600;
+            color: #1f2937;
+            border-bottom: 1px solid #e5e7eb;
+         }
+         .tiptap-editor .ProseMirror .stock-chart-editor-preview.ProseMirror-selectednode {
             outline: 2px solid #3b82f6;
             outline-offset: 2px;
          }
@@ -1249,55 +1328,27 @@ export default function ArticleEditor({ content = '', onChange, placeholder = 'M
                            const code = e.target.value;
                            setIframeCode(code);
 
+                           // TradingView snippets (legacy <script> JSON or the newer <tv-*> web
+                           // component) are converted to an iframe URL, since articles can't keep scripts
+                           const tradingView = parseTradingViewEmbed(code);
+                           if (tradingView) {
+                              setIframeUrl(tradingView.url);
+                              setIframeWidth('100%');
+                              setIframeHeight(tradingView.height);
+                              setIframeTitle(tradingView.title);
+                              return;
+                           }
+
                            // Try to extract iframe attributes from pasted code
-                           const srcMatch = code.match(/src=["']([^"']+)["']/);
+                           const srcMatch = code.match(/<iframe[^>]*\ssrc=["']([^"']+)["']/i) || code.match(/src=["']([^"']+)["']/);
                            const widthMatch = code.match(/width=["']?([^"'\s>]+)["']?/);
                            const heightMatch = code.match(/height=["']?([^"'\s>]+)["']?/);
                            const titleMatch = code.match(/title=["']([^"']+)["']/);
 
-                           // Check if it's a TradingView widget with script tag
-                           const isTradingViewWidget = code.includes('tradingview') && code.includes('<script');
-
-                           if (isTradingViewWidget) {
-                              // Extract symbol from TradingView widget code
-                              const symbolMatch = code.match(/"symbol"\s*:\s*"([^"]+)"/);
-                              const intervalMatch = code.match(/"interval"\s*:\s*"([^"]+)"/);
-                              const widgetTypeMatch = code.match(/s3\.tradingview\.com\/(external-embedding\/)?embed-widget-([^\/\."]+)/);
-
-                              if (symbolMatch) {
-                                 const symbol = symbolMatch[1];
-                                 const interval = intervalMatch ? intervalMatch[1] : 'D';
-                                 const widgetType = widgetTypeMatch && widgetTypeMatch[2] ? widgetTypeMatch[2] : 'advanced-chart';
-
-                                 // Convert to iframe URL
-                                 let iframeUrl = '';
-
-                                 if (widgetType === 'advanced-chart' || widgetType === 'chart') {
-                                    // Use symbol overview widget (simpler and more reliable)
-                                    iframeUrl = `https://s.tradingview.com/widgetembed/?frameElementId=tradingview_${Date.now()}&symbol=${encodeURIComponent(
-                                       symbol
-                                    )}&interval=${interval}&hidesidetoolbar=0&symboledit=1&saveimage=1&toolbarbg=f1f3f6&theme=light&style=1&timezone=Asia%2FJakarta&withdateranges=1&locale=id`;
-                                 } else if (widgetType === 'symbol-overview') {
-                                    iframeUrl = `https://s.tradingview.com/widgetembed/?frameElementId=tradingview_${Date.now()}&symbol=${encodeURIComponent(
-                                       symbol
-                                    )}&interval=${interval}&hidesidetoolbar=0&symboledit=1&saveimage=1&toolbarbg=f1f3f6&theme=light&style=1&timezone=Asia%2FJakarta`;
-                                 } else {
-                                    // Fallback: use mini-symbol-overview
-                                    iframeUrl = `https://s.tradingview.com/embed-widget/mini-symbol-overview/?symbol=${encodeURIComponent(
-                                       symbol
-                                    )}&interval=${interval}&width=100%25&height=400&locale=id&dateRange=12M&colorTheme=light&isTransparent=false&autosize=false`;
-                                 }
-
-                                 setIframeUrl(iframeUrl);
-                                 setIframeWidth('100%');
-                                 setIframeHeight('500');
-                                 setIframeTitle(`TradingView Chart - ${symbol}`);
-                                 return;
-                              }
-                           }
-
                            // Standard iframe extraction
-                           if (srcMatch) setIframeUrl(srcMatch[1]);
+                           // A script file is never a valid iframe page (that was how a pasted widget
+                           // <script src="...js"> used to end up embedded as raw JavaScript)
+                           if (srcMatch && !/\.m?js(\?|#|$)/i.test(srcMatch[1])) setIframeUrl(srcMatch[1]);
                            if (widthMatch) setIframeWidth(widthMatch[1]);
                            if (heightMatch) setIframeHeight(heightMatch[1]);
                            if (titleMatch) setIframeTitle(titleMatch[1]);
@@ -1306,7 +1357,7 @@ export default function ArticleEditor({ content = '', onChange, placeholder = 'M
                         placeholder='<iframe src="https://..." width="100%" height="500"></iframe>'
                         className="font-mono text-sm"
                      />
-                     <p className="text-xs text-gray-500 mt-1">Paste kode embed dari TradingView (termasuk yang pakai script tag) atau platform lain</p>
+                     <p className="text-xs text-gray-500 mt-1">Paste kode embed dari TradingView (format iframe, script lama, maupun &lt;tv-advanced-chart&gt; terbaru) atau platform lain</p>
                   </div>
 
                   <div className="border-t pt-4">
@@ -1392,6 +1443,89 @@ export default function ArticleEditor({ content = '', onChange, placeholder = 'M
                      disabled={!iframeUrl.trim()}
                   >
                      Insert Embed
+                  </Button>
+               </DialogFooter>
+            </DialogContent>
+         </Dialog>
+
+         {/* Chart Saham Dialog: cukup kode saham IDX */}
+         <Dialog open={showStockChartDialog} onOpenChange={setShowStockChartDialog}>
+            <DialogContent className="sm:max-w-[480px]">
+               <DialogHeader>
+                  <DialogTitle>Sisipkan Chart Saham</DialogTitle>
+                  <DialogDescription>Ketik kode saham IDX, misalnya HEAL atau BBCA. Chart TradingView dibuat otomatis.</DialogDescription>
+               </DialogHeader>
+               <div className="space-y-4 py-2">
+                  <div>
+                     <label htmlFor="stock-chart-ticker" className="block text-sm font-medium text-gray-700 mb-2">Kode saham</label>
+                     <Input
+                        id="stock-chart-ticker"
+                        value={stockQuery}
+                        autoFocus
+                        autoComplete="off"
+                        placeholder="HEAL"
+                        onChange={(e) => {
+                           setStockQuery(e.target.value.toUpperCase());
+                           setStockError('');
+                        }}
+                        onKeyDown={(e) => {
+                           if (e.key === 'Enter') {
+                              e.preventDefault();
+                              insertStockChart();
+                           }
+                        }}
+                     />
+                     {stockSearching && <p className="text-xs text-gray-400 mt-1">Mencari…</p>}
+                     {stockSuggestions.length > 0 && (
+                        <ul className="mt-2 border border-gray-200 rounded-md divide-y divide-gray-100 max-h-56 overflow-auto">
+                           {stockSuggestions.map((s) => (
+                              <li key={s.ticker}>
+                                 <button
+                                    type="button"
+                                    onClick={() => {
+                                       setStockQuery(s.ticker);
+                                       setStockError('');
+                                    }}
+                                    className={`w-full text-left px-3 py-2 text-sm hover:bg-blue-50 ${stockQuery.trim() === s.ticker ? 'bg-blue-50' : ''}`}
+                                 >
+                                    <span className="font-semibold text-gray-900">{s.ticker}</span>
+                                    {s.name && s.name !== s.ticker && <span className="text-gray-500"> · {s.name}</span>}
+                                 </button>
+                              </li>
+                           ))}
+                        </ul>
+                     )}
+                     {stockError && <p className="text-sm text-red-600 mt-2">{stockError}</p>}
+                  </div>
+
+                  <div>
+                     <span className="block text-sm font-medium text-gray-700 mb-2">Jenis chart</span>
+                     <div className="grid grid-cols-2 gap-2">
+                        {(
+                           [
+                              ['advanced', 'Lengkap', 'Candlestick + volume, 500px'],
+                              ['mini', 'Ringkas', 'Grafik garis 12 bulan, 400px'],
+                           ] as const
+                        ).map(([value, label, hint]) => (
+                           <button
+                              key={value}
+                              type="button"
+                              onClick={() => setStockChartType(value)}
+                              className={`text-left rounded-md border px-3 py-2 ${stockChartType === value ? 'border-blue-600 bg-blue-50' : 'border-gray-200 hover:border-gray-300'}`}
+                           >
+                              <span className="block text-sm font-medium text-gray-900">{label}</span>
+                              <span className="block text-xs text-gray-500">{hint}</span>
+                           </button>
+                        ))}
+                     </div>
+                  </div>
+               </div>
+               <DialogFooter>
+                  <Button type="button" variant="outline" onClick={() => setShowStockChartDialog(false)}>
+                     Batal
+                  </Button>
+                  <Button type="button" onClick={insertStockChart} disabled={!stockQuery.trim()}>
+                     Sisipkan
                   </Button>
                </DialogFooter>
             </DialogContent>
