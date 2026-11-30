@@ -62,12 +62,14 @@ export interface EmitenHistoryPoint {
    low: number;
    close: number;
    volume: number;
+   netForeignShares?: number;
 }
 
 export interface EmitenHistory {
    ticker: string;
    range: string;
    interval: string;
+   source?: 'idx' | 'yahoo';
    data: EmitenHistoryPoint[];
 }
 
@@ -466,6 +468,7 @@ export async function getEmitenHistory(ticker: string, range: '1mo' | '3mo' | '6
             ticker: cleanTicker,
             range,
             interval: '1d',
+            source: 'yahoo',
             data: points,
          };
 

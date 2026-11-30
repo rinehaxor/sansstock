@@ -5,7 +5,7 @@ import { summarizeBrokerTrades, type TradeRecord } from '../idx-broker';
 import type { IssuerRecord } from '../idx-issuer-events';
 import { isAnalysisKind, screenCompounder, type AnalysisKind, type AnalysisRecord, type CompounderFilters } from '../idx-analysis';
 import { flowBounds, flowSessions, type FlowSelection } from '../idx-foreign-flow';
-import type { EmitenHistory, EmitenHistoryPoint } from '../emiten';
+import { getEmitenHistory, type EmitenHistory, type EmitenHistoryPoint } from '../emiten';
 
 type Query = Record<string, string | number>;
 
@@ -31,6 +31,8 @@ type StockSession = {
    low: string | null;
    close: string;
    volume: string | null;
+   foreign_buy?: string | number | null;
+   foreign_sell?: string | number | null;
 };
 
 const PAGE_SIZE = 500;
@@ -113,9 +115,13 @@ function stockPoint(row: StockSession): EmitenHistoryPoint[] {
    const close = Number(row.close);
    if (!Number.isFinite(timestamp) || !Number.isFinite(close) || close <= 0) return [];
 
+   const buy = row.foreign_buy == null || row.foreign_buy === '' ? NaN : Number(row.foreign_buy);
+   const sell = row.foreign_sell == null || row.foreign_sell === '' ? NaN : Number(row.foreign_sell);
+   const netForeignShares = Number.isFinite(buy) && Number.isFinite(sell) ? buy - sell : undefined;
    return [{
       timestamp,
       date: row.date,
+      netForeignShares,
       open: row.open === null ? close : Number(row.open),
       high: row.high === null ? close : Number(row.high),
       low: row.low === null ? close : Number(row.low),
@@ -142,12 +148,35 @@ export async function getIdxEmitenHistory(ticker: string, range: HistoryRange): 
          if (data.length < minimumSessions) return { history: null };
          if (data[0].timestamp - start > 10 * DAY_MS || end - data[data.length - 1].timestamp > 10 * DAY_MS) return { history: null };
 
-         return { history: { ticker: code, range, interval: '1d', data } };
+         return { history: { ticker: code, range, interval: '1d', source: 'idx' as const, data } };
       });
       return result.history;
    } catch {
       return null;
    }
+}
+
+export async function getEmitenChartHistory(ticker: string, range: HistoryRange): Promise<EmitenHistory | null> {
+   const code = ticker.trim().toUpperCase().replace(/\.JK$/, '');
+   const [history, analysisRows] = await Promise.all([
+      getIdxEmitenHistory(code, range).then(async (data) => {
+         if (data) return data;
+         const fallback = await getEmitenHistory(code, range);
+         return fallback && { ...fallback, source: 'yahoo' as const };
+      }),
+      getIdxCompanyAnalysisRows(code).catch((): (AnalysisRecord | BandarmologyRecord)[] => []),
+   ]);
+   if (!history || history.interval !== '1d') return history;
+
+   const flows = new Map(flowSessions(analysisRows.filter((row): row is AnalysisRecord => row.data?.kind === 'foreign_flow_session'))
+      .map(({ date, net }) => [date, net]));
+   return {
+      ...history,
+      data: history.data.map((point) => ({
+         ...point,
+         netForeignShares: point.netForeignShares ?? flows.get(point.date),
+      })),
+   };
 }
 
 const analysisCache = new AnalysisSnapshotCache(async () => {
