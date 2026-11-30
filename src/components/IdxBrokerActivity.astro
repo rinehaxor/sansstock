@@ -1,0 +1,83 @@
+---
+import { analysisDate } from '../lib/idx-analysis';
+import type { BrokerActivityRow } from '../lib/idx-broker';
+
+interface Props {
+   activity: { date: string | null; rows: BrokerActivityRow[] } | null;
+   scope: 'emiten' | 'broker';
+   selectedDate: string | null;
+   invalidDate: boolean;
+}
+
+const { activity, scope, selectedDate, invalidDate } = Astro.props;
+const isIssuer = scope === 'emiten';
+const sectionId = isIssuer ? 'bandarmologi' : 'aktivitas-saham';
+const title = isIssuer ? 'Bandarmologi' : 'Aktivitas saham';
+const relatedPath = isIssuer ? '/broker/' : '/emiten/';
+const number = new Intl.NumberFormat('id-ID');
+const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
+const topBuy = activity?.rows.find((row) => row.buyValue > row.sellValue);
+const topSell = activity?.rows.find((row) => row.sellValue > row.buyValue);
+---
+<section id={sectionId} class="min-w-0 rounded-xl border border-gray-200 bg-white p-5" aria-labelledby={sectionId + '-title'}>
+   <div class="flex flex-wrap items-baseline justify-between gap-2">
+      <h2 id={sectionId + '-title'} class="text-lg font-bold text-gray-900">{title}</h2>
+      {isIssuer && <a href="/broker" class="text-sm font-medium text-blue-700 hover:underline">Lihat daftar broker BEI</a>}
+      {activity?.date && <time datetime={activity.date} class="text-sm text-gray-600">{analysisDate(activity.date)}</time>}
+   </div>
+   <p class="mt-2 text-sm text-gray-600">
+      {isIssuer ? 'Beli dan jual per broker untuk satu sesi perdagangan.' : 'Saham yang ditransaksikan lewat broker ini pada satu sesi. Jumlah beli dan jual menunjukkan aktivitas transaksi.'}
+   </p>
+   <form action={Astro.url.pathname + '#' + sectionId} method="get" class="mt-4 flex flex-wrap items-end gap-2">
+      <label class="grid gap-1 text-sm text-gray-700">
+         Sesi perdagangan
+         <input type="date" name="sesi" value={selectedDate ?? activity?.date ?? ''} class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm" />
+      </label>
+      <button type="submit" class="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800">Tampilkan</button>
+      {(selectedDate || invalidDate) && <a href={Astro.url.pathname + '#' + sectionId} class="px-2 py-2 text-sm font-medium text-blue-700 hover:underline">Sesi terbaru</a>}
+   </form>
+
+   {isIssuer && (topBuy || topSell) && (
+      <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+         {topBuy && <div class="rounded-lg bg-emerald-50 p-3 text-emerald-800"><dt>Net buy terbesar</dt><dd class="mt-1 font-semibold">{topBuy.code} · {currency.format(topBuy.buyValue - topBuy.sellValue)}</dd></div>}
+         {topSell && <div class="rounded-lg bg-red-50 p-3 text-red-800"><dt>Net sell terbesar</dt><dd class="mt-1 font-semibold">{topSell.code} · {currency.format(topSell.sellValue - topSell.buyValue)}</dd></div>}
+      </dl>
+   )}
+
+   {invalidDate ? (
+      <p class="mt-4 text-sm text-gray-600">Pilih tanggal sesi perdagangan yang valid.</p>
+   ) : activity === null ? (
+      <p class="mt-4 text-sm text-gray-600">Data transaksi broker sedang tidak tersedia.</p>
+   ) : activity.rows.length === 0 ? (
+      <p class="mt-4 text-sm text-gray-600">{selectedDate ? 'Belum ada transaksi broker yang diimpor untuk sesi ini.' : 'Belum ada transaksi broker per saham yang diimpor.'}</p>
+   ) : (
+      <div tabindex="0" role="region" aria-label={title} class="mt-4 overflow-x-auto rounded-lg border border-gray-200">
+         <table class="w-full whitespace-nowrap text-left text-sm text-gray-700">
+            <thead class="bg-gray-50">
+               <tr>
+                  <th scope="col" class="p-3">{isIssuer ? 'Broker' : 'Emiten'}</th>
+                  <th scope="col" class="p-3 text-right">Beli (lembar)</th>
+                  <th scope="col" class="p-3 text-right">Jual (lembar)</th>
+                  <th scope="col" class="p-3 text-right">Netto (lembar)</th>
+                  <th scope="col" class="p-3 text-right">Nilai netto</th>
+               </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100 tabular-nums">
+               {activity.rows.map((row) => {
+                  const netShares = row.buyShares - row.sellShares;
+                  const netValue = row.buyValue - row.sellValue;
+                  return (
+                     <tr>
+                        <th scope="row" class="p-3"><a class="font-semibold text-blue-700 hover:underline" href={relatedPath + encodeURIComponent(row.code.toLowerCase()) + '?sesi=' + activity.date + (isIssuer ? '#aktivitas-saham' : '#bandarmologi')}>{row.code}</a></th>
+                        <td class="p-3 text-right">{number.format(row.buyShares)}</td>
+                        <td class="p-3 text-right">{number.format(row.sellShares)}</td>
+                        <td class="p-3 text-right">{number.format(netShares)}</td>
+                        <td class:list={['p-3 text-right font-semibold', netValue > 0 && 'text-emerald-700', netValue < 0 && 'text-red-700']}>{currency.format(netValue)}</td>
+                     </tr>
+                  );
+               })}
+            </tbody>
+         </table>
+      </div>
+   )}
+</section>

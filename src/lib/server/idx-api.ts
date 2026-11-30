@@ -1,0 +1,231 @@
+import { getSecret } from 'astro:env/server';
+import { cache } from '../cache';
+import { summarizeBrokerTrades, type TradeRecord } from '../idx-broker';
+import type { IssuerRecord } from '../idx-issuer-events';
+import { isAnalysisKind, screenCompounder, type AnalysisKind, type AnalysisRecord, type CompounderFilters } from '../idx-analysis';
+import type { EmitenHistory, EmitenHistoryPoint } from '../emiten';
+
+type Query = Record<string, string | number>;
+
+type IdxPage<T> = {
+   data: T[];
+   meta: { as_of: string | null; last_page: number; total: number; broker?: string };
+};
+
+type Company = { code: string; name: string; sector: string | null; industry: string | null };
+type Broker = { code: string; name: string; license: string | null };
+type BrokerSummary = {
+   date: string;
+   code: string;
+   name: string;
+   volume: string | null;
+   value: string | null;
+   frequency: string | null;
+};
+type StockSession = {
+   date: string;
+   open: string | null;
+   high: string | null;
+   low: string | null;
+   close: string;
+   volume: string | null;
+};
+
+const PAGE_SIZE = 500;
+const DAY_MS = 86_400_000;
+const HISTORY_MONTHS = { '1mo': 1, '3mo': 3, '6mo': 6, '1y': 12, '2y': 24, '5y': 60 } as const;
+export type HistoryRange = keyof typeof HISTORY_MONTHS;
+
+async function idxGet<T>(path: string, query: Query = {}): Promise<T> {
+   const base = getSecret('IDX_API_BASE_URL')?.trim();
+   const key = getSecret('IDX_API_KEY')?.trim();
+   if (!base || !key) throw new Error('IDX API belum dikonfigurasi');
+
+   const url = new URL(base.replace(/\/+$/, '') + '/' + path);
+   for (const [name, value] of Object.entries(query)) url.searchParams.set(name, String(value));
+
+   const response = await fetch(url, {
+      headers: { Accept: 'application/json', 'X-API-Key': key },
+      redirect: 'error',
+      signal: AbortSignal.timeout(7500),
+   });
+   if (!response.ok) throw new Error('IDX API HTTP ' + response.status);
+
+   return await response.json() as T;
+}
+
+async function remainingRows<T>(path: string, query: Query, first: IdxPage<T>): Promise<T[]> {
+   const pages = await Promise.all(
+      Array.from({ length: first.meta.last_page - 1 }, (_, index) =>
+         idxGet<IdxPage<T>>(path, { ...query, page: index + 2 }),
+      ),
+   );
+   return first.data.concat(...pages.map((page) => page.data));
+}
+
+export async function getIdxCompany(ticker: string): Promise<Company | null> {
+   try {
+      return await cache.getOrSet('idx:company:' + ticker, async () => {
+         const result = await idxGet<{ data: Company }>('companies/' + encodeURIComponent(ticker));
+         return result.data;
+      });
+   } catch {
+      return null;
+   }
+}
+
+export async function getIdxBrokers(): Promise<Broker[]> {
+   return cache.getOrSet('idx:brokers', async () => {
+      const query = { per_page: PAGE_SIZE };
+      const first = await idxGet<IdxPage<Broker>>('brokers', query);
+      return remainingRows('brokers', query, first);
+   });
+}
+
+export async function getLatestIdxBrokerSummaries() {
+   return cache.getOrSet('idx:broker-summaries', async () => {
+      const path = 'broker-summaries';
+      const { meta } = await idxGet<IdxPage<BrokerSummary>>(path, { per_page: 1 });
+      if (!meta.as_of) return { date: null, rows: [] };
+      const query = { date: meta.as_of, per_page: PAGE_SIZE };
+      const first = await idxGet<IdxPage<BrokerSummary>>(path, query);
+      return { date: meta.as_of, rows: await remainingRows(path, query, first) };
+   });
+}
+
+function historyDates(range: HistoryRange) {
+   const to = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta' }).format(new Date());
+   const end = new Date(to + 'T00:00:00Z');
+   const start = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - HISTORY_MONTHS[range], 1));
+   const lastDay = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate();
+   start.setUTCDate(Math.min(end.getUTCDate(), lastDay));
+   return { from: start.toISOString().slice(0, 10), to, start: start.getTime(), end: end.getTime() };
+}
+
+function stockPoint(row: StockSession): EmitenHistoryPoint[] {
+   const timestamp = Date.parse(row.date + 'T00:00:00Z');
+   const close = Number(row.close);
+   if (!Number.isFinite(timestamp) || !Number.isFinite(close) || close <= 0) return [];
+
+   return [{
+      timestamp,
+      date: row.date,
+      open: row.open === null ? close : Number(row.open),
+      high: row.high === null ? close : Number(row.high),
+      low: row.low === null ? close : Number(row.low),
+      close,
+      volume: row.volume === null ? 0 : Number(row.volume),
+   }];
+}
+
+export async function getIdxEmitenHistory(ticker: string, range: HistoryRange): Promise<EmitenHistory | null> {
+   const code = ticker.trim().toUpperCase().replace(/\.JK$/, '');
+   const { from, to, start, end } = historyDates(range);
+   try {
+      const result = await cache.getOrSet('idx:history:' + code + ':' + range + ':' + to, async () => {
+         const path = 'stocks/' + encodeURIComponent(code) + '/history';
+         const query = { from, to, per_page: PAGE_SIZE };
+         const first = await idxGet<IdxPage<StockSession>>(path, query);
+         const minimumSessions = Math.ceil((end - start) / DAY_MS / 2);
+
+         // A partial import must not replace the existing chart for the requested range.
+         if (first.meta.total < minimumSessions) return { history: null };
+
+         const rows = await remainingRows(path, query, first);
+         const data = rows.flatMap(stockPoint).sort((left, right) => left.timestamp - right.timestamp);
+         if (data.length < minimumSessions) return { history: null };
+         if (data[0].timestamp - start > 10 * DAY_MS || end - data[data.length - 1].timestamp > 10 * DAY_MS) return { history: null };
+
+         return { history: { ticker: code, range, interval: '1d', data } };
+      });
+      return result.history;
+   } catch {
+      return null;
+   }
+}
+
+export async function getIdxAnalysisPage(kind: AnalysisKind, page: number, code: string, filters: CompounderFilters) {
+   const path = 'datasets/analysis';
+   const perPage = 24;
+   const query: Query = code ? { kind, code } : { kind };
+   if (kind === 'compounder' && (filters.score || filters.excludeTraps || filters.order)) {
+      const load = async () => {
+         const request = { ...query, per_page: PAGE_SIZE };
+         const first = await idxGet<IdxPage<AnalysisRecord>>(path, request);
+         return remainingRows(path, request, first);
+      };
+      const records = code ? await load() : await cache.getOrSet('idx:analysis:compounder', load);
+      const filtered = screenCompounder(records.filter((record) => record.data?.kind === kind), filters);
+      const start = (page - 1) * perPage;
+      return {
+         data: filtered.slice(start, start + perPage),
+         meta: { total: filtered.length, last_page: Math.max(1, Math.ceil(filtered.length / perPage)) },
+      };
+   }
+
+   const result = await idxGet<IdxPage<AnalysisRecord>>(path, { ...query, page, per_page: perPage });
+   return { ...result, data: result.data.filter((record) => record.data?.kind === kind) };
+}
+
+export async function getIdxCompanyAnalysis(ticker: string): Promise<AnalysisRecord[]> {
+   return cache.getOrSet('idx:analysis:company:' + ticker, async () => {
+      const path = 'datasets/analysis';
+      const query = { code: ticker, per_page: PAGE_SIZE };
+      const first = await idxGet<IdxPage<AnalysisRecord>>(path, query);
+      const rows = await remainingRows(path, query, first);
+      const latest = new Map<AnalysisKind, AnalysisRecord>();
+      for (const row of rows) {
+         const kind = row.data?.kind;
+         if (!isAnalysisKind(kind) || kind === 'dividend_simulation') continue;
+         const previous = latest.get(kind);
+         if (!previous || (row.date ?? '') >= (previous.date ?? '')) latest.set(kind, row);
+      }
+      return [...latest.values()];
+   });
+}
+
+export async function getIdxBrokerActivity(scope: { ticker: string } | { broker: string }, date: string | null) {
+   const broker = 'broker' in scope ? scope.broker : undefined;
+   const filter: Query = 'ticker' in scope ? { code: scope.ticker } : { broker: scope.broker };
+   const path = 'datasets/broker_trades';
+   const lookup: Query = date ? { ...filter, date, per_page: PAGE_SIZE } : { ...filter, per_page: PAGE_SIZE };
+   const first = await idxGet<IdxPage<TradeRecord>>(path, lookup);
+   if (!first.meta.total) return { date, rows: [] };
+
+   if (broker && first.meta.broker !== broker) throw new Error('IDX API does not support the broker filter');
+
+   const latest = !date && first.meta.last_page > 1
+      ? await idxGet<IdxPage<TradeRecord>>(path, { ...lookup, page: first.meta.last_page })
+      : first;
+   const session = date ?? latest.data[latest.data.length - 1]?.date ?? null;
+   if (!session) return { date: null, rows: [] };
+
+   const query = { ...filter, date: session, per_page: PAGE_SIZE };
+   const full = date ? first : await idxGet<IdxPage<TradeRecord>>(path, query);
+   if (broker && full.meta.broker !== broker) throw new Error('IDX API did not apply the broker filter');
+
+   const records = await remainingRows(path, query, full);
+   return { date: session, rows: summarizeBrokerTrades(records, scope, session) };
+}
+
+export async function getLatestIssuerFinancials(ticker: string): Promise<IssuerRecord | null> {
+   const result = await cache.getOrSet('idx:issuer:financial_ratios:' + ticker, async () => {
+      const path = 'datasets/financial_ratios';
+      const query = { code: ticker, per_page: 1 };
+      const first = await idxGet<IdxPage<IssuerRecord>>(path, query);
+      const latest = first.meta.last_page > 1
+         ? await idxGet<IdxPage<IssuerRecord>>(path, { ...query, page: first.meta.last_page })
+         : first;
+      return { record: latest.data[0] ?? null };
+   });
+   return result.record;
+}
+
+export async function getIssuerEvents(dataset: 'dividends' | 'corporate_actions', ticker: string): Promise<IssuerRecord[]> {
+   return cache.getOrSet('idx:issuer:events:' + dataset + ':' + ticker, async () => {
+      const path = 'datasets/' + dataset;
+      const query = { code: ticker, per_page: PAGE_SIZE };
+      const first = await idxGet<IdxPage<IssuerRecord>>(path, query);
+      return remainingRows(path, query, first);
+   });
+}

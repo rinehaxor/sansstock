@@ -1,0 +1,37 @@
+---
+export const prerender = false;
+
+import Layout from '../../layouts/Layout.astro';
+import IdxBrokerActivity from '../../components/IdxBrokerActivity.astro';
+import { brokerSessionDate } from '../../lib/idx-broker';
+import { getIdxBrokerActivity, getIdxBrokers } from '../../lib/server/idx-api';
+
+const code = Astro.params.code?.trim().toUpperCase() ?? '';
+if (!/^[A-Z0-9][A-Z0-9.-]{0,31}$/.test(code)) return Astro.rewrite('/404');
+
+const directory = await getIdxBrokers().catch(() => null);
+const broker = directory?.find((item) => item.code.toUpperCase() === code);
+if (directory === null) Astro.response.status = 503;
+else if (!broker) return Astro.rewrite('/404');
+
+const requested = Astro.url.searchParams.get('sesi');
+const date = brokerSessionDate(requested);
+const invalidDate = Boolean(requested && !date);
+const activity = broker && !invalidDate ? await getIdxBrokerActivity({ broker: code }, date).catch(() => null) : null;
+---
+<Layout title={(broker?.name ?? code) + ' | Broker BEI | EmitenHub'} description={'Profil broker ' + code + ' dan aktivitas saham per sesi perdagangan.'}>
+   <div class="mx-auto max-w-7xl space-y-5 px-4 py-8 sm:px-6 lg:px-8">
+      <a href="/broker" class="text-sm font-medium text-blue-700 hover:underline">Kembali ke direktori broker</a>
+      {broker ? (
+         <>
+            <div>
+               <h1 class="text-3xl font-bold text-gray-900">{code} · {broker.name}</h1>
+               {broker.license && <p class="mt-2 text-sm text-gray-600">{broker.license}</p>}
+            </div>
+            <IdxBrokerActivity activity={activity} scope="broker" selectedDate={date} invalidDate={invalidDate} />
+         </>
+      ) : (
+         <p class="text-gray-600">Direktori broker sedang tidak tersedia.</p>
+      )}
+   </div>
+</Layout>

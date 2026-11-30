@@ -1,0 +1,46 @@
+---
+import '../styles/idx-analysis.css';
+import { ANALYSIS_KINDS, analysisDate, analysisMetrics, dividendScenarios, type AnalysisRecord } from '../lib/idx-analysis';
+
+interface Props {
+   record: AnalysisRecord;
+}
+
+const { record } = Astro.props;
+const date = analysisDate(record.date);
+const metrics = analysisMetrics(record).filter(([, value]) => value !== null);
+const scenarios = dividendScenarios(record);
+---
+<article class="idx-analysis-panel idx-analysis-card">
+   <div class="idx-analysis-card-heading">
+      <h3>{ANALYSIS_KINDS[record.data.kind]}</h3>
+      {date && record.date && <time datetime={record.date}>{date}</time>}
+   </div>
+   {metrics.length > 0 && (
+      <dl class="idx-analysis-metrics">
+         {metrics.map(([label, value, tone]) => (
+            <div>
+               <dt>{label}</dt>
+               <dd class="idx-analysis-number"><span class:list={[tone && 'idx-analysis-chip', tone && ('idx-analysis-' + tone)]}>{value}</span></dd>
+            </div>
+         ))}
+      </dl>
+   )}
+   {scenarios.length > 0 && (
+      <div class="idx-analysis-scroll" tabindex="0" role="region" aria-label="Hasil simulasi dividen">
+         <table class="idx-analysis-table">
+            <caption>Proyeksi berdasarkan asumsi model</caption>
+            <thead><tr><th scope="col">Asumsi pajak</th><th scope="col">Nilai portofolio akhir</th><th scope="col">Dividen bersih tahun terakhir</th></tr></thead>
+            <tbody>
+               {scenarios.map((scenario) => (
+                  <tr>
+                     <th class="idx-analysis-number" scope="row">{scenario.tax}</th>
+                     <td class="idx-analysis-number">{scenario.portfolio ?? '—'}</td>
+                     <td class="idx-analysis-number">{scenario.annualDividend ?? '—'}</td>
+                  </tr>
+               ))}
+            </tbody>
+         </table>
+      </div>
+   )}
+</article>

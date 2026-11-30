@@ -1,0 +1,167 @@
+---
+export const prerender = false;
+
+import Layout from '../layouts/Layout.astro';
+import IdxAnalysisCard from '../components/IdxAnalysisCard.astro';
+import { ANALYSIS_KINDS, analysisDate, analysisMetrics, isAnalysisKind, type AnalysisKind, type CompounderFilters } from '../lib/idx-analysis';
+import { getIdxAnalysisPage } from '../lib/server/idx-api';
+
+const requested = Astro.url.searchParams.get('jenis');
+const kind = isAnalysisKind(requested) ? requested : 'compounder';
+const requestedPage = Number(Astro.url.searchParams.get('page') ?? '1');
+const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 && requestedPage <= 100_000 ? requestedPage : 1;
+const search = (Astro.url.searchParams.get('kode') ?? '').trim().toUpperCase().replace(/\.JK$/, '');
+const code = kind === 'dividend_simulation' ? '' : search;
+const validCode = code === '' || /^[A-Z0-9][A-Z0-9.-]{0,31}$/.test(code);
+const score = Astro.url.searchParams.get('skor');
+const order = Astro.url.searchParams.get('urut');
+const filters: CompounderFilters = kind === 'compounder' ? {
+   score: score === 'high' || score === 'medium' || score === 'low' ? score : undefined,
+   order: order === 'score_desc' || order === 'score_asc' ? order : undefined,
+   excludeTraps: Astro.url.searchParams.get('tanpa-trap') === '1',
+} : { excludeTraps: false };
+const result = validCode ? await getIdxAnalysisPage(kind, page, code, filters).catch(() => null) : null;
+
+if (!validCode) Astro.response.status = 400;
+else if (!result) Astro.response.status = 503;
+
+const rows = result?.data.map((record) => ({ record, metrics: analysisMetrics(record) })) ?? [];
+const columns = rows[0]?.metrics.map(([label]) => label) ?? [];
+const pageDates = rows.flatMap(({ record }) => record.date ? [record.date] : []).sort();
+const firstDate = analysisDate(pageDates[0]);
+const lastDate = analysisDate(pageDates[pageDates.length - 1]);
+const dateRange = firstDate && lastDate && firstDate !== lastDate ? firstDate + ' – ' + lastDate : lastDate ?? firstDate;
+const formatCount = new Intl.NumberFormat('id-ID');
+
+function pageUrl(type: AnalysisKind, targetPage = 1) {
+   const query = new URLSearchParams({ jenis: type });
+   if (code && validCode && type !== 'dividend_simulation') query.set('kode', code);
+   if (type === 'compounder') {
+      if (filters.score) query.set('skor', filters.score);
+      if (filters.order) query.set('urut', filters.order);
+      if (filters.excludeTraps) query.set('tanpa-trap', '1');
+   }
+   if (targetPage > 1) query.set('page', String(targetPage));
+   return '/analisis?' + query.toString();
+}
+---
+<Layout title="Analisis Saham BEI | EmitenHub" description="Hasil analisis saham BEI, arus asing, penyaringan syariah, risiko audit, dan simulasi dividen.">
+   <div class="idx-analysis idx-analysis-dashboard">
+      <div class="idx-analysis-shell">
+         <div class="idx-analysis-heading">
+            <h1>Analisis Saham BEI</h1>
+            <p>Snapshot analisis dari IDX-BEI.</p>
+         </div>
+
+         <nav aria-label="Jenis analisis" class="idx-analysis-tabs">
+            {Object.keys(ANALYSIS_KINDS).filter(isAnalysisKind).map((type) => (
+               <a href={pageUrl(type)} aria-current={type === kind ? 'page' : undefined}>{ANALYSIS_KINDS[type]}</a>
+            ))}
+         </nav>
+
+         {result && (
+            <dl class="idx-analysis-stats">
+               <div class="idx-analysis-panel idx-analysis-stat">
+                  <dt>Catatan {code ? 'untuk ' + code : 'tersedia'}</dt>
+                  <dd class="idx-analysis-number">{formatCount.format(result.meta.total)}</dd>
+               </div>
+               {dateRange && (
+                  <div class="idx-analysis-panel idx-analysis-stat">
+                     <dt>Periode pada halaman ini</dt>
+                     <dd>{dateRange}</dd>
+                  </div>
+               )}
+            </dl>
+         )}
+
+         <section class="idx-analysis-panel idx-analysis-results" aria-labelledby="analysis-results">
+            <div class="idx-analysis-toolbar">
+               <h2 id="analysis-results">{ANALYSIS_KINDS[kind]}</h2>
+               {kind !== 'dividend_simulation' && (
+                  <form method="GET" action="/analisis" class="idx-analysis-search">
+                     <input type="hidden" name="jenis" value={kind} />
+                     <div class="idx-analysis-field">
+                        <label for="analysis-ticker">Kode emiten</label>
+                        <input id="analysis-ticker" name="kode" value={code} placeholder="Mis. BBCA" maxlength="35" spellcheck="false" />
+                     </div>
+                     {kind === 'compounder' && (
+                        <>
+                           <div class="idx-analysis-field">
+                              <label for="analysis-score">Skor Compounder</label>
+                              <select id="analysis-score" name="skor">
+                                 <option value="" selected={!filters.score}>Semua skor</option>
+                                 <option value="high" selected={filters.score === 'high'}>70–100</option>
+                                 <option value="medium" selected={filters.score === 'medium'}>45–&lt;70</option>
+                                 <option value="low" selected={filters.score === 'low'}>&lt;45</option>
+                              </select>
+                           </div>
+                           <div class="idx-analysis-field">
+                              <label for="analysis-order">Urutkan</label>
+                              <select id="analysis-order" name="urut">
+                                 <option value="" selected={!filters.order}>Tanggal dan kode</option>
+                                 <option value="score_desc" selected={filters.order === 'score_desc'}>Skor tertinggi</option>
+                                 <option value="score_asc" selected={filters.order === 'score_asc'}>Skor terendah</option>
+                              </select>
+                           </div>
+                           <label class="idx-analysis-check">
+                              <input type="checkbox" name="tanpa-trap" value="1" checked={filters.excludeTraps} />
+                              Sembunyikan value trap
+                           </label>
+                        </>
+                     )}
+                     <button type="submit">Terapkan</button>
+                     {(code || filters.score || filters.order || filters.excludeTraps) && <a href={'/analisis?jenis=' + kind}>Reset</a>}
+                  </form>
+               )}
+            </div>
+
+            {!validCode ? (
+               <p class="idx-analysis-empty">Masukkan kode emiten yang valid, misalnya BBCA.</p>
+            ) : result === null ? (
+               <p class="idx-analysis-empty">Data analisis sedang tidak tersedia.</p>
+            ) : rows.length === 0 ? (
+               <p class="idx-analysis-empty">Belum ada catatan yang sesuai.</p>
+            ) : kind === 'dividend_simulation' ? (
+               <div class="idx-analysis-card-list">
+                  {rows.map(({ record }) => <IdxAnalysisCard record={record} />)}
+               </div>
+            ) : (
+               <div class="idx-analysis-scroll" tabindex="0" role="region" aria-label={'Tabel ' + ANALYSIS_KINDS[kind]}>
+                  <table class="idx-analysis-table">
+                     <thead>
+                        <tr>
+                           <th scope="col">Emiten</th>
+                           {columns.map((label) => <th scope="col">{label}</th>)}
+                           <th scope="col">Tanggal data</th>
+                        </tr>
+                     </thead>
+                     <tbody>
+                        {rows.map(({ record, metrics }) => (
+                           <tr>
+                              <th scope="row">
+                                 {record.code ? <a class="idx-analysis-ticker" href={'/emiten/' + encodeURIComponent(record.code.toLowerCase())}>{record.code}</a> : '—'}
+                              </th>
+                              {metrics.map(([, value, tone]) => (
+                                 <td class="idx-analysis-number">
+                                    <span class:list={[tone && 'idx-analysis-chip', tone && ('idx-analysis-' + tone)]}>{value ?? '—'}</span>
+                                 </td>
+                              ))}
+                              <td>{record.date ? <time datetime={record.date}>{analysisDate(record.date) ?? '—'}</time> : '—'}</td>
+                           </tr>
+                        ))}
+                     </tbody>
+                  </table>
+               </div>
+            )}
+
+            {result && result.meta.last_page > 1 && (
+               <nav aria-label="Halaman hasil analisis" class="idx-analysis-pagination">
+                  {page > 1 && <a href={pageUrl(kind, Math.min(page - 1, result.meta.last_page))}>Sebelumnya</a>}
+                  <span>Halaman {page} dari {result.meta.last_page}</span>
+                  {page < result.meta.last_page && <a href={pageUrl(kind, page + 1)}>Berikutnya</a>}
+               </nav>
+            )}
+         </section>
+      </div>
+   </div>
+</Layout>

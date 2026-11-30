@@ -7,6 +7,12 @@ import EmitenPriceClient from '../../components/EmitenPriceClient.tsx';
 import sql from '../../lib/db';
 import { getEmitenProfile, getEmitenPrice, getEmitenHistory } from '../../lib/emiten';
 import { toIdxSector } from '../../lib/idx-sector';
+import IdxAnalysisCard from '../../components/IdxAnalysisCard.astro';
+import IdxBrokerActivity from '../../components/IdxBrokerActivity.astro';
+import IdxIssuerFundamentals from '../../components/IdxIssuerFundamentals.astro';
+import IdxIssuerTimeline from '../../components/IdxIssuerTimeline.astro';
+import { brokerSessionDate } from '../../lib/idx-broker';
+import { getIdxBrokerActivity, getIdxCompany, getIdxCompanyAnalysis, getIdxEmitenHistory, getIssuerEvents, getLatestIssuerFinancials } from '../../lib/server/idx-api';
 
 const { ticker } = Astro.params;
 const tickerUpper = ticker?.toUpperCase() ?? '';
@@ -26,10 +32,19 @@ if (!emitenRow || emitenRow.length === 0) {
 const tagSlug = emitenRow[0]?.tag_slug ?? tickerUpper.toLowerCase();
 
 // Fetch data secara parallel
-const [profile, price, history] = await Promise.all([
+const requestedSession = Astro.url.searchParams.get('sesi');
+const selectedSession = brokerSessionDate(requestedSession);
+const invalidSession = Boolean(requestedSession && !selectedSession);
+const [profile, price, history, idxCompany, idxAnalysis, brokerActivity, financial, dividends, corporateActions] = await Promise.all([
   getEmitenProfile(tickerUpper),
   getEmitenPrice(tickerUpper),
-  getEmitenHistory(tickerUpper, '1y'),
+  getIdxEmitenHistory(tickerUpper, '1y').then((data) => data ?? getEmitenHistory(tickerUpper, '1y')),
+  getIdxCompany(tickerUpper),
+  getIdxCompanyAnalysis(tickerUpper).catch(() => null),
+  invalidSession ? null : getIdxBrokerActivity({ ticker: tickerUpper }, selectedSession).catch(() => null),
+  getLatestIssuerFinancials(tickerUpper).catch(() => null),
+  getIssuerEvents('dividends', tickerUpper).catch(() => null),
+  getIssuerEvents('corporate_actions', tickerUpper).catch(() => null),
 ]);
 
 // Ambil artikel terkait emiten: lewat tag emiten, ATAU ticker disebut sebagai kata utuh di
@@ -56,12 +71,10 @@ const relatedArticles = await sql`
   LIMIT 10
 `;
 
-// Prefer the real company name from the TradingView-sourced price object (e.g. "PT Bank
-// Central Asia Tbk") over `profile`, whose DB-backed lookup has no name/sector columns to
-// draw from and always falls back to the bare ticker.
-// IDX-IC sector (cached price rows may still hold TradingView's raw FactSet sector)
-const idxSector = toIdxSector(price?.sector, price?.industry) ?? toIdxSector(profile?.sector, null);
-const industryLabel = price?.industry || profile?.industry;
+const idxSector = toIdxSector(idxCompany?.sector, idxCompany?.industry)
+  ?? toIdxSector(price?.sector, price?.industry)
+  ?? toIdxSector(profile?.sector, null);
+const industryLabel = idxCompany?.industry || price?.industry || profile?.industry;
 
 // Date of the newest candle actually present in the chart data (not the render time)
 const lastHistoryPoint = history?.data?.[history.data.length - 1];
@@ -70,7 +83,7 @@ const lastHistoryDate = lastHistoryPoint
       .toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' })
   : null;
 
-const companyName = (price?.name && price.name !== tickerUpper ? price.name : profile?.name) || tickerUpper;
+const companyName = idxCompany?.name || (price?.name && price.name !== tickerUpper ? price.name : profile?.name) || tickerUpper;
 // Normalize to strip trailing slash (Astro.site.href always ends with "/") to avoid a double
 // slash before "/emiten/...", and always canonicalize to lowercase to match the linked URL.
 const siteUrl = (Astro.site?.href ?? Astro.url.origin).replace(/\/$/, '');
@@ -202,7 +215,26 @@ function formatNum(n: number): string {
           <p class="text-xs text-gray-400 mt-3">
             Sumber grafik: Yahoo Finance{lastHistoryDate && <> · Data harian hingga {lastHistoryDate}</>}
           </p>
+          <a href="#aksi-korporasi" class="mt-2 inline-block text-xs font-medium text-blue-700 hover:underline">Lihat aksi korporasi dan dividen</a>
         </div>
+
+        <IdxIssuerTimeline actions={corporateActions} dividends={dividends} />
+        <IdxBrokerActivity activity={brokerActivity} scope="emiten" selectedDate={selectedSession} invalidDate={invalidSession} />
+        <IdxIssuerFundamentals financial={financial} dividend={dividends?.at(-1) ?? null} />
+
+        <section class="idx-analysis idx-analysis-embedded" aria-labelledby="idx-analysis-title">
+          <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="idx-analysis-title" class="text-lg font-bold text-gray-900">Analisis IDX-BEI</h2>
+            <a href="/analisis" class="idx-analysis-link text-sm font-medium">Semua analisis</a>
+          </div>
+          {idxAnalysis === null ? (
+            <p class="idx-analysis-empty">Analisis untuk emiten ini sedang tidak tersedia.</p>
+          ) : idxAnalysis.length === 0 ? (
+            <p class="idx-analysis-empty">Belum ada analisis untuk emiten ini.</p>
+          ) : (
+            <div class="idx-analysis-card-list">{idxAnalysis.map((record) => <IdxAnalysisCard record={record} />)}</div>
+          )}
+        </section>
 
         <!-- ── Profil Perusahaan ── -->
         {profile && profile.description && (

@@ -2,6 +2,7 @@ export const prerender = false;
 
 import type { APIRoute } from 'astro';
 import { getEmitenHistory } from '../../../../lib/emiten';
+import { getIdxEmitenHistory } from '../../../../lib/server/idx-api';
 
 const VALID_RANGES = ['1mo', '3mo', '6mo', '1y', '2y', '5y'] as const;
 type Range = (typeof VALID_RANGES)[number];
@@ -24,7 +25,8 @@ export const GET: APIRoute = async ({ params, url }) => {
       });
    }
 
-   const data = await getEmitenHistory(ticker.toUpperCase(), range);
+   const code = ticker.toUpperCase();
+   const data = await getIdxEmitenHistory(code, range) ?? await getEmitenHistory(code, range);
 
    // Jika gagal, return 200 dengan data null agar client bisa fallback
    if (!data) {

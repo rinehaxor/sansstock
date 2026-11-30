@@ -1,0 +1,85 @@
+---
+export const prerender = false;
+
+import Layout from '../layouts/Layout.astro';
+import { getIdxBrokers, getLatestIdxBrokerSummaries } from '../lib/server/idx-api';
+
+const [brokers, summary] = await Promise.all([
+  getIdxBrokers().catch(() => null),
+  getLatestIdxBrokerSummaries().catch(() => null),
+]);
+
+if (brokers === null && summary === null) {
+  Astro.response.status = 503;
+}
+
+const number = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
+const date = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'Asia/Jakarta' });
+
+function marketNumber(value: string | null) {
+  return value === null ? '—' : number.format(Number(value));
+}
+---
+
+<Layout title="Direktori dan Ringkasan Broker BEI | EmitenHub" description="Daftar perusahaan sekuritas anggota BEI dan ringkasan perdagangan broker.">
+  <div class="mx-auto max-w-7xl space-y-10 px-4 py-8 sm:px-6 lg:px-8">
+    <section aria-labelledby="broker-title">
+      <h1 id="broker-title" class="text-3xl font-bold text-gray-900">Direktori Broker BEI</h1>
+      {brokers && brokers.length > 0 && <p class="mt-2 text-gray-600">{number.format(brokers.length)} broker terdaftar di direktori.</p>}
+      {brokers === null ? (
+        <p class="mt-4 text-gray-600">Direktori broker sedang tidak tersedia.</p>
+      ) : brokers.length === 0 ? (
+        <p class="mt-4 text-gray-600">Belum ada broker di direktori.</p>
+      ) : (
+        <div class="mt-4 overflow-x-auto rounded-xl border border-gray-200 bg-white">
+          <table class="w-full text-left text-sm text-gray-700">
+            <caption class="sr-only">Daftar broker dan izin usaha</caption>
+            <thead class="bg-gray-50">
+              <tr><th scope="col" class="p-3">Kode</th><th scope="col" class="p-3">Broker</th><th scope="col" class="p-3">Izin usaha</th></tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+              {brokers.map((broker) => (
+                <tr>
+                  <th scope="row" class="p-3"><a class="font-semibold text-blue-700 hover:underline" href={'/broker/' + encodeURIComponent(broker.code.toLowerCase())}>{broker.code}</a></th>
+                  <td class="p-3"><a class="hover:text-blue-700 hover:underline" href={'/broker/' + encodeURIComponent(broker.code.toLowerCase())}>{broker.name}</a></td>
+                  <td class="p-3">{broker.license || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+
+    <section aria-labelledby="broker-summary-title">
+      <h2 id="broker-summary-title" class="text-2xl font-bold text-gray-900">Ringkasan perdagangan broker</h2>
+      {summary === null ? (
+        <p class="mt-4 text-gray-600">Ringkasan perdagangan sedang tidak tersedia.</p>
+      ) : summary.rows.length === 0 ? (
+        <p class="mt-4 text-gray-600">Belum ada ringkasan perdagangan broker yang diimpor.</p>
+      ) : (
+        <>
+          {summary.date && <p class="mt-2 text-sm text-gray-600">Sesi <time datetime={summary.date}>{date.format(new Date(summary.date + 'T00:00:00Z'))}</time></p>}
+          <div class="mt-4 overflow-x-auto rounded-xl border border-gray-200 bg-white">
+            <table class="w-full text-left text-sm text-gray-700">
+              <caption class="sr-only">Ringkasan perdagangan broker untuk sesi terakhir yang tersedia</caption>
+              <thead class="bg-gray-50">
+                <tr><th scope="col" class="p-3">Broker</th><th scope="col" class="p-3 text-right">Volume</th><th scope="col" class="p-3 text-right">Nilai (Rp)</th><th scope="col" class="p-3 text-right">Frekuensi</th></tr>
+              </thead>
+              <tbody class="divide-y divide-gray-100">
+                {summary.rows.map((row) => (
+                  <tr>
+                    <th scope="row" class="p-3 font-semibold text-gray-900">{row.code} · {row.name}</th>
+                    <td class="p-3 text-right tabular-nums">{marketNumber(row.volume)}</td>
+                    <td class="p-3 text-right tabular-nums">{marketNumber(row.value)}</td>
+                    <td class="p-3 text-right tabular-nums">{marketNumber(row.frequency)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
+  </div>
+</Layout>
