@@ -1,0 +1,226 @@
+---
+import { analysisDate } from '../lib/idx-analysis';
+import { bucketFlow, flowIntervalLabel, flowPresets, formatShares, summarizeFlow, type FlowSelection } from '../lib/idx-foreign-flow';
+import type { getIdxForeignFlow } from '../lib/server/idx-api';
+
+interface Props {
+   code: string;
+   validCode: boolean;
+   selection: FlowSelection | null;
+   page: number;
+   data: Awaited<ReturnType<typeof getIdxForeignFlow>> | null;
+}
+
+const { code, validCode, selection, page, data } = Astro.props;
+const sessions = data?.sessions ?? [];
+const bounds = data?.bounds;
+const latest = analysisDate(data?.latest);
+const selectedPeriod = bounds ? flowIntervalLabel(bounds.from, bounds.to) : null;
+const sum = summarizeFlow(sessions);
+const market = !code ? [
+   { title: 'Top Net Buy', rows: sessions.filter((row) => row.net > 0).sort((a, b) => b.net - a.net).slice(0, 5) },
+   { title: 'Top Net Sell', rows: sessions.filter((row) => row.net < 0).sort((a, b) => a.net - b.net).slice(0, 5) },
+] : [];
+const chart = code && selection && bounds && sessions.length ? bucketFlow(sessions, bounds.from, bounds.to, selection) : null;
+const chartMax = Math.max(1, ...(chart?.buckets.map((point) => Math.abs(point.net)) ?? []));
+const chartScale = new Intl.NumberFormat('id-ID', { notation: 'compact', maximumFractionDigits: 1 });
+const labelEvery = Math.max(1, Math.ceil((chart?.buckets.length ?? 0) / 7));
+const activePoint = chart?.buckets.filter((point) => point.sessions > 0).at(-1);
+const pageSize = 24;
+const pageCount = Math.max(1, Math.ceil(sessions.length / pageSize));
+const currentPage = Math.min(page, pageCount);
+const detail = sessions.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+function flowUrl(ticker: string, period: FlowSelection = { preset: '1b' }, nextPage = 1) {
+   const query = new URLSearchParams({ jenis: 'foreign_flow_session', kode: ticker, periode: period.preset });
+   if (period.preset === 'custom') {
+      query.set('dari', period.from);
+      query.set('sampai', period.to);
+   }
+   if (nextPage > 1) query.set('page', String(nextPage));
+   return '/analisis?' + query.toString();
+}
+
+function tone(value: number) {
+   return value > 0 ? 'idx-analysis-positive' : value < 0 ? 'idx-analysis-negative' : '';
+}
+
+function pointText(point: NonNullable<typeof activePoint>) {
+   if (!point.sessions) return point.label + ' · Tidak ada data';
+   return point.label + ' · Beli ' + formatShares(point.buy) + ' · Jual ' + formatShares(point.sell)
+      + ' · Netto ' + formatShares(point.net, true) + ' lembar · ' + point.sessions + ' sesi';
+}
+---
+<section class="idx-analysis-panel idx-analysis-results idx-flow" aria-labelledby="flow-heading">
+   <div class="idx-analysis-toolbar idx-analysis-card-heading">
+      <h2 id="flow-heading">{code && validCode ? 'Arus asing ' + code : 'Arus asing pasar'}</h2>
+      {latest && !code && <p class="idx-flow-period">Sesi terbaru · {latest}</p>}
+   </div>
+
+   <form method="GET" action="/analisis" class="idx-analysis-search">
+      <input type="hidden" name="jenis" value="foreign_flow_session" />
+      {selection && <input type="hidden" name="periode" value={selection.preset} />}
+      {selection?.preset === 'custom' && (
+         <>
+            <input type="hidden" name="dari" value={selection.from} />
+            <input type="hidden" name="sampai" value={selection.to} />
+         </>
+      )}
+      <div class="idx-analysis-field">
+         <label for="flow-ticker">Kode emiten</label>
+         <input id="flow-ticker" name="kode" value={code} placeholder="Mis. BBCA" maxlength="35" spellcheck="false" />
+      </div>
+      <button type="submit">Lihat arus asing</button>
+      {code && <a href="/analisis?jenis=foreign_flow_session">Lihat pasar</a>}
+   </form>
+
+   {code && validCode && (
+      <div class="idx-flow-periods">
+         <nav class="idx-flow-presets" aria-label="Periode arus asing">
+            {Object.entries(flowPresets).map(([key, label]) => (
+               <a href={flowUrl(code, { preset: key as keyof typeof flowPresets })} aria-current={selection?.preset === key ? 'true' : undefined}>{label}</a>
+            ))}
+         </nav>
+         <details open={!selection || selection.preset === 'custom'}>
+            <summary>Pilih tanggal</summary>
+            <form method="GET" action="/analisis" class="idx-analysis-search">
+               <input type="hidden" name="jenis" value="foreign_flow_session" />
+               <input type="hidden" name="kode" value={code} />
+               <input type="hidden" name="periode" value="custom" />
+               <div class="idx-analysis-field">
+                  <label for="flow-from">Dari tanggal</label>
+                  <input type="date" id="flow-from" name="dari" value={bounds?.from ?? (selection?.preset === 'custom' ? selection.from : undefined)} required />
+               </div>
+               <div class="idx-analysis-field">
+                  <label for="flow-to">Sampai tanggal</label>
+                  <input type="date" id="flow-to" name="sampai" value={bounds?.to ?? (selection?.preset === 'custom' ? selection.to : undefined)} required />
+               </div>
+               <button type="submit">Terapkan tanggal</button>
+            </form>
+         </details>
+      </div>
+   )}
+
+   {!validCode ? (
+      <p class="idx-analysis-empty">Masukkan kode emiten yang valid, misalnya BBCA.</p>
+   ) : !selection ? (
+      <p class="idx-analysis-empty">Isi kedua tanggal dan pastikan tanggal mulai tidak melewati tanggal akhir.</p>
+   ) : !data ? (
+      <p class="idx-analysis-empty">Data arus asing sedang tidak tersedia.</p>
+   ) : !sessions.length ? (
+      <p class="idx-analysis-empty">
+         {selectedPeriod ? 'Belum ada sesi dengan data arus asing pada ' + selectedPeriod + '.' : 'Belum ada data arus asing yang tersedia.'}
+      </p>
+   ) : !code ? (
+      <div class="idx-flow-market">
+         {market.map(({ title, rows }) => (
+            <section class="idx-flow-box">
+               <h3>{title}</h3>
+               {rows.length ? (
+                  <ol class="idx-flow-ranking">
+                     {rows.map((row) => (
+                        <li>
+                           <a class="idx-analysis-ticker" href={flowUrl(row.code)}>{row.code}</a>
+                           <span class:list={['idx-analysis-chip idx-analysis-number', tone(row.net)]}>{formatShares(row.net, true)} lembar</span>
+                        </li>
+                     ))}
+                  </ol>
+               ) : <p class="idx-analysis-empty">Tidak ada emiten pada sisi ini.</p>}
+            </section>
+         ))}
+      </div>
+   ) : (
+      <>
+         <p class="idx-flow-period">{selectedPeriod}</p>
+         <dl class="idx-flow-summary">
+            <div class="idx-flow-box">
+               <dt>Netto asing</dt>
+               <dd class:list={['idx-analysis-chip idx-analysis-number', tone(sum.net)]}>{formatShares(sum.net, true)} lembar</dd>
+            </div>
+            <div class="idx-flow-box">
+               <dt>Sesi net buy / net sell</dt>
+               <dd class="idx-analysis-number">{sum.positive} / {sum.negative}{sum.neutral > 0 && <small>{sum.neutral} netral</small>}</dd>
+            </div>
+            <div class="idx-flow-box">
+               <dt>Cakupan data</dt>
+               <dd>{sessions.length} sesi tersedia</dd>
+            </div>
+         </dl>
+
+         {chart && activePoint && (
+            <figure class="idx-flow-box idx-flow-figure" data-flow-chart>
+               <figcaption>
+                  <h3>Netto asing {chart.label}</h3>
+                  <p class="idx-flow-legend"><span class="idx-flow-buy">Net buy</span><span class="idx-flow-sell">Net sell</span><span class="idx-flow-gap">Tidak ada data</span></p>
+               </figcaption>
+               <div class="idx-flow-chart-scroll" tabindex="0" role="region" aria-label="Grafik netto asing dalam lembar saham">
+                  <div class="idx-flow-plot" style={'--flow-columns:' + chart.buckets.length}>
+                     <div class="idx-flow-axis" aria-hidden="true"></div>
+                     <div class="idx-flow-scale" aria-hidden="true"><span>{chartScale.format(chartMax)}</span><span>0</span><span>{chartScale.format(-chartMax)}</span></div>
+                     {chart.buckets.map((point, index) => (
+                        <div class="idx-flow-slot">
+                           {point.sessions > 0 && (
+                              <button
+                                 type="button"
+                                 class:list={['idx-flow-point', point.net > 0 ? 'idx-flow-up' : point.net < 0 ? 'idx-flow-down' : 'idx-flow-zero']}
+                                 style={'--flow-size:' + (Math.abs(point.net) / chartMax * 50) + '%'}
+                                 aria-label={pointText(point)}
+                                 data-flow-point={pointText(point)}
+                              ><span></span></button>
+                           )}
+                           {index % labelEvery === 0 && <span class="idx-flow-tick" aria-hidden="true">{point.shortLabel}</span>}
+                        </div>
+                     ))}
+                  </div>
+               </div>
+               <p class="idx-flow-point-label" data-flow-label aria-live="polite">{pointText(activePoint)}</p>
+            </figure>
+         )}
+
+         <h3 class="idx-flow-detail">Rincian per sesi</h3>
+         <div class="idx-analysis-scroll" tabindex="0" role="region" aria-label={'Rincian arus asing ' + code}>
+            <table class="idx-analysis-table">
+               <thead>
+                  <tr>
+                     <th scope="col">Tanggal</th>
+                     <th scope="col">Beli asing</th>
+                     <th scope="col">Jual asing</th>
+                     <th scope="col">Netto asing</th>
+                  </tr>
+               </thead>
+               <tbody>
+                  {detail.map((row) => (
+                     <tr>
+                        <th scope="row"><time datetime={row.date}>{analysisDate(row.date)}</time></th>
+                        <td class="idx-analysis-number">{formatShares(row.buy)} lembar</td>
+                        <td class="idx-analysis-number">{formatShares(row.sell)} lembar</td>
+                        <td class="idx-analysis-number"><span class:list={['idx-analysis-chip', tone(row.net)]}>{formatShares(row.net, true)} lembar</span></td>
+                     </tr>
+                  ))}
+               </tbody>
+            </table>
+         </div>
+         {pageCount > 1 && (
+            <nav class="idx-analysis-pagination" aria-label="Halaman rincian arus asing">
+               {currentPage > 1 && <a href={flowUrl(code, selection, currentPage - 1)}>Sebelumnya</a>}
+               <span>Halaman {currentPage} dari {pageCount}</span>
+               {currentPage < pageCount && <a href={flowUrl(code, selection, currentPage + 1)}>Berikutnya</a>}
+            </nav>
+         )}
+      </>
+   )}
+</section>
+
+<script>
+   function showFlowPoint(event: Event) {
+      if (!(event.target instanceof Element)) return;
+      const point = event.target.closest<HTMLButtonElement>('[data-flow-point]');
+      const label = point?.closest('[data-flow-chart]')?.querySelector('[data-flow-label]');
+      const description = point?.dataset.flowPoint;
+      if (label && description && label.textContent !== description) label.textContent = description;
+   }
+
+   for (const event of ['pointerover', 'focusin', 'click']) {
+      document.addEventListener(event, showFlowPoint);
+   }
+</script>

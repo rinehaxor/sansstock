@@ -1,15 +1,17 @@
 import { getSecret } from 'astro:env/server';
 import { cache } from '../cache';
+import { AnalysisSnapshotCache } from './idx-analysis-cache';
 import { summarizeBrokerTrades, type TradeRecord } from '../idx-broker';
 import type { IssuerRecord } from '../idx-issuer-events';
 import { isAnalysisKind, screenCompounder, type AnalysisKind, type AnalysisRecord, type CompounderFilters } from '../idx-analysis';
+import { flowBounds, flowSessions, type FlowSelection } from '../idx-foreign-flow';
 import type { EmitenHistory, EmitenHistoryPoint } from '../emiten';
 
 type Query = Record<string, string | number>;
 
 type IdxPage<T> = {
    data: T[];
-   meta: { as_of: string | null; last_page: number; total: number; broker?: string };
+   meta: { as_of: string | null; last_page: number; total: number; broker?: string; last_imported_at?: string | null };
 };
 
 type Company = { code: string; name: string; sector: string | null; industry: string | null };
@@ -32,11 +34,12 @@ type StockSession = {
 };
 
 const PAGE_SIZE = 500;
+const ANALYSIS_PATH = 'datasets/analysis';
 const DAY_MS = 86_400_000;
 const HISTORY_MONTHS = { '1mo': 1, '3mo': 3, '6mo': 6, '1y': 12, '2y': 24, '5y': 60 } as const;
 export type HistoryRange = keyof typeof HISTORY_MONTHS;
 
-async function idxGet<T>(path: string, query: Query = {}): Promise<T> {
+async function idxGet<T>(path: string, query: Query = {}, timeoutMs = 7500): Promise<T> {
    const base = getSecret('IDX_API_BASE_URL')?.trim();
    const key = getSecret('IDX_API_KEY')?.trim();
    if (!base || !key) throw new Error('IDX API belum dikonfigurasi');
@@ -47,7 +50,7 @@ async function idxGet<T>(path: string, query: Query = {}): Promise<T> {
    const response = await fetch(url, {
       headers: { Accept: 'application/json', 'X-API-Key': key },
       redirect: 'error',
-      signal: AbortSignal.timeout(7500),
+      signal: AbortSignal.timeout(timeoutMs),
    });
    if (!response.ok) throw new Error('IDX API HTTP ' + response.status);
 
@@ -60,6 +63,9 @@ async function remainingRows<T>(path: string, query: Query, first: IdxPage<T>): 
          idxGet<IdxPage<T>>(path, { ...query, page: index + 2 }),
       ),
    );
+   if (path === ANALYSIS_PATH) {
+      for (const page of pages) assertSameAnalysisSnapshot(first, page);
+   }
    return first.data.concat(...pages.map((page) => page.data));
 }
 
@@ -144,8 +150,72 @@ export async function getIdxEmitenHistory(ticker: string, range: HistoryRange): 
    }
 }
 
+const analysisCache = new AnalysisSnapshotCache(async () => {
+   // This date has no analysis records, so Laravel only returns metadata.
+   const { meta } = await idxGet<IdxPage<AnalysisRecord>>(ANALYSIS_PATH, { date: '1900-01-01', per_page: 1 }, 4000);
+   if (meta.last_imported_at !== null && typeof meta.last_imported_at !== 'string') {
+      throw new Error('IDX analysis snapshot version is missing');
+   }
+   return JSON.stringify([meta.last_imported_at, meta.as_of]);
+});
+
+function assertSameAnalysisSnapshot(first: IdxPage<unknown>, next: IdxPage<unknown>) {
+   if (first.meta.last_imported_at !== next.meta.last_imported_at) {
+      throw new Error('IDX analysis snapshot changed during pagination');
+   }
+}
+
+async function loadForeignFlow(code: string, selection: FlowSelection) {
+   const path = ANALYSIS_PATH;
+   const query = { kind: 'foreign_flow_session', ...(code ? { code } : {}) };
+
+   if (code && selection.preset === 'custom') {
+      const bounds = { from: selection.from, to: selection.to };
+      const request = { ...query, ...bounds, per_page: PAGE_SIZE };
+      const first = await idxGet<IdxPage<AnalysisRecord>>(path, request);
+      const sessions = flowSessions(await remainingRows(path, request, first)).sort(newestFlowFirst);
+      return { latest: sessions[0]?.date ?? null, bounds, sessions };
+   }
+
+   // Read both ends only when needed. The deployed API can order dates either way.
+   const probe = { ...query, per_page: code ? 100 : 25 };
+   const first = await idxGet<IdxPage<AnalysisRecord>>(path, probe);
+   const last = first.meta.last_page > 1
+      ? await idxGet<IdxPage<AnalysisRecord>>(path, { ...probe, page: first.meta.last_page })
+      : first;
+   assertSameAnalysisSnapshot(first, last);
+   const latest = [...first.data, ...last.data].reduce<string | null>(
+      (date, row) => row.date && (!date || row.date > date) ? row.date : date,
+      null,
+   );
+   if (!latest) return { latest: null, bounds: null, sessions: [] };
+
+   const bounds = code ? flowBounds(selection, latest) : { from: latest, to: latest };
+   if (code && first.meta.last_page === 1) {
+      const sessions = flowSessions(first.data)
+         .filter(({ date }) => date >= bounds.from && date <= bounds.to)
+         .sort(newestFlowFirst);
+      return { latest, bounds, sessions };
+   }
+
+   const request = { ...query, ...(code ? bounds : { date: latest }), per_page: PAGE_SIZE };
+   const page = await idxGet<IdxPage<AnalysisRecord>>(path, request);
+   assertSameAnalysisSnapshot(first, page);
+   const sessions = flowSessions(await remainingRows(path, request, page)).sort(newestFlowFirst);
+   return { latest, bounds, sessions };
+}
+
+function newestFlowFirst(left: { date: string; code: string }, right: { date: string; code: string }) {
+   return right.date.localeCompare(left.date) || left.code.localeCompare(right.code);
+}
+
+export async function getIdxForeignFlow(code: string, selection: FlowSelection) {
+   const key = code ? JSON.stringify(['foreign-flow', code, selection]) : 'foreign-flow:market';
+   return analysisCache.get(key, () => loadForeignFlow(code, selection));
+}
+
 export async function getIdxAnalysisPage(kind: AnalysisKind, page: number, code: string, filters: CompounderFilters) {
-   const path = 'datasets/analysis';
+   const path = ANALYSIS_PATH;
    const perPage = 24;
    const query: Query = code ? { kind, code } : { kind };
    if (kind === 'compounder' && (filters.score || filters.excludeTraps || filters.order)) {
@@ -154,7 +224,7 @@ export async function getIdxAnalysisPage(kind: AnalysisKind, page: number, code:
          const first = await idxGet<IdxPage<AnalysisRecord>>(path, request);
          return remainingRows(path, request, first);
       };
-      const records = code ? await load() : await cache.getOrSet('idx:analysis:compounder', load);
+      const records = await analysisCache.get(JSON.stringify(['compounder', code]), load);
       const filtered = screenCompounder(records.filter((record) => record.data?.kind === kind), filters);
       const start = (page - 1) * perPage;
       return {
@@ -163,13 +233,16 @@ export async function getIdxAnalysisPage(kind: AnalysisKind, page: number, code:
       };
    }
 
-   const result = await idxGet<IdxPage<AnalysisRecord>>(path, { ...query, page, per_page: perPage });
-   return { ...result, data: result.data.filter((record) => record.data?.kind === kind) };
+   const loadPage = async () => {
+      const result = await idxGet<IdxPage<AnalysisRecord>>(path, { ...query, page, per_page: perPage });
+      return { ...result, data: result.data.filter((record) => record.data?.kind === kind) };
+   };
+   return analysisCache.get(JSON.stringify(['page', kind, page, code]), loadPage);
 }
 
 export async function getIdxCompanyAnalysis(ticker: string): Promise<AnalysisRecord[]> {
-   return cache.getOrSet('idx:analysis:company:' + ticker, async () => {
-      const path = 'datasets/analysis';
+   return analysisCache.get(JSON.stringify(['company', ticker]), async () => {
+      const path = ANALYSIS_PATH;
       const query = { code: ticker, per_page: PAGE_SIZE };
       const first = await idxGet<IdxPage<AnalysisRecord>>(path, query);
       const rows = await remainingRows(path, query, first);
