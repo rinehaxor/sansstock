@@ -240,21 +240,51 @@ export async function getIdxAnalysisPage(kind: AnalysisKind, page: number, code:
    return analysisCache.get(JSON.stringify(['page', kind, page, code]), loadPage);
 }
 
-export async function getIdxCompanyAnalysis(ticker: string): Promise<AnalysisRecord[]> {
+export type BandarmologyRecord = Omit<AnalysisRecord, 'data'> & {
+   data: {
+      kind: 'bandarmology_signal';
+      signal: 'STEALTH_ACCUMULATION' | 'MARKUP_CONFIRMATION' | 'DISTRIBUTION' | 'RETAIL_TRAP' | 'NEUTRAL';
+      score: number;
+      price_change_pct: number | string;
+      foreign_flow_estimate_rp_b: number | string;
+      lookback_sessions: number;
+   };
+};
+
+async function getIdxCompanyAnalysisRows(ticker: string) {
    return analysisCache.get(JSON.stringify(['company', ticker]), async () => {
-      const path = ANALYSIS_PATH;
       const query = { code: ticker, per_page: PAGE_SIZE };
-      const first = await idxGet<IdxPage<AnalysisRecord>>(path, query);
-      const rows = await remainingRows(path, query, first);
-      const latest = new Map<AnalysisKind, AnalysisRecord>();
-      for (const row of rows) {
-         const kind = row.data?.kind;
-         if (!isAnalysisKind(kind) || kind === 'dividend_simulation') continue;
-         const previous = latest.get(kind);
-         if (!previous || (row.date ?? '') >= (previous.date ?? '')) latest.set(kind, row);
-      }
-      return [...latest.values()];
+      const first = await idxGet<IdxPage<AnalysisRecord | BandarmologyRecord>>(ANALYSIS_PATH, query);
+      return remainingRows(ANALYSIS_PATH, query, first);
    });
+}
+
+export async function getIdxBandarmologySignal(ticker: string, date: string | null): Promise<BandarmologyRecord | null> {
+   const rows = await getIdxCompanyAnalysisRows(ticker);
+   let latest: BandarmologyRecord | null = null;
+   for (const row of rows) {
+      if (isBandarmologySignal(row) && row.date && (!date || row.date === date) && (!latest?.date || row.date > latest.date)) {
+         latest = row;
+      }
+   }
+   return latest;
+}
+
+function isBandarmologySignal(row: AnalysisRecord | BandarmologyRecord): row is BandarmologyRecord {
+   return row.data?.kind === 'bandarmology_signal';
+}
+
+export async function getIdxCompanyAnalysis(ticker: string): Promise<AnalysisRecord[]> {
+   const rows = await getIdxCompanyAnalysisRows(ticker);
+   const latest = new Map<AnalysisKind, AnalysisRecord>();
+   for (const row of rows) {
+      if (isBandarmologySignal(row)) continue;
+      const kind = row.data?.kind;
+      if (!isAnalysisKind(kind) || kind === 'dividend_simulation') continue;
+      const previous = latest.get(kind);
+      if (!previous || (row.date ?? '') >= (previous.date ?? '')) latest.set(kind, row);
+   }
+   return [...latest.values()];
 }
 
 export async function getIdxBrokerActivity(scope: { ticker: string } | { broker: string }, date: string | null) {

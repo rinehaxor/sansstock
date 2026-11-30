@@ -8,11 +8,11 @@ import sql from '../../lib/db';
 import { getEmitenProfile, getEmitenPrice, getEmitenHistory } from '../../lib/emiten';
 import { toIdxSector } from '../../lib/idx-sector';
 import IdxAnalysisCard from '../../components/IdxAnalysisCard.astro';
-import IdxBrokerActivity from '../../components/IdxBrokerActivity.astro';
+import IdxBandarmologySignal from '../../components/IdxBandarmologySignal.astro';
 import IdxIssuerFundamentals from '../../components/IdxIssuerFundamentals.astro';
 import IdxIssuerTimeline from '../../components/IdxIssuerTimeline.astro';
 import { brokerSessionDate } from '../../lib/idx-broker';
-import { getIdxBrokerActivity, getIdxCompany, getIdxCompanyAnalysis, getIdxEmitenHistory, getIssuerEvents, getLatestIssuerFinancials } from '../../lib/server/idx-api';
+import { getIdxBandarmologySignal, getIdxCompany, getIdxCompanyAnalysis, getIdxEmitenHistory, getIssuerEvents, getLatestIssuerFinancials } from '../../lib/server/idx-api';
 
 const { ticker } = Astro.params;
 const tickerUpper = ticker?.toUpperCase() ?? '';
@@ -35,13 +35,13 @@ const tagSlug = emitenRow[0]?.tag_slug ?? tickerUpper.toLowerCase();
 const requestedSession = Astro.url.searchParams.get('sesi');
 const selectedSession = brokerSessionDate(requestedSession);
 const invalidSession = Boolean(requestedSession && !selectedSession);
-const [profile, price, history, idxCompany, idxAnalysis, brokerActivity, financial, dividends, corporateActions] = await Promise.all([
+const [profile, price, history, idxCompany, idxAnalysis, bandarmology, financial, dividends, corporateActions] = await Promise.all([
   getEmitenProfile(tickerUpper),
   getEmitenPrice(tickerUpper),
   getIdxEmitenHistory(tickerUpper, '1y').then((data) => data ?? getEmitenHistory(tickerUpper, '1y')),
   getIdxCompany(tickerUpper),
   getIdxCompanyAnalysis(tickerUpper).catch(() => null),
-  invalidSession ? null : getIdxBrokerActivity({ ticker: tickerUpper }, selectedSession).catch(() => null),
+  invalidSession ? null : getIdxBandarmologySignal(tickerUpper, selectedSession).then((signal) => ({ signal })).catch(() => null),
   getLatestIssuerFinancials(tickerUpper).catch(() => null),
   getIssuerEvents('dividends', tickerUpper).catch(() => null),
   getIssuerEvents('corporate_actions', tickerUpper).catch(() => null),
@@ -219,7 +219,7 @@ function formatNum(n: number): string {
         </div>
 
         <IdxIssuerTimeline actions={corporateActions} dividends={dividends} />
-        <IdxBrokerActivity activity={brokerActivity} scope="emiten" selectedDate={selectedSession} invalidDate={invalidSession} />
+        <IdxBandarmologySignal signal={bandarmology?.signal ?? null} unavailable={!bandarmology} selectedDate={selectedSession} invalidDate={invalidSession} />
         <IdxIssuerFundamentals financial={financial} dividend={dividends?.at(-1) ?? null} />
 
         <section class="idx-analysis idx-analysis-embedded" aria-labelledby="idx-analysis-title">
