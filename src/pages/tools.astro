@@ -1,0 +1,48 @@
+---
+import Layout from '../layouts/Layout.astro';
+
+const title = 'Tools Saham BEI | EmitenHub';
+const description = 'Hitung harga rata-rata saham dan rights issue, lihat analisis saham BEI, serta cari profil dan aktivitas broker.';
+const canonicalUrl = new URL('/tools', Astro.site ?? Astro.url).href;
+const groups = [
+   {
+      title: 'Kalkulator Saham',
+      tools: [
+         { href: '/kalkulator/average-price', title: 'Kalkulator Harga Rata-rata', description: 'Hitung harga rata-rata setelah menambah posisi saham.' },
+         { href: '/kalkulator/rights-issue', title: 'Kalkulator Rights Issue', description: 'Hitung harga teoritis saham dan dana yang dibutuhkan untuk menebus hak.' },
+      ],
+   },
+   {
+      title: 'Riset Saham',
+      tools: [
+         { href: '/analisis', title: 'Analisis Saham', description: 'Lihat arus asing, penyaringan syariah, risiko audit, dan simulasi dividen.' },
+         { href: '/broker', title: 'Direktori Broker BEI', description: 'Cari kode broker, profil sekuritas, dan aktivitas perdagangan.' },
+      ],
+   },
+];
+---
+
+<Layout {title} {description} url={canonicalUrl}>
+   <link slot="head" rel="canonical" href={canonicalUrl} />
+   <div class="mx-auto max-w-6xl space-y-9 px-4 py-8 sm:px-6 lg:px-8">
+      <header>
+         <h1 class="text-3xl font-bold text-gray-900">Tools Saham</h1>
+         <p class="mt-2 max-w-2xl text-gray-600">{description}</p>
+      </header>
+      {groups.map((group) => (
+         <section>
+            <h2 class="mb-3 text-xl font-semibold text-gray-900">{group.title}</h2>
+            <ul class="grid gap-4 sm:grid-cols-2">
+               {group.tools.map((tool) => (
+                  <li>
+                     <a href={tool.href} class="group block h-full rounded-xl border border-gray-200 bg-white p-5 hover:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-600">
+                        <h3 class="font-semibold text-gray-900 group-hover:text-blue-700">{tool.title}</h3>
+                        <p class="mt-1 text-sm text-gray-600">{tool.description}</p>
+                     </a>
+                  </li>
+               ))}
+            </ul>
+         </section>
+      ))}
+   </div>
+</Layout>

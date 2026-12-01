@@ -19,9 +19,11 @@ const date = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'As
 function marketNumber(value: string | null) {
   return value === null ? '—' : number.format(Number(value));
 }
+const canonicalUrl = new URL('/broker', Astro.site ?? Astro.url).href;
 ---
 
-<Layout title="Direktori dan Ringkasan Broker BEI | EmitenHub" description="Daftar perusahaan sekuritas anggota BEI dan ringkasan perdagangan broker.">
+<Layout url={canonicalUrl} title="Direktori dan Ringkasan Broker BEI | EmitenHub" description="Daftar perusahaan sekuritas anggota BEI dan ringkasan perdagangan broker.">
+   <link slot="head" rel="canonical" href={canonicalUrl} />
   <div class="mx-auto max-w-7xl space-y-10 px-4 py-8 sm:px-6 lg:px-8">
     <section aria-labelledby="broker-title">
       <h1 id="broker-title" class="text-3xl font-bold text-gray-900">Direktori Broker BEI</h1>

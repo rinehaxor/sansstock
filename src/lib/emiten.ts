@@ -69,7 +69,7 @@ export interface EmitenHistory {
    ticker: string;
    range: string;
    interval: string;
-   source?: 'idx' | 'yahoo';
+   source?: 'idx' | 'yahoo' | 'mixed';
    data: EmitenHistoryPoint[];
 }
 

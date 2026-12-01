@@ -18,8 +18,10 @@ const requested = Astro.url.searchParams.get('sesi');
 const date = brokerSessionDate(requested);
 const invalidDate = Boolean(requested && !date);
 const activity = broker && !invalidDate ? await getIdxBrokerActivity({ broker: code }, date).catch(() => null) : null;
+const canonicalUrl = new URL('/broker/' + encodeURIComponent(code.toLowerCase()), Astro.site ?? Astro.url).href;
 ---
-<Layout title={(broker?.name ?? code) + ' | Broker BEI | EmitenHub'} description={'Profil broker ' + code + ' dan aktivitas saham per sesi perdagangan.'}>
+<Layout url={canonicalUrl} title={(broker?.name ?? code) + ' | Broker BEI | EmitenHub'} description={'Profil broker ' + code + ' dan aktivitas saham per sesi perdagangan.'}>
+   <link slot="head" rel="canonical" href={canonicalUrl} />
    <div class="mx-auto max-w-7xl space-y-5 px-4 py-8 sm:px-6 lg:px-8">
       <a href="/broker" class="text-sm font-medium text-blue-700 hover:underline">Kembali ke direktori broker</a>
       {broker ? (

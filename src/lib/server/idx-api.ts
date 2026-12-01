@@ -130,7 +130,7 @@ function stockPoint(row: StockSession): EmitenHistoryPoint[] {
    }];
 }
 
-export async function getIdxEmitenHistory(ticker: string, range: HistoryRange): Promise<EmitenHistory | null> {
+async function getIdxEmitenHistory(ticker: string, range: HistoryRange) {
    const code = ticker.trim().toUpperCase().replace(/\.JK$/, '');
    const { from, to, start, end } = historyDates(range);
    try {
@@ -138,19 +138,16 @@ export async function getIdxEmitenHistory(ticker: string, range: HistoryRange): 
          const path = 'stocks/' + encodeURIComponent(code) + '/history';
          const query = { from, to, per_page: PAGE_SIZE };
          const first = await idxGet<IdxPage<StockSession>>(path, query);
-         const minimumSessions = Math.ceil((end - start) / DAY_MS / 2);
-
-         // A partial import must not replace the existing chart for the requested range.
-         if (first.meta.total < minimumSessions) return { history: null };
-
          const rows = await remainingRows(path, query, first);
          const data = rows.flatMap(stockPoint).sort((left, right) => left.timestamp - right.timestamp);
-         if (data.length < minimumSessions) return { history: null };
-         if (data[0].timestamp - start > 10 * DAY_MS || end - data[data.length - 1].timestamp > 10 * DAY_MS) return { history: null };
-
-         return { history: { ticker: code, range, interval: '1d', source: 'idx' as const, data } };
+         if (!data.length) return { coverage: null };
+         const minimumSessions = Math.ceil((end - start) / DAY_MS / 2);
+         const complete = data.length >= minimumSessions && data[0].timestamp - start <= 10 * DAY_MS
+            && end - data[data.length - 1].timestamp <= 10 * DAY_MS;
+         const history: EmitenHistory = { ticker: code, range, interval: '1d', source: 'idx', data };
+         return { coverage: { history, complete } };
       });
-      return result.history;
+      return result.coverage;
    } catch {
       return null;
    }
@@ -159,10 +156,15 @@ export async function getIdxEmitenHistory(ticker: string, range: HistoryRange): 
 export async function getEmitenChartHistory(ticker: string, range: HistoryRange): Promise<EmitenHistory | null> {
    const code = ticker.trim().toUpperCase().replace(/\.JK$/, '');
    const [history, analysisRows] = await Promise.all([
-      getIdxEmitenHistory(code, range).then(async (data) => {
-         if (data) return data;
+      getIdxEmitenHistory(code, range).then(async (coverage) => {
+         if (coverage?.complete) return coverage.history;
          const fallback = await getEmitenHistory(code, range);
-         return fallback && { ...fallback, source: 'yahoo' as const };
+         if (!fallback) return coverage?.history ?? null;
+         const newest = fallback.data.reduce((date, point) => point.date > date ? point.date : date, '');
+         const closing = fallback.interval === '1d'
+            ? coverage?.history.data.filter((point) => point.date > newest) ?? []
+            : [];
+         return { ...fallback, source: closing.length ? 'mixed' as const : 'yahoo' as const, data: [...fallback.data, ...closing] };
       }),
       getIdxCompanyAnalysisRows(code).catch((): (AnalysisRecord | BandarmologyRecord)[] => []),
    ]);

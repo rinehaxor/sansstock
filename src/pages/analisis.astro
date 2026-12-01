@@ -38,6 +38,12 @@ const lastDate = analysisDate(pageDates[pageDates.length - 1]);
 const dateRange = firstDate && lastDate && firstDate !== lastDate ? firstDate + ' – ' + lastDate : lastDate ?? firstDate;
 const formatCount = new Intl.NumberFormat('id-ID');
 
+const canonicalUrl = new URL('/analisis', Astro.site ?? Astro.url);
+if (kind !== 'compounder') canonicalUrl.searchParams.set('jenis', kind);
+if (!isForeignFlow && kind !== 'dividend_simulation' && page > 1) canonicalUrl.searchParams.set('page', String(page));
+const title = kind === 'compounder' ? 'Analisis Saham BEI | EmitenHub' : ANALYSIS_KINDS[kind] + ' | Analisis Saham BEI | EmitenHub';
+const isFiltered = Boolean(code || filters.score || filters.order || filters.excludeTraps || (isForeignFlow && selection?.preset !== '1b'));
+
 function pageUrl(type: AnalysisKind, targetPage = 1) {
    const query = new URLSearchParams({ jenis: type });
    if (code && validCode && type !== 'dividend_simulation') query.set('kode', code);
@@ -50,7 +56,10 @@ function pageUrl(type: AnalysisKind, targetPage = 1) {
    return '/analisis?' + query.toString();
 }
 ---
-<Layout title="Analisis Saham BEI | EmitenHub" description="Hasil analisis saham BEI, arus asing, penyaringan syariah, risiko audit, dan simulasi dividen.">
+<Layout title={title} url={isFiltered ? Astro.url.href : canonicalUrl.href} description="Hasil analisis saham BEI, arus asing, penyaringan syariah, risiko audit, dan simulasi dividen.">
+   <Fragment slot="head">
+      {isFiltered ? <meta name="robots" content="noindex, follow" /> : <link rel="canonical" href={canonicalUrl.href} />}
+   </Fragment>
    <div class="idx-analysis idx-analysis-dashboard">
       <div class="idx-analysis-shell">
          <div class="idx-analysis-heading">

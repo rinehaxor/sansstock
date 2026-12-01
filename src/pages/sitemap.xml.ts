@@ -187,6 +187,10 @@ export const GET: APIRoute = async ({ site, url }) => {
          });
       }
 
+      for (const path of ['/tools', '/analisis', '/broker']) {
+         urls.push('  <url>\n    <loc>' + escapeXml(siteUrl + path) + '</loc>\n  </url>');
+      }
+
       // Calculator hub + calculators
       for (const [path, priority] of [['/kalkulator', '0.7'], ['/kalkulator/rights-issue', '0.7'], ['/kalkulator/average-price', '0.7']]) {
          urls.push(`  <url>

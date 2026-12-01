@@ -73,6 +73,16 @@ const navCategories = nonEmptySlugs ? NAV_CATEGORIES.filter((c) => nonEmptySlugs
             </a>
           </li>
           <li class="header-nav-item">
+            <a href="/analisis" data-astro-prefetch="hover" class="header-nav-link text-gray-700 hover:text-blue-600 font-medium text-sm py-2 px-1 transition-colors duration-200">
+              Analisis Saham
+            </a>
+          </li>
+          <li class="header-nav-item">
+            <a href="/tools" data-astro-prefetch="hover" class="header-nav-link text-gray-700 hover:text-blue-600 font-medium text-sm py-2 px-1 transition-colors duration-200">
+              Tools Saham
+            </a>
+          </li>
+          <li class="header-nav-item">
             <a href="/jadwal-ipo" data-astro-prefetch="hover" class="header-nav-link text-gray-700 hover:text-blue-600 font-medium text-sm py-2 px-1 transition-colors duration-200">
               Jadwal IPO
             </a>
@@ -98,7 +108,7 @@ const navCategories = nonEmptySlugs ? NAV_CATEGORIES.filter((c) => nonEmptySlugs
             name="q"
             id="search-input"
             placeholder="Cari berita..." 
-            class="pl-9 sm:pl-10 pr-3 sm:pr-4 py-1.5 sm:py-2 w-32 sm:w-40 md:w-48 border border-gray-300 rounded-lg bg-gray-50 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 focus:bg-white transition-all duration-200"
+            class="pl-9 sm:pl-10 pr-3 sm:pr-4 py-1.5 sm:py-2 w-32 md:w-36 xl:w-48 border border-gray-300 rounded-lg bg-gray-50 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 focus:bg-white transition-all duration-200"
           >
         </form>
         
@@ -136,9 +146,10 @@ const navCategories = nonEmptySlugs ? NAV_CATEGORIES.filter((c) => nonEmptySlugs
       <a href={`/categories/${category.slug}`} data-astro-prefetch="tap" class="block px-3 py-2.5 text-gray-700 hover:text-blue-600 hover:bg-gray-50 rounded-md text-sm transition-colors">{category.name}</a>
     ))}
     <a href="/emiten" data-astro-prefetch="tap" class="block px-3 py-2.5 text-gray-700 hover:text-blue-600 hover:bg-gray-50 rounded-md text-sm transition-colors">Daftar Saham</a>
+    <a href="/analisis" data-astro-prefetch="tap" class="block px-3 py-2.5 text-gray-700 hover:text-blue-600 hover:bg-gray-50 rounded-md text-sm transition-colors">Analisis Saham</a>
+    <a href="/tools" data-astro-prefetch="tap" class="block px-3 py-2.5 text-gray-700 hover:text-blue-600 hover:bg-gray-50 rounded-md text-sm transition-colors">Tools Saham</a>
     <a href="/jadwal-ipo" data-astro-prefetch="tap" class="block px-3 py-2.5 text-gray-700 hover:text-blue-600 hover:bg-gray-50 rounded-md text-sm transition-colors">Jadwal IPO</a>
     <a href="/underwriters" data-astro-prefetch="tap" class="block px-3 py-2.5 text-gray-700 hover:text-blue-600 hover:bg-gray-50 rounded-md text-sm transition-colors">History Underwriter IPO</a>
-    <a href="/kalkulator" data-astro-prefetch="tap" class="block px-3 py-2.5 text-gray-700 hover:text-blue-600 hover:bg-gray-50 rounded-md text-sm transition-colors">Kalkulator Saham</a>
     
     <!-- Mobile Search -->
     <div class="px-3 py-3 border-t border-gray-200 mt-2 pt-4">
@@ -331,7 +342,7 @@ const navCategories = nonEmptySlugs ? NAV_CATEGORIES.filter((c) => nonEmptySlugs
 
   .header-nav-list {
     /* Stable spacing - use gap instead of space-x for better control */
-    gap: 1.5rem; /* space-x-6 equivalent */
+    gap: 0.5rem;
     list-style: none;
     margin: 0;
     padding: 0;
@@ -344,7 +355,7 @@ const navCategories = nonEmptySlugs ? NAV_CATEGORIES.filter((c) => nonEmptySlugs
 
   @media (min-width: 1280px) {
     .header-nav-list {
-      gap: 2rem; /* xl:space-x-8 equivalent */
+      gap: 1.25rem;
     }
   }
 

@@ -201,7 +201,7 @@ export default function EmitenChart({ ticker, initialHistory, dividendMarkers }:
       ['EMA 20 / 50', [emaShort, emaLong].map((value) => value == null ? '-' : whole.format(value)).join(' / ')],
       ['Rasio volume (20 sesi)', volumeMetric == null ? '-' : number.format(volumeMetric) + 'x'],
    ];
-   const source = history?.source === 'idx' ? 'BEI' : 'Yahoo Finance';
+   const source = history?.source === 'idx' ? 'BEI' : history?.source === 'mixed' ? 'Yahoo Finance dan BEI' : 'Yahoo Finance';
 
    return (
       <div className="min-w-0">
