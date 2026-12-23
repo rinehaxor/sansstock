@@ -5,17 +5,8 @@ import sql from '../../../lib/db';
 import { isAdmin } from '../../../lib/auth';
 import { apiRateLimit } from '../../../lib/ratelimit';
 import { createErrorResponse } from '../../../lib/error-handler';
-import { S3Client, ListObjectsV2Command } from '@aws-sdk/client-s3';
-
-// Initialize R2 client
-const R2 = new S3Client({
-   region: 'auto',
-   endpoint: `https://${import.meta.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
-   credentials: {
-      accessKeyId: import.meta.env.R2_ACCESS_KEY_ID,
-      secretAccessKey: import.meta.env.R2_SECRET_ACCESS_KEY,
-   },
-});
+import { ListObjectsV2Command } from '@aws-sdk/client-s3';
+import { getR2BucketName, getR2PublicUrl, r2Client } from '../../../lib/r2';
 
 // GET /api/media - Get all uploaded images from R2 storage
 export const GET: APIRoute = async (context) => {
@@ -38,13 +29,15 @@ export const GET: APIRoute = async (context) => {
       const offset = Math.max(parseInt(searchParams.get('offset') || '0') || 0, 0);
 
       // 1. List files from R2
+      const bucket = getR2BucketName();
+      if (!r2Client || !bucket) throw new Error('[R2] Storage is not configured.');
       const listCommand = new ListObjectsV2Command({
-         Bucket: import.meta.env.R2_BUCKET_NAME,
+         Bucket: bucket,
          Prefix: 'uploads/',
          MaxKeys: 1000,
       });
 
-      const r2Response = await R2.send(listCommand);
+      const r2Response = await r2Client.send(listCommand);
       const allFiles = (r2Response.Contents || []).filter((file) => file.Key && !file.Key.endsWith('/'));
 
       // Get all file paths for initial metadata lookup (for sorting)
@@ -91,7 +84,7 @@ export const GET: APIRoute = async (context) => {
       const paginatedFiles = filteredFiles.slice(offset, offset + limit);
 
       // 6. Build public URLs and return
-      const publicUrl = import.meta.env.R2_PUBLIC_URL;
+      const publicUrl = getR2PublicUrl();
       const mediaItems = paginatedFiles.map((file) => {
          const filePath = file.Key!;
          const metadata = allMetadataMap.get(filePath);

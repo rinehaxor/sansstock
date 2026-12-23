@@ -7,11 +7,11 @@ if (typeof window !== 'undefined') {
 }
 
 // Get R2 credentials from environment
-const accountId = import.meta.env.R2_ACCOUNT_ID;
-const accessKeyId = import.meta.env.R2_ACCESS_KEY_ID;
-const secretAccessKey = import.meta.env.R2_SECRET_ACCESS_KEY;
-const bucketName = import.meta.env.R2_BUCKET_NAME;
-const publicUrl = import.meta.env.R2_PUBLIC_URL;
+const accountId = process.env.R2_ACCOUNT_ID ?? (import.meta.env.DEV ? import.meta.env.R2_ACCOUNT_ID : undefined);
+const accessKeyId = process.env.R2_ACCESS_KEY_ID ?? (import.meta.env.DEV ? import.meta.env.R2_ACCESS_KEY_ID : undefined);
+const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY ?? (import.meta.env.DEV ? import.meta.env.R2_SECRET_ACCESS_KEY : undefined);
+const bucketName = process.env.R2_BUCKET_NAME ?? (import.meta.env.DEV ? import.meta.env.R2_BUCKET_NAME : undefined);
+const publicUrl = process.env.R2_PUBLIC_URL ?? (import.meta.env.DEV ? import.meta.env.R2_PUBLIC_URL : undefined);
 
 // Validate environment variables
 if (!accountId || !accessKeyId || !secretAccessKey || !bucketName || !publicUrl) {
