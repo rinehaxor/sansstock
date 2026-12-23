@@ -31,7 +31,7 @@ export const GET: APIRoute = async (context) => {
       const limit = Math.min(Math.max(parseInt(searchParams.get('limit') || '10') || 10, 1), MAX_PAGE_SIZE);
       const categoryId = searchParams.get('category_id');
       const tagId = searchParams.get('tag_id');
-      const status = searchParams.get('status') || 'published'; // Default hanya published untuk public
+      const status = 'published';
       const search = searchParams.get('search');
 
       // If filtering by tag, we need to get article_ids first from article_tags

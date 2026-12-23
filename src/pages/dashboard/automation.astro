@@ -1,0 +1,130 @@
+---
+export const prerender = false;
+
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { readAutomationKey } from '../../lib/automation-key';
+import { getAuthenticatedUser } from '../../lib/auth';
+import { getOrCreateCsrfToken } from '../../lib/csrf';
+
+const user = await getAuthenticatedUser(Astro);
+if (!user) return Astro.redirect('/portal/access');
+if (user.role !== 'admin') return new Response('Akses admin diperlukan.', { status: 403 });
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+const key = await readAutomationKey();
+const csrfToken = getOrCreateCsrfToken(Astro);
+const dateFormat = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' });
+const authorConfigured = /^[1-9][0-9]{0,17}$/.test(process.env.EMITENHUB_AUTOMATION_AUTHOR_ID ?? '');
+---
+
+<AdminLayout title="Integrasi Bot" email={user.email}>
+   <div class="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6">
+      <div>
+         <h1 class="text-3xl font-bold text-gray-900">Integrasi Bot</h1>
+         <p class="mt-2 text-sm text-gray-600">Kelola API key yang dipakai EmitenHub Automation untuk mengirim draf ke CMS.</p>
+      </div>
+
+      <section id="automation-key-panel" class="space-y-5 rounded-xl border border-gray-200 bg-white p-6 shadow-sm" data-csrf={csrfToken}>
+         <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+               <h2 class="text-lg font-semibold text-gray-900">API key Automation</h2>
+               <p id="automation-key-updated" class="mt-1 text-sm text-gray-600">
+                  {key.updatedAt ? 'Diperbarui ' + dateFormat.format(key.updatedAt) + ' WIB' : key.hash ? 'Dikelola lewat konfigurasi CMS' : 'Belum ada API key aktif'}
+               </p>
+            </div>
+            <span id="automation-key-state" class="rounded-full bg-gray-100 px-3 py-1 text-sm font-medium text-gray-700" data-active={key.hash ? 'yes' : 'no'}>{key.hash ? 'Aktif' : 'Nonaktif'}</span>
+         </div>
+
+         {!key.installed && <p class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Terapkan migrasi <code>003_automation_api_key.sql</code> di database CMS untuk mengelola API key dari halaman ini.</p>}
+         {!authorConfigured && <p class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Set <code>EMITENHUB_AUTOMATION_AUTHOR_ID</code> ke ID penulis CMS agar bot dapat mengirim draf.</p>}
+
+         <div class="flex flex-wrap gap-3">
+            <button type="button" id="automation-key-create" disabled={!key.installed} class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
+               {key.hash ? 'Ganti API key' : 'Buat API key'}
+            </button>
+            <button type="button" id="automation-key-revoke" disabled={!key.installed || !key.hash} class="rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">Nonaktifkan API key</button>
+         </div>
+
+         <div id="automation-key-result" hidden class="space-y-3 rounded-lg border border-blue-200 bg-blue-50 p-4">
+            <label for="automation-key-token" class="block text-sm font-semibold">API key baru</label>
+            <div class="flex flex-wrap gap-2 sm:flex-nowrap">
+               <input id="automation-key-token" type="text" readonly autocomplete="off" spellcheck="false" class="min-w-0 flex-1 rounded-lg border border-blue-200 bg-white px-3 py-2 font-mono text-sm" />
+               <button type="button" id="automation-key-copy" class="rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm font-medium text-blue-800">Salin</button>
+            </div>
+            <p class="text-sm text-blue-900">Key ini hanya ditampilkan sekali. Salin ke pengaturan <code>EMITENHUB_API_TOKEN</code> di Automation, lalu restart prosesnya.</p>
+         </div>
+
+         <p id="automation-key-feedback" class="text-sm text-gray-700" role="status"></p>
+      </section>
+   </div>
+</AdminLayout>
+
+<script>
+   const panel = document.querySelector<HTMLElement>('#automation-key-panel');
+   const create = document.querySelector<HTMLButtonElement>('#automation-key-create');
+   const revoke = document.querySelector<HTMLButtonElement>('#automation-key-revoke');
+   const badge = document.querySelector<HTMLElement>('#automation-key-state');
+   const updated = document.querySelector<HTMLElement>('#automation-key-updated');
+   const result = document.querySelector<HTMLElement>('#automation-key-result');
+   const token = document.querySelector<HTMLInputElement>('#automation-key-token');
+   const copy = document.querySelector<HTMLButtonElement>('#automation-key-copy');
+   const feedback = document.querySelector<HTMLElement>('#automation-key-feedback');
+
+   if (panel && create && revoke && badge && updated && result && token && copy && feedback) {
+      const csrf = panel.dataset.csrf ?? '';
+      let active = badge.dataset.active === 'yes';
+      const dateFormat = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' });
+
+      const clearToken = () => {
+         token.value = '';
+         result.hidden = true;
+      };
+
+      const updateKey = async (method: 'POST' | 'DELETE') => {
+         const prompt = method === 'DELETE' ? 'Nonaktifkan API key ini? Bot akan berhenti menerima akses ke CMS.'
+            : 'Ganti API key? Key lama langsung kehilangan akses.';
+         if (active && !window.confirm(prompt)) return;
+         create.disabled = revoke.disabled = true;
+         feedback.textContent = '';
+         try {
+            const response = await fetch('/api/automation/key', {
+               method, credentials: 'same-origin', cache: 'no-store',
+               headers: { 'X-CSRF-Token': csrf },
+            });
+            const data = await response.json().catch(() => null);
+            if (!response.ok || !data) throw new Error(data?.error ?? 'Perubahan API key gagal.');
+            const nextToken = typeof data.token === 'string' && /^[a-f0-9]{64}$/.test(data.token) ? data.token : '';
+            if (method === 'POST' && !nextToken) throw new Error('Respons tidak memuat API key baru.');
+            clearToken();
+            active = method === 'POST';
+            badge.textContent = active ? 'Aktif' : 'Nonaktif';
+            create.textContent = active ? 'Ganti API key' : 'Buat API key';
+            updated.textContent = 'Diperbarui ' + dateFormat.format(new Date(data.updatedAt)) + ' WIB';
+            if (active) {
+               token.value = nextToken;
+               result.hidden = false;
+               token.select();
+            }
+            feedback.textContent = active ? 'API key baru siap disalin.' : 'API key dinonaktifkan.';
+         } catch (error) {
+            feedback.textContent = error instanceof Error ? error.message : 'Perubahan API key gagal.';
+         } finally {
+            create.disabled = false;
+            revoke.disabled = !active;
+         }
+      };
+
+      create.addEventListener('click', () => void updateKey('POST'));
+      revoke.addEventListener('click', () => void updateKey('DELETE'));
+      copy.addEventListener('click', async () => {
+         try {
+            await navigator.clipboard.writeText(token.value);
+            feedback.textContent = 'API key disalin.';
+         } catch {
+            token.select();
+            feedback.textContent = 'Salin API key dari kolom yang dipilih.';
+         }
+      });
+      window.addEventListener('pagehide', clearToken);
+   }
+</script>
